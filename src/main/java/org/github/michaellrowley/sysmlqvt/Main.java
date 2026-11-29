@@ -18,6 +18,9 @@ import org.github.michaellrowley.sysmlqvt.crud.CrudOperator;
 import org.github.michaellrowley.sysmlqvt.crud.CrudRepository;
 import org.github.michaellrowley.sysmlqvt.crud.CrudRequest;
 import org.github.michaellrowley.sysmlqvt.crud.CrudResult;
+import org.github.michaellrowley.sysmlqvt.crud.CrudScriptParser;
+import org.github.michaellrowley.sysmlqvt.crud.CrudScriptExecutor;
+import org.github.michaellrowley.sysmlqvt.crud.CrudScriptResult;
 import org.github.michaellrowley.sysmlqvt.crud.EntityKind;
 import org.github.michaellrowley.sysmlqvt.crud.LifecycleActivity;
 
@@ -46,6 +49,7 @@ public final class Main {
             case "qvt" -> runQvt(args);
             case "relations" -> runRelations(args);
             case "crud" -> runCrud(args);
+            case "script" -> runScript(args);
             case "help", "--help", "-h" -> printUsage();
             default -> {
                 System.err.println("Unknown command: " + args[0]);
@@ -266,6 +270,62 @@ public final class Main {
         }
     }
 
+    private static void runScript(String[] args) throws IOException {
+        String input = option(args, "--input");
+        String workspace = option(args, "--workspace");
+        boolean dryRun =
+            java.util.Arrays.asList(args).contains("--dry-run");
+        if (input == null || input.isBlank()) {
+            throw new IllegalArgumentException("--input is required");
+        }
+
+        Path scriptPath = Path.of(input);
+        String text = Files.readString(
+            scriptPath,
+            StandardCharsets.UTF_8
+        );
+        CrudScriptParser.ParseResult parsed =
+            new CrudScriptParser().parse(text);
+        if (!parsed.diagnostics().isEmpty()) {
+            parsed.diagnostics().forEach(System.err::println);
+            System.exit(1);
+            return;
+        }
+
+        Path workspacePath =
+            workspace == null ? Path.of("crud") : Path.of(workspace);
+        CrudRepository repository =
+            new CrudRepository(workspacePath);
+        CrudScriptExecutor executor =
+            new CrudScriptExecutor(repository);
+        CrudScriptResult result =
+            executor.execute(parsed.statements(), dryRun);
+
+        if (!result.successful()) {
+            result.diagnostics().forEach(System.err::println);
+            System.exit(1);
+            return;
+        }
+        if (!dryRun) {
+            List<String> traceDiagnostics =
+                repository.validateTraceClosure();
+            if (!traceDiagnostics.isEmpty()) {
+                traceDiagnostics.forEach(System.err::println);
+                System.exit(1);
+                return;
+            }
+        }
+
+        System.out.println(
+            dryRun
+                ? "Dry run completed successfully"
+                : "Trace-safe script completed successfully"
+        );
+        for (String outputPath : result.outputPaths()) {
+            System.out.println(outputPath);
+        }
+    }
+
     private static void runRelations(String[] args) throws IOException {
             String input = option(args, "--input");
             String mode = option(args, "--mode");
@@ -463,6 +523,7 @@ public final class Main {
                 "--mode enforce --output relations.sysml"
                 + "\n"
                 + "  java -jar sysml-v2-qvt-continuity.jar crud activities\n"
+                + "  java -jar sysml-v2-qvt-continuity.jar script --input lifecycle.crud-script --workspace . [--dry-run]\n"
                 + "  java -jar sysml-v2-qvt-continuity.jar crud create "
                 + "--activity software-implementation --kind CPP_IMPLEMENTATION "
                 + "--id CPP-CONTROL --name GenerateHeaterCommand "

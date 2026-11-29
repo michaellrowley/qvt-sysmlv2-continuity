@@ -14,6 +14,8 @@ The primary interface is CRUD over traditional V-lifecycle activities:
 List the supported lifecycle activities:
 
 ```bash
+java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar crud activities
+```
 
 ## V-lifecycle CRUD activity catalog
 
@@ -36,8 +38,72 @@ List the supported lifecycle activities:
 | System Verification | Cross-disciplinary | Verification | Verification plan, test case, evidence |
 | System Validation | Systems | Validation | Validation scenario, evidence |
 | Release | Cross-disciplinary | Operations | Build target, release, baseline, deployment |
-| Operations and Maintenance | Cross-disciplinary | Operations | Change request, deployment, release |bash
-java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar crud activities
+| Operations and Maintenance | Cross-disciplinary | Operations | Change request, deployment, release |
+
+## Trace-safe lifecycle scripts
+
+A `.crud-script` composes typed CRUD operations and carries upstream refs
+through the V-lifecycle:
+
+```text
+create stakeholder_need NEED-BMS-SAFETY {
+    concern = $CONCERN-BMS-SAFETY
+}
+
+create conops CONOPS-BMS-THERMAL {
+    stakeholder_needs = [$NEED-BMS-SAFETY]
+}
+
+create domain DOMAIN-BMS {
+    conops = $CONOPS-BMS-THERMAL
+}
+
+create subsystem SUB-THERMAL {
+    domain = $DOMAIN-BMS
+}
+
+create requirement REQ-TEMP-RANGE {
+    conops = $CONOPS-BMS-THERMAL
+    domain = $DOMAIN-BMS
+    subsystem = $SUB-THERMAL
+}
+
+create entrypoint ENTRY-GENERATE-HEATER-COMMAND {
+    subsystem = $SUB-THERMAL
+    behavior = $BEH-HEATER-CONTROL
+    requirement = $REQ-TEMP-RANGE
+    signature = "HeaterCommand generate_heater_command(double temperatureC, bool sensorValid)"
+}
+
+implement CPP-GEN-HEATER-COMMAND for ENTRY-GENERATE-HEATER-COMMAND in c++20 {
+    entrypoint = $ENTRY-GENERATE-HEATER-COMMAND
+    source = <<CPP
+HeaterCommand generate_heater_command(double temperatureC, bool sensorValid) {
+    return sensorValid ? HeaterCommand::HOLD : HeaterCommand::SAFE_OFF;
+}
+CPP
+}
+
+validate
+```
+
+`$NAME` refs are typed and revision-aware. A script cannot create a subsystem
+without a domain, a requirement without a domain/subsystem and CONOPS lineage,
+or C++ implementation without an entrypoint. The repository resolves refs to
+active revisions, creates trace links, supersedes linked revisions on update,
+and rejects delete operations with active downstream traces.
+
+Run scripts with:
+
+```bash
+java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar script \
+  --input examples/battery_lifecycle.crud-script \
+  --workspace . \
+  --dry-run
+
+java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar script \
+  --input examples/battery_lifecycle.crud-script \
+  --workspace .
 ```
 
 Create a domain:
@@ -96,6 +162,74 @@ public:
     int run();
 };
 ```
+
+## Trace-safe lifecycle scripts
+
+Use a `.crud-script` file when one operation must carry the exact upstream
+refs required by the next operation:
+
+```text
+create concern CONCERN-BMS-SAFETY {
+    name = "Battery thermal safety"
+}
+
+create stakeholder_need NEED-BMS-SAFETY {
+    concern = $CONCERN-BMS-SAFETY
+}
+
+create conops CONOPS-BMS-THERMAL {
+    stakeholder_needs = [$NEED-BMS-SAFETY]
+}
+
+create domain DOMAIN-BMS {
+    conops = $CONOPS-BMS-THERMAL
+}
+
+create subsystem SUB-THERMAL {
+    domain = $DOMAIN-BMS
+}
+
+create requirement REQ-TEMP-RANGE {
+    conops = $CONOPS-BMS-THERMAL
+    domain = $DOMAIN-BMS
+    subsystem = $SUB-THERMAL
+}
+
+create entrypoint ENTRY-GENERATE-HEATER-COMMAND {
+    requirement = $REQ-TEMP-RANGE
+    subsystem = $SUB-THERMAL
+    signature = "HeaterCommand generate_heater_command(double temperatureC, bool sensorValid)"
+}
+
+implement CPP-GEN-HEATER-COMMAND for ENTRY-GENERATE-HEATER-COMMAND in c++20 {
+    entrypoint = $ENTRY-GENERATE-HEATER-COMMAND
+    source = <<CPP
+HeaterCommand generate_heater_command(double temperatureC, bool sensorValid) {
+    return sensorValid ? HeaterCommand::HOLD : HeaterCommand::SAFE_OFF;
+}
+CPP
+}
+
+validate
+```
+
+Execute a script:
+
+```bash
+java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar script \
+  --input examples/battery_lifecycle.crud-script \
+  --workspace . \
+  --dry-run
+```
+
+Remove `--dry-run` to persist the entities and C++ files. The executor:
+
+1. Resolves each `$REF` as an active, typed, revisioned entity.
+2. Rejects missing, wrong-kind, stale, deleted, or orphaned prerequisites.
+3. Creates prerequisite trace links for every operation.
+4. Updates revisioned refs for update operations.
+5. Rejects delete operations with active downstream dependants.
+6. Rejects scripts with dangling refs or trace cycles.
 
 This repository uses SysML v2 text as the source model format and exposes
 traditional V-lifecycle activities as CRUD operators.

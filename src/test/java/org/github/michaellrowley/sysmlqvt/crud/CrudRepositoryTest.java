@@ -21,6 +21,36 @@ class CrudRepositoryTest {
         CrudRepository repository =
             new CrudRepository(tempDir.resolve("workspace"));
 
+        repository.execute(new CrudRequest(
+            CrudOperator.CREATE,
+            "stakeholder-needs",
+            EntityKind.CONCERN,
+            "CONCERN-BMS",
+            null,
+            "Battery safety concern",
+            Map.of(),
+            false
+        ));
+        repository.execute(new CrudRequest(
+            CrudOperator.CREATE,
+            "stakeholder-needs",
+            EntityKind.STAKEHOLDER_NEED,
+            "NEED-BMS",
+            "CONCERN-BMS",
+            "Safe battery operation",
+            Map.of("concern", "CONCERN-BMS"),
+            false
+        ));
+        repository.execute(new CrudRequest(
+            CrudOperator.CREATE,
+            "concept-of-operations",
+            EntityKind.CONOPS,
+            "CONOPS-BMS",
+            null,
+            "Battery operations",
+            Map.of("stakeholder_needs", List.of("NEED-BMS")),
+            false
+        ));
         CrudResult domain = repository.execute(new CrudRequest(
             CrudOperator.CREATE,
             "system-domain",
@@ -28,7 +58,7 @@ class CrudRepositoryTest {
             "DOMAIN-BMS",
             null,
             "Battery Management System",
-            Map.of("mission", "Manage battery safety"),
+            Map.of("mission", "Manage battery safety", "conops", "CONOPS-BMS"),
             false
         ));
         CrudResult subsystem = repository.execute(new CrudRequest(
@@ -51,8 +81,37 @@ class CrudRepositoryTest {
             Map.of(
                 "statement",
                 "Keep battery temperature between 20 C and 30 C.",
-                "verificationMethod",
-                "test"
+                "verificationMethod", "test",
+                "conops", "CONOPS-BMS",
+                "domain", "DOMAIN-BMS",
+                "subsystem", "SUB-THERMAL"
+            ),
+            false
+        ));
+        repository.execute(new CrudRequest(
+            CrudOperator.CREATE,
+            "software-detailed-design",
+            EntityKind.BEHAVIOR,
+            "BEH-HEATER-CONTROL",
+            "SUB-THERMAL",
+            "Heater control behavior",
+            Map.of(
+                "requirement", "REQ-TEMP-RANGE",
+                "subsystem", "SUB-THERMAL"
+            ),
+            false
+        ));
+        repository.execute(new CrudRequest(
+            CrudOperator.CREATE,
+            "software-detailed-design",
+            EntityKind.ENTRYPOINT,
+            "ENTRY-GENERATE-HEATER-COMMAND",
+            "SUB-THERMAL",
+            "Generate heater command",
+            Map.of(
+                "behavior", "BEH-HEATER-CONTROL",
+                "requirement", "REQ-TEMP-RANGE",
+                "subsystem", "SUB-THERMAL"
             ),
             false
         ));
@@ -61,7 +120,7 @@ class CrudRepositoryTest {
             "software-implementation",
             EntityKind.CPP_IMPLEMENTATION,
             "CPP-GENERATE-HEATER-COMMAND",
-            "SUB-THERMAL",
+            "ENTRY-GENERATE-HEATER-COMMAND",
             "Generate heater command",
             Map.of(
                 "language", "C++",
@@ -69,7 +128,8 @@ class CrudRepositoryTest {
                 "header", "generate_heater_command.hpp",
                 "source", "generate_heater_command.cpp",
                 "signature",
-                "HeaterCommand generate_heater_command(double temperatureC, bool sensorValid)"
+                "HeaterCommand generate_heater_command(double temperatureC, bool sensorValid)",
+                "entrypoint", "ENTRY-GENERATE-HEATER-COMMAND"
             ),
             false
         ));
@@ -98,12 +158,42 @@ class CrudRepositoryTest {
             new CrudRepository(tempDir.resolve("workspace"));
         repository.execute(new CrudRequest(
             CrudOperator.CREATE,
+            "stakeholder-needs",
+            EntityKind.CONCERN,
+            "CONCERN-FLIGHT",
+            null,
+            "Flight safety concern",
+            Map.of(),
+            false
+        ));
+        repository.execute(new CrudRequest(
+            CrudOperator.CREATE,
+            "stakeholder-needs",
+            EntityKind.STAKEHOLDER_NEED,
+            "NEED-FLIGHT",
+            "CONCERN-FLIGHT",
+            "Safe flight",
+            Map.of("concern", "CONCERN-FLIGHT"),
+            false
+        ));
+        repository.execute(new CrudRequest(
+            CrudOperator.CREATE,
+            "concept-of-operations",
+            EntityKind.CONOPS,
+            "CONOPS-FLIGHT",
+            null,
+            "Flight operations",
+            Map.of("stakeholder_needs", List.of("NEED-FLIGHT")),
+            false
+        ));
+        repository.execute(new CrudRequest(
+            CrudOperator.CREATE,
             "system-domain",
             EntityKind.DOMAIN,
             "DOMAIN-FLIGHT",
             null,
             "Flight Domain",
-            Map.of("mission", "Navigation"),
+            Map.of("mission", "Navigation", "conops", "CONOPS-FLIGHT"),
             false
         ));
 
@@ -158,6 +248,78 @@ class CrudRepositoryTest {
         assertFalse(
             withoutDeleted.entities().stream()
                 .anyMatch(entity -> entity.deleted())
+        );
+    }
+
+    @Test
+    void rejectsDeletingEntityWithActiveDownstreamTraces() {
+        CrudRepository repository =
+            new CrudRepository(tempDir.resolve("guard-workspace"));
+
+        repository.execute(new CrudRequest(
+            CrudOperator.CREATE,
+            "stakeholder-needs",
+            EntityKind.CONCERN,
+            "CONCERN-SAFETY",
+            null,
+            "Safety concern",
+            Map.of(),
+            false
+        ));
+        repository.execute(new CrudRequest(
+            CrudOperator.CREATE,
+            "stakeholder-needs",
+            EntityKind.STAKEHOLDER_NEED,
+            "NEED-SAFETY",
+            "CONCERN-SAFETY",
+            "Safe operation",
+            Map.of("concern", "CONCERN-SAFETY"),
+            false
+        ));
+        repository.execute(new CrudRequest(
+            CrudOperator.CREATE,
+            "concept-of-operations",
+            EntityKind.CONOPS,
+            "CONOPS-SAFETY",
+            null,
+            "Safe operations",
+            Map.of("stakeholder_needs", List.of("NEED-SAFETY")),
+            false
+        ));
+        repository.execute(new CrudRequest(
+            CrudOperator.CREATE,
+            "system-domain",
+            EntityKind.DOMAIN,
+            "DOMAIN-SAFE",
+            null,
+            "Safe Domain",
+            Map.of("conops", "CONOPS-SAFETY"),
+            false
+        ));
+        repository.execute(new CrudRequest(
+            CrudOperator.CREATE,
+            "system-architecture",
+            EntityKind.SUBSYSTEM,
+            "SUB-SAFE",
+            "DOMAIN-SAFE",
+            "Safe Subsystem",
+            Map.of("domain", "DOMAIN-SAFE"),
+            false
+        ));
+
+        CrudResult deleteDomain = repository.execute(new CrudRequest(
+            CrudOperator.DELETE,
+            "system-domain",
+            EntityKind.DOMAIN,
+            "DOMAIN-SAFE",
+            null,
+            null,
+            Map.of(),
+            false
+        ));
+        assertFalse(deleteDomain.successful());
+        assertTrue(
+            deleteDomain.message().contains("downstream")
         );
     }
 }

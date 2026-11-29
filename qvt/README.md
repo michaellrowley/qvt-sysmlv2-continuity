@@ -1,5 +1,18 @@
 # Legacy QVT sources
 
+QVT sources remain as compatibility material for the old lifecycle operation
+surface. New work should use trace-safe CRUD scripts:
+
+- `create` creates a typed, prerequisite-valid entity.
+- `request` reads an entity or entity set.
+- `update` creates a new revision and supersedes linked revisions.
+- `delete` refuses entities with active downstream traces.
+- `$REF` values resolve to active typed refs.
+- `implement ... in c++20` generates C++ header/source entrypoint files.
+
+See `docs/trace-safe-crud-scripts.md` and
+`examples/battery_lifecycle.crud-script`.
+
 QVT is retained for compatibility and executable lifecycle lower-level
 implementation. The primary interface is CRUD:
 

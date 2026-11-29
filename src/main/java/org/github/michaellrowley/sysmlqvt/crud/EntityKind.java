@@ -1,6 +1,7 @@
 package org.github.michaellrowley.sysmlqvt.crud;
 
 public enum EntityKind {
+    STAKEHOLDER_NEED,
     CONOPS,
     CONCERN,
     DOMAIN,
