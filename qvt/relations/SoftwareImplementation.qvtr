@@ -1,0 +1,32 @@
+import lifecycleMM : 'platform:/resource/qvt/Lifecycle.ecore'::Lifecycle;
+
+transformation SoftwareImplementationTraceability(
+  lifecycle:lifecycleMM
+)
+{
+  top relation CppImplementationToEntrypoint
+  {
+    implementationId : String;
+    entrypointRef : String;
+
+    domain lifecycle implementation : LifecycleEntity
+    {
+      id = implementationId,
+      kind = 'CPP_IMPLEMENTATION',
+      entrypointRef = entrypointRef
+    };
+  }
+
+  top relation BuildTargetToCppImplementation
+  {
+    buildId : String;
+    cppImplementationRef : String;
+
+    domain lifecycle build : LifecycleEntity
+    {
+      id = buildId,
+      kind = 'BUILD_TARGET',
+      cppImplementationRef = cppImplementationRef
+    };
+  }
+}

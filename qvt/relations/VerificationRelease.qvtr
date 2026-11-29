@@ -1,0 +1,34 @@
+import lifecycleMM : 'platform:/resource/qvt/Lifecycle.ecore'::Lifecycle;
+
+transformation VerificationReleaseTraceability(
+  lifecycle:lifecycleMM
+)
+{
+  top relation VerificationEvidenceToPlanAndTest
+  {
+    evidenceId : String;
+    verificationPlanRef : String;
+    testCaseRef : String;
+
+    domain lifecycle evidence : LifecycleEntity
+    {
+      id = evidenceId,
+      kind = 'VERIFICATION_EVIDENCE',
+      verificationPlanRef = verificationPlanRef,
+      testCaseRef = testCaseRef
+    };
+  }
+
+  top relation ReleaseToBuildTarget
+  {
+    releaseId : String;
+    buildTargetRef : String;
+
+    domain lifecycle release : LifecycleEntity
+    {
+      id = releaseId,
+      kind = 'RELEASE',
+      buildTargetRef = buildTargetRef
+    };
+  }
+}

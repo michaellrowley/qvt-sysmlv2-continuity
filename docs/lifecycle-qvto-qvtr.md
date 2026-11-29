@@ -1,22 +1,31 @@
 # Lifecycle QVT-O/QVT-R
 
 CRUD is a model for lifecycle transactions, not a Java repository
-implementation.
+implementation. Each lifecycle stage has its own QVT-O file:
+
+- stakeholder needs
+- CONOPS and validation
+- system architecture
+- requirements
+- detailed design
+- software implementation
+- verification
+- release and validation
 
 ```text
 script / crud request
   -> thin Java operation adapter
   -> Lifecycle Ecore model
-  -> LifecycleCrud.qvto
+  -> stage-specific qvt/operations/*Crud.qvto
   -> Eclipse QVT-OML
   -> lifecycle entities and revisions
-  -> LifecycleTraceability.qvtr
+  -> stage-specific qvt/relations/*.qvtr
   -> lifecycle trace assertions
 ```
 
 ## QVT-O
 
-`qvt/LifecycleCrud.qvto` performs:
+The stage-specific QVT-O files perform:
 
 - `CREATE`
 - `REQUEST`
@@ -31,21 +40,15 @@ SysML/C++ files.
 
 ## QVT-R
 
-`qvt/LifecycleTraceability.qvtr` asserts:
+The stage-specific `qvt/relations/*.qvtr` files assert:
 
-- stakeholder need -> concern
-- CONOPS -> stakeholder need
-- domain -> CONOPS
-- subsystem -> domain
-- requirement -> domain/subsystem
-- behavior -> requirement
-- entrypoint -> behavior/requirement
-- C++ implementation -> entrypoint
-- build target -> C++ implementation
-- verification evidence -> plan/test case
-- validation scenario -> CONOPS
-- release -> build target
-- baseline -> lifecycle lineage
+- stakeholder need -> concern and change-request lineage
+- CONOPS -> stakeholder needs and validation scenarios
+- domain/subsystem -> CONOPS/domain
+- requirement/constraint -> domain/subsystem/requirement
+- behavior/entrypoint -> requirement/behavior
+- C++ implementation/build target -> entrypoint/implementation
+- verification evidence/release -> plan/test/build target
 
 ## Script syntax
 

@@ -1,0 +1,38 @@
+import lifecycleMM : 'platform:/resource/qvt/Lifecycle.ecore'::Lifecycle;
+
+transformation SystemArchitectureTraceability(
+  lifecycle:lifecycleMM
+)
+{
+  top relation DomainToConops
+  {
+    domainId : String;
+    conopsRef : String;
+
+    domain lifecycle domain : LifecycleEntity
+    {
+      id = domainId,
+      kind = 'DOMAIN',
+      conopsRef = conopsRef
+    };
+  }
+
+  top relation SubsystemToDomain
+  {
+    subsystemId : String;
+    domainRef : String;
+
+    domain lifecycle subsystem : LifecycleEntity
+    {
+      id = subsystemId,
+      kind = 'SUBSYSTEM',
+      domainRef = domainRef
+    };
+    domain lifecycle domain : LifecycleEntity
+    {
+      id = domainRef,
+      kind = 'DOMAIN',
+      status = 'active'
+    };
+  }
+}

@@ -50,6 +50,153 @@ validate
     }
 
     @Test
+    void usesStageSpecificQvtOperations() {
+        Path operations =
+            Path.of("qvt/operations");
+
+        assertFalse(
+            Files.exists(Path.of("qvt/LifecycleCrud.qvto")),
+            "LifecycleCrud.qvto must not be a monolithic dispatcher"
+        );
+        assertTrue(Files.isRegularFile(
+            operations.resolve("StakeholderNeedsCrud.qvto")));
+        assertTrue(Files.isRegularFile(
+            operations.resolve("SystemArchitectureCrud.qvto")));
+        assertTrue(Files.isRegularFile(
+            operations.resolve("RequirementsCrud.qvto")));
+        assertTrue(Files.isRegularFile(
+            operations.resolve("DetailedDesignCrud.qvto")));
+        assertTrue(Files.isRegularFile(
+            operations.resolve("SoftwareImplementationCrud.qvto")));
+        assertTrue(Files.isRegularFile(
+            operations.resolve("VerificationCrud.qvto")));
+        assertTrue(Files.isRegularFile(
+            operations.resolve("ReleaseValidationCrud.qvto")));
+
+        Path relations =
+            Path.of("qvt/relations");
+        assertFalse(
+            Files.exists(
+                Path.of("qvt/LifecycleTraceability.qvtr")
+            ),
+            "LifecycleTraceability.qvtr must be split by stage"
+        );
+        assertTrue(Files.isRegularFile(
+            relations.resolve("StakeholderNeeds.qvtr")));
+        assertTrue(Files.isRegularFile(
+            relations.resolve("ConopsValidation.qvtr")));
+        assertTrue(Files.isRegularFile(
+            relations.resolve("SystemArchitecture.qvtr")));
+        assertTrue(Files.isRegularFile(
+            relations.resolve("Requirements.qvtr")));
+        assertTrue(Files.isRegularFile(
+            relations.resolve("DetailedDesign.qvtr")));
+        assertTrue(Files.isRegularFile(
+            relations.resolve("SoftwareImplementation.qvtr")));
+        assertTrue(Files.isRegularFile(
+            relations.resolve("VerificationRelease.qvtr")));
+    }
+
+    @Test
+    void loadsAndExecutesEveryStageQvtOperation() {
+        List<LifecycleOperation> operations = List.of(
+            operation("CREATE", "CONCERN", "CONCERN-TEST"),
+            operation("CREATE", "CONOPS", "CONOPS-TEST"),
+            operation("CREATE", "DOMAIN", "DOMAIN-TEST"),
+            operation("CREATE", "REQUIREMENT", "REQ-TEST"),
+            operation("CREATE", "BEHAVIOR", "BEH-TEST"),
+            operation("IMPLEMENT", "CPP_IMPLEMENTATION", "CPP-TEST"),
+            operation("CREATE", "TEST_CASE", "TC-TEST"),
+            operation("CREATE", "RELEASE", "REL-TEST")
+        );
+
+        for (LifecycleOperation operation : operations) {
+            LifecycleStore store =
+                new LifecycleStore(
+                    tempDir.resolve(
+                        "stage-" +
+                            operation.kind().toLowerCase()
+                    )
+                );
+            LifecycleQvtEngine.Result result =
+                new LifecycleQvtEngine().execute(
+                    store,
+                    List.of(operation)
+                );
+            assertTrue(
+                result.successful(),
+                operation.kind() + ": " + result.diagnostic()
+            );
+        }
+    }
+
+    @Test
+    void performsCrudThroughNamedStageMappings() {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("crud"));
+
+        LifecycleQvtEngine.Result created =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    operation(
+                        "CREATE",
+                        "STAKEHOLDER_NEED",
+                        "NEED-CRUD"
+                    )
+                )
+            );
+        assertTrue(created.successful(), created.diagnostic());
+
+        LifecycleQvtEngine.Result read =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(operation(
+                    "REQUEST",
+                    "STAKEHOLDER_NEED",
+                    "NEED-CRUD"
+                ))
+            );
+        assertTrue(read.successful(), read.diagnostic());
+        assertTrue(read.resultEntityRefs().contains("NEED-CRUD"));
+
+        LifecycleQvtEngine.Result updated =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(operation(
+                    "UPDATE",
+                    "STAKEHOLDER_NEED",
+                    "NEED-CRUD"
+                ))
+            );
+        assertTrue(updated.successful(), updated.diagnostic());
+
+        LifecycleQvtEngine.Result deleted =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(operation(
+                    "DELETE",
+                    "STAKEHOLDER_NEED",
+                    "NEED-CRUD"
+                ))
+            );
+        assertTrue(deleted.successful(), deleted.diagnostic());
+
+        LifecycleQvtEngine.Result afterDelete =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(operation(
+                    "REQUEST",
+                    "STAKEHOLDER_NEED",
+                    "NEED-CRUD"
+                ))
+            );
+        assertTrue(afterDelete.successful(),
+            afterDelete.diagnostic());
+        assertTrue(afterDelete.resultEntityRefs().isEmpty());
+    }
+
+    @Test
     void qvtrOwnsMissingPrerequisiteTraceability() throws Exception {
         LifecycleStore store =
             new LifecycleStore(tempDir.resolve("orphan"));
@@ -72,13 +219,24 @@ validate
 
         assertTrue(result.successful());
 
-        String qvtr =
+        String stakeholderNeeds =
             Files.readString(
-                Path.of("qvt/LifecycleTraceability.qvtr")
+                Path.of("qvt/relations/StakeholderNeeds.qvtr")
             );
-        assertTrue(qvtr.contains("StakeholderNeedToConcern"));
-        assertTrue(qvtr.contains("RequirementToDomainOrSubsystem"));
-        assertTrue(qvtr.contains("CppImplementationToEntrypoint"));
+        String requirements =
+            Files.readString(
+                Path.of("qvt/relations/Requirements.qvtr")
+            );
+        String implementation =
+            Files.readString(
+                Path.of("qvt/relations/SoftwareImplementation.qvtr")
+            );
+        assertTrue(
+            stakeholderNeeds.contains("StakeholderNeedToConcern"));
+        assertTrue(
+            requirements.contains("RequirementToDomainOrSubsystem"));
+        assertTrue(
+            implementation.contains("CppImplementationToEntrypoint"));
     }
 
     @Test
@@ -132,5 +290,21 @@ validate
             "CONCERN-BMS"));
         assertTrue(result.resultEntityRefs().contains(
             "NEED-BMS"));
+    }
+
+    private static LifecycleOperation operation(
+        String operator,
+        String kind,
+        String id
+    ) {
+        return new LifecycleOperation(
+            operator,
+            kind,
+            id,
+            null,
+            id,
+            java.util.Map.of(),
+            1
+        );
     }
 }

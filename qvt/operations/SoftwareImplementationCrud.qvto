@@ -1,0 +1,157 @@
+modeltype LIFECYCLE uses lifecycle('urn:qvt:lifecycle');
+
+transformation SoftwareImplementationCrud(inout lifecycle : LIFECYCLE);
+
+mapping LifecycleOperation::implementCpp() : LifecycleEntity {
+  id := self.id;
+  kind := 'CPP_IMPLEMENTATION';
+  activityId := 'software-implementation';
+  entrypointRef := self.entrypointRef;
+  signature := self.signature;
+  language := self.language;
+  source := self.source;
+  status := 'active';
+  revision := 1;
+}
+
+mapping LifecycleOperation::createBuildTarget() : LifecycleEntity {
+  id := self.id;
+  kind := 'BUILD_TARGET';
+  activityId := 'software-implementation';
+  name := self.name;
+  cppImplementationRef := self.cppImplementationRef;
+  status := 'active';
+  revision := 1;
+}
+
+mapping LifecycleEntity::readImplementationEntity() : LifecycleEntity {
+  id := self.id;
+  kind := self.kind;
+  activityId := self.activityId;
+  name := self.name;
+  entrypointRef := self.entrypointRef;
+  cppImplementationRef := self.cppImplementationRef;
+  signature := self.signature;
+  language := self.language;
+  source := self.source;
+  status := self.status;
+  revision := self.revision;
+}
+
+mapping LifecycleEntity::updateImplementationEntity(
+  txn : LifecycleOperation
+) : LifecycleEntity {
+  id := self.id;
+  kind := self.kind;
+  activityId := self.activityId;
+  name := if txn.name = null then self.name else txn.name endif;
+  entrypointRef :=
+    if txn.entrypointRef = null
+    then self.entrypointRef
+    else txn.entrypointRef endif;
+  cppImplementationRef :=
+    if txn.cppImplementationRef = null
+    then self.cppImplementationRef
+    else txn.cppImplementationRef endif;
+  signature :=
+    if txn.signature = null
+    then self.signature
+    else txn.signature endif;
+  language :=
+    if txn.language = null
+    then self.language
+    else txn.language endif;
+  source :=
+    if txn.source = null
+    then self.source
+    else txn.source endif;
+  status := 'active';
+  revision := self.revision + 1;
+}
+
+mapping LifecycleEntity::deleteImplementationEntity() : LifecycleEntity {
+  id := self.id;
+  kind := self.kind;
+  activityId := self.activityId;
+  name := self.name;
+  entrypointRef := self.entrypointRef;
+  cppImplementationRef := self.cppImplementationRef;
+  signature := self.signature;
+  language := self.language;
+  source := self.source;
+  status := 'deleted';
+  revision := self.revision + 1;
+}
+
+main() {
+  var workspace : LifecycleWorkspace :=
+    lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
+  var txn : LifecycleOperation :=
+    workspace.operations->asSequence()->first();
+  workspace.result.success := false;
+  workspace.result.diagnostic := '';
+
+  if txn.operator = 'IMPLEMENT' then {
+    workspace.entities += txn.map implementCpp();
+    var artifact : CppArtifact := object CppArtifact {};
+    artifact.id := txn.id;
+    artifact.entrypointRef := txn.entrypointRef;
+    artifact.language := txn.language;
+    artifact.header := '#pragma once';
+    artifact.source := txn.source;
+    workspace.cppArtifacts += artifact;
+    workspace.result.success := true;
+  } endif;
+
+  if txn.operator = 'CREATE' and txn.kind = 'BUILD_TARGET' then {
+    workspace.entities += txn.map createBuildTarget();
+    workspace.result.success := true;
+  } endif;
+
+  if txn.operator = 'REQUEST' then {
+    workspace.entities->select(entity |
+      entity.status = 'active'
+      and (txn.kind = null or entity.kind = txn.kind)
+      and (txn.id = null or entity.id = txn.id)
+    )->forEach(entity) {
+      var read : LifecycleEntity :=
+        entity.map readImplementationEntity();
+      workspace.result.resultEntityRefs += read.id;
+    };
+    workspace.result.success := true;
+  } endif;
+
+  if txn.operator = 'UPDATE' then {
+    var existing : LifecycleEntity :=
+      workspace.entities->select(entity |
+        entity.status = 'active'
+        and entity.id = txn.id
+        and (txn.kind = null or entity.kind = txn.kind)
+      )->first();
+    if existing = null then {
+      workspace.result.diagnostic := 'Unknown entity: ' + txn.id;
+    } else {
+      existing.status := 'superseded';
+      workspace.entities +=
+        existing.map updateImplementationEntity(txn);
+      workspace.result.success := true;
+    } endif;
+  } endif;
+
+  if txn.operator = 'DELETE' then {
+    var existing : LifecycleEntity :=
+      workspace.entities->select(entity |
+        entity.status = 'active'
+        and entity.id = txn.id
+        and (txn.kind = null or entity.kind = txn.kind)
+      )->first();
+    if existing = null then {
+      workspace.result.diagnostic := 'Unknown entity: ' + txn.id;
+    } else {
+      existing.status := 'superseded';
+      workspace.entities +=
+        existing.map deleteImplementationEntity();
+      workspace.result.success := true;
+    } endif;
+  } endif;
+}

@@ -13,17 +13,16 @@ The lifecycle is defined by Eclipse QVT:
 Lifecycle script or CRUD request
   -> thin Java adapter
   -> dynamic Lifecycle Ecore model
-  -> qvt/LifecycleCrud.qvto
+  -> stage-specific qvt/operations/*Crud.qvto
   -> Eclipse QVT-OML
   -> lifecycle entities, revisions, and traces
-  -> qvt/LifecycleTraceability.qvtr
+  -> stage-specific qvt/relations/*.qvtr
   -> Eclipse QVT-R trace assertions
   -> lifecycle.xmi plus derived SysML/C++ files
 ```
 
 Java does not contain the lifecycle mutation policy or prerequisite rules.
-Those rules are in `qvt/LifecycleCrud.qvto` and
-`qvt/LifecycleTraceability.qvtr`.
+Those rules are in the stage-specific QVT-O operations and QVT-R relations.
 
 ## QVT-O CRUD operators
 
@@ -75,8 +74,14 @@ java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar crud create \
 
 - `qvt/Lifecycle.ecore` - lifecycle source metamodel
 - `qvt/Trace.ecore` - trace output metamodel
-- `qvt/LifecycleCrud.qvto` - C/R/U/D lifecycle transaction model
-- `qvt/LifecycleTraceability.qvtr` - lifecycle trace assertions
+- `qvt/operations/*Crud.qvto` - stage-specific C/R/U/D transaction models
+- `qvt/relations/StakeholderNeeds.qvtr`
+- `qvt/relations/ConopsValidation.qvtr`
+- `qvt/relations/SystemArchitecture.qvtr`
+- `qvt/relations/Requirements.qvtr`
+- `qvt/relations/DetailedDesign.qvtr`
+- `qvt/relations/SoftwareImplementation.qvtr`
+- `qvt/relations/VerificationRelease.qvtr`
 
 ## Build
 

@@ -316,10 +316,7 @@ public final class Main {
                     : Path.of(workspace)
             );
         LifecycleQvtrEngine.Result result =
-            new LifecycleQvtrEngine().execute(
-                store,
-                resolveQvtrTransformation()
-            );
+            new LifecycleQvtrEngine().executeAll(store);
         if (!result.successful()) {
             System.err.println(result.diagnostic());
             System.exit(1);
@@ -328,17 +325,6 @@ public final class Main {
         for (String trace : result.traceRefs()) {
             System.out.println(trace);
         }
-    }
-
-    private static Path resolveQvtrTransformation() {
-        Path local =
-            Path.of("qvt/LifecycleTraceability.qvtr");
-        if (Files.isRegularFile(local)) {
-            return local.toAbsolutePath();
-        }
-        throw new IllegalArgumentException(
-            "LifecycleTraceability.qvtr not found"
-        );
     }
 
     private static SysMLModel readModel(Path input)

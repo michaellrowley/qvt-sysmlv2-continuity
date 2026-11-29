@@ -1,0 +1,38 @@
+import lifecycleMM : 'platform:/resource/qvt/Lifecycle.ecore'::Lifecycle;
+
+transformation StakeholderNeedsTraceability(
+  lifecycle:lifecycleMM
+)
+{
+  top relation StakeholderNeedToConcern
+  {
+    needId : String;
+    concernRef : String;
+
+    domain lifecycle need : LifecycleEntity
+    {
+      id = needId,
+      kind = 'STAKEHOLDER_NEED',
+      concernRef = concernRef
+    };
+    domain lifecycle concern : LifecycleEntity
+    {
+      id = concernRef,
+      kind = 'CONCERN',
+      status = 'active'
+    };
+  }
+
+  top relation ChangeRequestLineage
+  {
+    changeId : String;
+    concernRef : String;
+
+    domain lifecycle change : LifecycleEntity
+    {
+      id = changeId,
+      kind = 'CHANGE_REQUEST',
+      concernRef = concernRef
+    };
+  }
+}

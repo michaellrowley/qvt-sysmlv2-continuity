@@ -1,0 +1,38 @@
+import lifecycleMM : 'platform:/resource/qvt/Lifecycle.ecore'::Lifecycle;
+
+transformation ConopsValidationTraceability(
+  lifecycle:lifecycleMM
+)
+{
+  top relation ConopsToStakeholderNeeds
+  {
+    conopsId : String;
+    stakeholderNeedRef : String;
+
+    domain lifecycle conops : LifecycleEntity
+    {
+      id = conopsId,
+      kind = 'CONOPS',
+      stakeholderNeedRefs = stakeholderNeedRef
+    };
+  }
+
+  top relation ValidationScenarioToConops
+  {
+    scenarioId : String;
+    conopsRef : String;
+
+    domain lifecycle scenario : LifecycleEntity
+    {
+      id = scenarioId,
+      kind = 'VALIDATION_SCENARIO',
+      conopsRef = conopsRef
+    };
+    domain lifecycle conops : LifecycleEntity
+    {
+      id = conopsRef,
+      kind = 'CONOPS',
+      status = 'active'
+    };
+  }
+}

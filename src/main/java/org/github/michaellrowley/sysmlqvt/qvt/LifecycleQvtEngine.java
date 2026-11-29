@@ -70,95 +70,27 @@ public final class LifecycleQvtEngine {
             );
         }
 
+        LifecycleOperation operation =
+            operations.get(0);
         Path transformation;
         try {
             transformation =
-                resolveTransformation();
+                resolveTransformation(operation);
         } catch (IOException exception) {
             return new Result(
                 false,
-                "Unable to load LifecycleCrud QVTo: " +
+                "Unable to route QVT-O operation: " +
                     exception.getMessage(),
                 List.of(),
                 List.of()
             );
         }
 
-        LifecycleOperation operation =
-            operations.get(0);
         EObject workspace = store.workspace();
         clear(workspace, "operations");
-        EObject request =
-            LifecycleEcoreMetamodel.packageModel()
-                .getEFactoryInstance()
-                .create(
-                    LifecycleEcoreMetamodel.classFor(
-                        LifecycleEcoreMetamodel.packageModel(),
-                        "LifecycleOperation"
-                    )
-                );
-        set(request, "operator", operation.operator());
-        set(request, "kind", operation.kind());
-        set(request, "id", operation.id());
-        set(request, "parentId", operation.parentId());
-        set(request, "name", operation.name());
-        set(request, "concernRef",
-            ref(operation.property("concern")));
-        set(request, "conopsRef",
-            ref(operation.property("conops")));
-        setStringList(
-            request,
-            "stakeholderNeedRefs",
-            refs(operation.property("stakeholder_needs"))
+        list(workspace, "operations").add(
+            createOperationRequest(workspace, operation)
         );
-        set(request, "domainRef",
-            ref(operation.property("domain")));
-        set(request, "subsystemRef",
-            ref(operation.property("subsystem")));
-        set(request, "requirementRef",
-            ref(operation.property("requirement")));
-        set(request, "behaviorRef",
-            ref(operation.property("behavior")));
-        set(request, "entrypointRef",
-            ref(operation.property("entrypoint")));
-        set(request, "cppImplementationRef",
-            ref(operation.property("cpp_implementation")));
-        set(request, "buildTargetRef",
-            ref(operation.property("build_target")));
-        set(request, "testSuiteRef",
-            ref(operation.property("test_suite")));
-        set(request, "testCaseRef",
-            ref(operation.property("test_case")));
-        set(request, "verificationPlanRef",
-            ref(operation.property("verification_plan")));
-        set(request, "verificationEvidenceRef",
-            ref(operation.property("verification_evidence")));
-        set(request, "validationScenarioRef",
-            ref(operation.property("validation_scenario")));
-        set(request, "allocationRef",
-            ref(operation.property("allocation")));
-        set(request, "deploymentRef",
-            ref(operation.property("deployment")));
-        set(request, "baselineRef",
-            ref(operation.property("baseline")));
-        set(request, "releaseRef",
-            ref(operation.property("release")));
-        set(request, "changeRequestRef",
-            ref(operation.property("change_request")));
-        set(request, "statement",
-            operation.property("statement"));
-        set(request, "signature",
-            operation.property("signature"));
-        set(request, "language",
-            operation.property("language"));
-        set(request, "source",
-            operation.property("source"));
-        set(request, "expected",
-            operation.property("expected"));
-        set(request, "result",
-            operation.property("result"));
-        set(request, "line", operation.line());
-        list(workspace, "operations").add(request);
 
         EObject result = only(workspace, "result");
         set(result, "success", false);
@@ -257,6 +189,7 @@ public final class LifecycleQvtEngine {
                 );
             if (successful
                 && (refs == null || refs.isEmpty())
+                && !"REQUEST".equals(operation.operator())
                 && operation.id() != null
                 && !operation.id().isBlank()) {
                 refs = List.of(operation.id());
@@ -281,6 +214,84 @@ public final class LifecycleQvtEngine {
                 List.of()
             );
         }
+    }
+
+    private static EObject createOperationRequest(
+        EObject workspace,
+        LifecycleOperation operation
+    ) {
+        EPackage pkg =
+            LifecycleEcoreMetamodel.packageModel();
+        EObject request =
+            pkg.getEFactoryInstance()
+                .create(
+                    LifecycleEcoreMetamodel.classFor(
+                        pkg,
+                        "LifecycleOperation"
+                    )
+                );
+        set(request, "operator", operation.operator());
+        set(request, "kind", operation.kind());
+        set(request, "id", operation.id());
+        set(request, "parentId", operation.parentId());
+        set(request, "name", operation.name());
+        set(request, "concernRef",
+            ref(operation.property("concern")));
+        set(request, "conopsRef",
+            ref(operation.property("conops")));
+        setStringList(
+            request,
+            "stakeholderNeedRefs",
+            refs(operation.property("stakeholder_needs"))
+        );
+        set(request, "domainRef",
+            ref(operation.property("domain")));
+        set(request, "subsystemRef",
+            ref(operation.property("subsystem")));
+        set(request, "requirementRef",
+            ref(operation.property("requirement")));
+        set(request, "behaviorRef",
+            ref(operation.property("behavior")));
+        set(request, "entrypointRef",
+            ref(operation.property("entrypoint")));
+        set(request, "cppImplementationRef",
+            ref(operation.property("cpp_implementation")));
+        set(request, "buildTargetRef",
+            ref(operation.property("build_target")));
+        set(request, "testSuiteRef",
+            ref(operation.property("test_suite")));
+        set(request, "testCaseRef",
+            ref(operation.property("test_case")));
+        set(request, "verificationPlanRef",
+            ref(operation.property("verification_plan")));
+        set(request, "verificationEvidenceRef",
+            ref(operation.property("verification_evidence")));
+        set(request, "validationScenarioRef",
+            ref(operation.property("validation_scenario")));
+        set(request, "allocationRef",
+            ref(operation.property("allocation")));
+        set(request, "deploymentRef",
+            ref(operation.property("deployment")));
+        set(request, "baselineRef",
+            ref(operation.property("baseline")));
+        set(request, "releaseRef",
+            ref(operation.property("release")));
+        set(request, "changeRequestRef",
+            ref(operation.property("change_request")));
+        set(request, "statement",
+            operation.property("statement"));
+        set(request, "signature",
+            operation.property("signature"));
+        set(request, "language",
+            operation.property("language"));
+        set(request, "source",
+            operation.property("source"));
+        set(request, "expected",
+            operation.property("expected"));
+        set(request, "result",
+            operation.property("result"));
+        set(request, "line", operation.line());
+        return request;
     }
 
     @SuppressWarnings("unchecked")
@@ -403,21 +414,33 @@ public final class LifecycleQvtEngine {
         return result;
     }
 
-    private static Path resolveTransformation()
+    private static Path resolveTransformation(
+        LifecycleOperation operation
+    )
         throws IOException {
+        String stageName =
+            stageTransformationName(operation);
+            if (stageName == null) {
+                throw new IOException(
+                    "No stage QVT-O transformation for kind: " +
+                        operation.kind()
+                );
+            }
         Path local =
-            Path.of("qvt/LifecycleCrud.qvto");
+            Path.of("qvt/operations")
+                .resolve(stageName);
         if (Files.isRegularFile(local)) {
             return local.toAbsolutePath();
         }
         try (InputStream input =
                  LifecycleQvtEngine.class
                      .getResourceAsStream(
-                         "/qvt/LifecycleCrud.qvto"
+                         "/qvt/operations/" +
+                             stageName
                      )) {
             if (input == null) {
                 throw new IOException(
-                    "LifecycleCrud.qvto not found"
+                    stageName + " not found"
                 );
             }
             Path directory =
@@ -425,7 +448,7 @@ public final class LifecycleQvtEngine {
                     "lifecycle-qvto-"
                 );
             Path output =
-                directory.resolve("LifecycleCrud.qvto");
+                directory.resolve(stageName);
             Files.copy(
                 input,
                 output,
@@ -433,5 +456,76 @@ public final class LifecycleQvtEngine {
             );
             return output;
         }
+    }
+
+    private static String stageTransformationName(
+        LifecycleOperation operation
+    ) {
+        if ("VALIDATE".equals(operation.operator())) {
+            return "ReleaseValidationCrud.qvto";
+        }
+        String kind =
+            operation.kind() == null
+                ? ""
+                : operation.kind();
+        if (List.of(
+            "STAKEHOLDER_NEED",
+            "CONCERN",
+            "CHANGE_REQUEST"
+        ).contains(kind)) {
+            return "StakeholderNeedsCrud.qvto";
+        }
+        if (List.of(
+            "CONOPS",
+            "VALIDATION_SCENARIO"
+        ).contains(kind)) {
+            return "ConopsValidationCrud.qvto";
+        }
+        if (List.of(
+            "DOMAIN",
+            "SUBSYSTEM",
+            "COMPONENT",
+            "MODULE",
+            "INTERFACE",
+            "PORT",
+            "ALLOCATION"
+        ).contains(kind)) {
+            return "SystemArchitectureCrud.qvto";
+        }
+        if (List.of(
+            "REQUIREMENT",
+            "CONSTRAINT"
+        ).contains(kind)) {
+            return "RequirementsCrud.qvto";
+        }
+        if (List.of(
+            "BEHAVIOR",
+            "ENTRYPOINT",
+            "DATA_TYPE"
+        ).contains(kind)) {
+            return "DetailedDesignCrud.qvto";
+        }
+        if (List.of(
+            "CPP_IMPLEMENTATION",
+            "BUILD_TARGET"
+        ).contains(kind)) {
+            return "SoftwareImplementationCrud.qvto";
+        }
+        if (List.of(
+            "TEST_SUITE",
+            "TEST_CASE",
+            "VERIFICATION_PLAN",
+            "VERIFICATION_EVIDENCE"
+        ).contains(kind)) {
+            return "VerificationCrud.qvto";
+        }
+        if (List.of(
+            "DEPLOYMENT",
+            "RELEASE",
+            "BASELINE"
+        ).contains(kind)) {
+            return "ReleaseValidationCrud.qvto";
+        }
+        return null;
     }
 }

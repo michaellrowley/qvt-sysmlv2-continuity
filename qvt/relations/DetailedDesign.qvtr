@@ -1,0 +1,34 @@
+import lifecycleMM : 'platform:/resource/qvt/Lifecycle.ecore'::Lifecycle;
+
+transformation DetailedDesignTraceability(
+  lifecycle:lifecycleMM
+)
+{
+  top relation BehaviorToRequirement
+  {
+    behaviorId : String;
+    requirementRef : String;
+
+    domain lifecycle behavior : LifecycleEntity
+    {
+      id = behaviorId,
+      kind = 'BEHAVIOR',
+      requirementRef = requirementRef
+    };
+  }
+
+  top relation EntrypointToBehaviorAndRequirement
+  {
+    entrypointId : String;
+    behaviorRef : String;
+    requirementRef : String;
+
+    domain lifecycle entrypoint : LifecycleEntity
+    {
+      id = entrypointId,
+      kind = 'ENTRYPOINT',
+      behaviorRef = behaviorRef,
+      requirementRef = requirementRef
+    };
+  }
+}

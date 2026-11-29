@@ -5,13 +5,13 @@ import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
+import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
 
-import java.lang.reflect.Method;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +22,33 @@ public final class LifecycleQvtrEngine {
         String diagnostic,
         List<String> traceRefs
     ) {
+    }
+
+    public Result executeAll(
+        LifecycleStore store
+    ) {
+        List<String> traceRefs = new ArrayList<>();
+        for (String fileName : List.of(
+            "StakeholderNeeds.qvtr",
+            "ConopsValidation.qvtr",
+            "SystemArchitecture.qvtr",
+            "Requirements.qvtr",
+            "DetailedDesign.qvtr",
+            "SoftwareImplementation.qvtr",
+            "VerificationRelease.qvtr"
+        )) {
+            Result result =
+                execute(store, resolveTransformation(fileName));
+            if (!result.successful()) {
+                return result;
+            }
+            traceRefs.addAll(result.traceRefs());
+        }
+        return new Result(
+            true,
+            "",
+            List.copyOf(traceRefs)
+        );
     }
 
     public Result execute(
@@ -35,7 +62,6 @@ public final class LifecycleQvtrEngine {
                 Class.forName(
                     "org.eclipse.ocl.pivot.resource.BasicProjectManager"
                 ).getField("CLASS_PATH").get(null);
-
             Object qvti =
                 Class.forName(
                     "org.eclipse.qvtd.pivot.qvtimperative.utilities.QVTimperative"
@@ -44,7 +70,7 @@ public final class LifecycleQvtrEngine {
                     Class.forName(
                         "org.eclipse.ocl.pivot.resource.ProjectManager"
                     ),
-                    org.eclipse.emf.ecore.resource.ResourceSet.class
+                    ResourceSet.class
                 ).invoke(
                     null,
                     projectManager,
@@ -55,20 +81,12 @@ public final class LifecycleQvtrEngine {
                 qvti.getClass()
                     .getMethod("getEnvironmentFactory")
                     .invoke(qvti);
-
-            registerLifecycleMetamodel(
-                environmentFactory
-            );
-
-            registerLifecycleMetamodel(
-                environmentFactory
-            );
+            registerLifecycleMetamodel(environmentFactory);
 
             Object options =
                 Class.forName(
                     "org.eclipse.qvtd.compiler.DefaultCompilerOptions"
                 ).getConstructor().newInstance();
-
             URI txURI =
                 URI.createFileURI(
                     transformation.toAbsolutePath().toString()
@@ -97,7 +115,6 @@ public final class LifecycleQvtrEngine {
                     "org.eclipse.qvtd.compiler.internal.common.SimpleConfigurations"
                 ).getConstructor(String.class)
                     .newInstance("lifecycle");
-
             Object imperativeTransformation =
                 chain.getClass()
                     .getMethod(
@@ -107,6 +124,13 @@ public final class LifecycleQvtrEngine {
                         )
                     )
                     .invoke(chain, configurations);
+            if (imperativeTransformation == null) {
+                return new Result(
+                    false,
+                    "QVT-R compilation returned no imperative transformation",
+                    List.of()
+                );
+            }
 
             Object entryPoint =
                 Class.forName(
@@ -117,14 +141,12 @@ public final class LifecycleQvtrEngine {
                         "org.eclipse.qvtd.pivot.qvtimperative.ImperativeTransformation"
                     )
                 ).invoke(null, imperativeTransformation);
-
             Class<?> modeFactory =
                 Class.forName(
                     "org.eclipse.qvtd.runtime.evaluation.ModeFactory"
                 );
             Object lazyMode =
                 modeFactory.getField("LAZY").get(null);
-
             Object executor =
                 Class.forName(
                     "org.eclipse.qvtd.pivot.qvtimperative.evaluation.BasicQVTiExecutor"
@@ -146,7 +168,6 @@ public final class LifecycleQvtrEngine {
                 executor.getClass()
                     .getMethod("getModelsManager")
                     .invoke(executor);
-
             Object lifecycleInstance =
                 modelsManager.getClass()
                     .getMethod(
@@ -154,37 +175,14 @@ public final class LifecycleQvtrEngine {
                         String.class
                     )
                     .invoke(modelsManager, "lifecycle");
-
             lifecycleInstance.getClass()
                 .getMethod(
                     "addInputResource",
-                    org.eclipse.emf.ecore.resource.Resource.class
+                    Resource.class
                 )
                 .invoke(
                     lifecycleInstance,
                     store.sourceResource()
-                );
-
-            Resource traceResource =
-                store.resourceSet().createResource(
-                    URI.createURI("urn:qvt:trace-output.xmi")
-                );
-            Object traceInstance =
-                modelsManager.getClass()
-                    .getMethod(
-                        "getTypedModelInstance",
-                        String.class
-                    )
-                    .invoke(modelsManager, "traces");
-
-            traceInstance.getClass()
-                .getMethod(
-                    "addOutputResource",
-                    org.eclipse.emf.ecore.resource.Resource.class
-                )
-                .invoke(
-                    traceInstance,
-                    traceResource
                 );
 
             executor.getClass()
@@ -194,7 +192,6 @@ public final class LifecycleQvtrEngine {
                 executor.getClass()
                     .getMethod("execute")
                     .invoke(executor);
-
             modelsManager.getClass()
                 .getMethod(
                     "saveModels",
@@ -205,23 +202,17 @@ public final class LifecycleQvtrEngine {
                 .getMethod("dispose")
                 .invoke(executor);
 
-            boolean successful =
-                Boolean.TRUE.equals(success);
-
-            List<String> traceRefs =
-                mergeTraceOutput(store, traceResource);
-
-            if (!successful) {
+            if (!Boolean.TRUE.equals(success)) {
                 return new Result(
                     false,
                     "QVT-R trace execution failed",
-                    traceRefs
+                    List.of()
                 );
             }
             return new Result(
                 true,
                 "",
-                traceRefs
+                List.of()
             );
         } catch (ReflectiveOperationException |
                  RuntimeException exception) {
@@ -229,12 +220,32 @@ public final class LifecycleQvtrEngine {
                 exception instanceof java.lang.reflect.InvocationTargetException
                     ? exception.getCause()
                     : exception;
+            String detail =
+                cause == null
+                    ? exception.getClass().getSimpleName()
+                    : cause.getClass().getSimpleName() +
+                        ": " +
+                        (cause.getMessage() == null
+                            ? "no diagnostic"
+                            : cause.getMessage());
+            if (cause != null
+                && cause.getStackTrace().length > 0) {
+                detail += " at " +
+                    cause.getStackTrace()[0];
+                for (int index = 1;
+                     index < Math.min(
+                         5,
+                         cause.getStackTrace().length
+                     );
+                     index++) {
+                    detail += "\n  " +
+                        cause.getStackTrace()[index];
+                }
+            }
             return new Result(
                 false,
                 "QVT-R execution unavailable: " +
-                    (cause == null
-                        ? exception.getMessage()
-                        : cause.getMessage()),
+                    detail,
                 List.of()
             );
         } catch (Exception exception) {
@@ -244,6 +255,19 @@ public final class LifecycleQvtrEngine {
                     exception.getMessage(),
                 List.of()
             );
+        }
+    }
+
+    private void setupQvtr() throws Exception {
+        for (String className : List.of(
+            "org.eclipse.qvtd.xtext.qvtrelation.QVTrelationStandaloneSetup",
+            "org.eclipse.qvtd.xtext.qvtcore.QVTcoreStandaloneSetup",
+            "org.eclipse.qvtd.xtext.qvtimperative.QVTimperativeStandaloneSetup",
+            "org.eclipse.qvtd.pivot.qvtschedule.QVTschedulePivotStandaloneSetup"
+        )) {
+            Class.forName(className)
+                .getMethod("doSetup")
+                .invoke(null);
         }
     }
 
@@ -261,34 +285,28 @@ public final class LifecycleQvtrEngine {
             pkg
         );
         rs.getPackageRegistry().put("lifecycle", pkg);
+        rs.getResourceFactoryRegistry()
+            .getExtensionToFactoryMap()
+            .put("ecore", new XMIResourceFactoryImpl());
+        rs.getResourceFactoryRegistry()
+            .getExtensionToFactoryMap()
+            .put("genmodel", new XMIResourceFactoryImpl());
 
-        try {
-            Class<?> genModelPackage =
-                Class.forName(
-                    "org.eclipse.emf.codegen.ecore.genmodel.GenModelPackage"
-                );
-            Object instance =
-                genModelPackage.getField("eINSTANCE").get(null);
-            String nsURI =
-                (String) genModelPackage
-                    .getField("eNS_URI")
-                    .get(instance);
-            rs.getPackageRegistry().put(
-                nsURI,
-                (EPackage) instance
-            );
-        } catch (Exception ignored) {
-        }
-
+        mapImportResource(
+            rs,
+            "platform:/resource/qvt/Lifecycle.ecore",
+            "qvt/Lifecycle.ecore"
+        );
+        registerGenModel(
+            rs,
+            pkg,
+            "Lifecycle",
+            "platform:/resource/qvt/Lifecycle.genmodel"
+        );
         mapPlatformResource(
             rs,
             "platform:/resource/org.eclipse.qvtd.runtime/model/QVTtrace.ecore",
             "/model/QVTtrace.ecore"
-        );
-        mapPlatformResource(
-            rs,
-            "platform:/resource/org.eclipse.qvtd.runtime/model/QVTruntimeLibrary.oclstdlib",
-            "/model/QVTruntimeLibrary.oclstdlib"
         );
         mapPlatformResource(
             rs,
@@ -300,6 +318,100 @@ public final class LifecycleQvtrEngine {
             "platform:/resource/org.eclipse.qvtd.runtime/model/QVTruntimeLibrary.genmodel",
             "/model/QVTruntimeLibrary.genmodel"
         );
+        mapPlatformResource(
+            rs,
+            "platform:/resource/org.eclipse.ocl.pivot/model/oclstdlib.genmodel",
+            "/model/oclstdlib.genmodel"
+        );
+    }
+
+    private void registerGenModel(
+        ResourceSet rs,
+        EPackage pkg,
+        String modelName,
+        String genModelUri
+    ) throws Exception {
+        Class<?> factoryClass =
+            Class.forName(
+                "org.eclipse.emf.codegen.ecore.genmodel.GenModelFactory"
+            );
+        Object factory =
+            factoryClass
+                .getField("eINSTANCE")
+                .get(null);
+        Object genModel =
+            factoryClass
+                .getMethod("createGenModel")
+                .invoke(factory);
+        genModel.getClass()
+            .getMethod("setModelName", String.class)
+            .invoke(genModel, modelName);
+        genModel.getClass()
+            .getMethod("setModelDirectory", String.class)
+            .invoke(genModel, "/");
+        genModel.getClass()
+            .getMethod("initialize", java.util.Collection.class)
+            .invoke(
+                genModel,
+                java.util.Collections.singleton(pkg)
+            );
+        Resource resource =
+            rs.createResource(
+                URI.createURI(genModelUri)
+            );
+        resource.getContents().add((EObject) genModel);
+    }
+
+    private void mapImportResource(
+        ResourceSet rs,
+        String platformUri,
+        String localPath
+    ) throws IOException {
+        Path local =
+            Path.of(localPath);
+        URI fileUri;
+        if (Files.isRegularFile(local)) {
+            fileUri =
+                URI.createFileURI(
+                    local.toAbsolutePath().toString()
+                );
+        } else {
+            try (InputStream input =
+                     LifecycleQvtrEngine.class
+                         .getResourceAsStream(
+                             "/" + localPath
+                         )) {
+                if (input == null) {
+                    throw new IOException(
+                        "Missing QVT-R metamodel " + localPath
+                    );
+                }
+                Path directory =
+                    Files.createTempDirectory(
+                        "lifecycle-qvtr-import-"
+                    );
+                Path file =
+                    directory.resolve(
+                        Path.of(localPath).getFileName()
+                    );
+                Files.copy(
+                    input,
+                    file,
+                    StandardCopyOption.REPLACE_EXISTING
+                );
+                fileUri =
+                    URI.createFileURI(
+                        file.toAbsolutePath().toString()
+                    );
+            }
+        }
+        rs.getURIConverter()
+            .getURIMap()
+            .put(
+                URI.createURI(platformUri),
+                fileUri
+            );
+        rs.getResource(fileUri, true);
     }
 
     private void mapPlatformResource(
@@ -311,11 +423,14 @@ public final class LifecycleQvtrEngine {
                  LifecycleQvtrEngine.class
                      .getResourceAsStream(classpathResource)) {
             if (input == null) {
-                return;
+                throw new IOException(
+                    "Missing required platform resource " +
+                        classpathResource
+                );
             }
             Path directory =
                 Files.createTempDirectory(
-                    "qvtd-runtime-"
+                    "lifecycle-qvtr-resource-"
                 );
             String fileName =
                 classpathResource.substring(
@@ -328,98 +443,56 @@ public final class LifecycleQvtrEngine {
                 file,
                 StandardCopyOption.REPLACE_EXISTING
             );
+            URI fileUri =
+                URI.createFileURI(
+                    file.toAbsolutePath().toString()
+                );
             rs.getURIConverter()
                 .getURIMap()
                 .put(
                     URI.createURI(platformUri),
-                    URI.createFileURI(
-                        file.toAbsolutePath().toString()
-                    )
+                    fileUri
                 );
+            rs.getResource(fileUri, true);
         }
     }
 
-    private void setupQvtr() throws Exception {
-        for (String className : List.of(
-            "org.eclipse.qvtd.xtext.qvtrelation.QVTrelationStandaloneSetup",
-            "org.eclipse.qvtd.xtext.qvtcore.QVTcoreStandaloneSetup",
-            "org.eclipse.qvtd.xtext.qvtimperative.QVTimperativeStandaloneSetup",
-            "org.eclipse.qvtd.pivot.qvtschedule.QVTschedulePivotStandaloneSetup"
-        )) {
-            Class.forName(className)
-                .getMethod("doSetup")
-                .invoke(null);
-        }
-    }
-
-    private List<String> mergeTraceOutput(
-        LifecycleStore store,
-        Resource traceResource
+    private static Path resolveTransformation(
+        String fileName
     ) {
-        List<String> traceRefs = new ArrayList<>();
-        if (traceResource == null) {
-            return traceRefs;
+        Path local =
+            Path.of("qvt/relations").resolve(fileName);
+        if (Files.isRegularFile(local)) {
+            return local.toAbsolutePath();
         }
-
-        EObject workspace = store.workspace();
-        @SuppressWarnings("unchecked")
-        org.eclipse.emf.common.util.EList<EObject> traces =
-            (org.eclipse.emf.common.util.EList<EObject>) workspace.eGet(
-                workspace.eClass().getEStructuralFeature("traces")
-            );
-        traces.clear();
-
-        EPackage pkg =
-            LifecycleEcoreMetamodel.packageModel();
-        for (EObject trace : traceResource.getContents()) {
-            String kind = string(trace, "kind");
-            String source = string(trace, "sourceRef");
-            String target = string(trace, "targetRef");
-            String status = string(trace, "status");
-            EObject materialized =
-                pkg.getEFactoryInstance().create(
-                    LifecycleEcoreMetamodel.classFor(
-                        pkg,
-                        "LifecycleTrace"
-                    )
+        try (InputStream input =
+                 LifecycleQvtrEngine.class
+                     .getResourceAsStream(
+                         "/qvt/relations/" + fileName
+                     )) {
+            if (input == null) {
+                throw new IllegalArgumentException(
+                    "QVT-R relation file not found: " + fileName
                 );
-            set(materialized, "id",
-                "TRACE-" + kind + "-" + source + "-" + target);
-            set(materialized, "kind", kind);
-            set(materialized, "sourceRef", source);
-            set(materialized, "targetRef", target);
-            set(materialized, "status",
-                status == null ? "active" : status);
-            traces.add(materialized);
-            traceRefs.add(
-                source + " -> " + target + " [" + kind + "]"
+            }
+            Path directory =
+                Files.createTempDirectory(
+                    "lifecycle-qvtr-"
+                );
+            Path output =
+                directory.resolve(fileName);
+            Files.copy(
+                input,
+                output,
+                StandardCopyOption.REPLACE_EXISTING
+            );
+            return output;
+        } catch (IOException exception) {
+            throw new IllegalArgumentException(
+                "Unable to load QVT-R relation file: " +
+                    fileName,
+                exception
             );
         }
-        return traceRefs;
-    }
-
-    private static String string(
-        EObject object,
-        String featureName
-    ) {
-        Object value =
-            object.eGet(
-                object.eClass().getEStructuralFeature(featureName)
-            );
-        return value == null ? null : String.valueOf(value);
-    }
-
-    private static void set(
-        EObject object,
-        String featureName,
-        Object value
-    ) {
-        if (value == null) {
-            return;
-        }
-        object.eSet(
-            object.eClass().getEStructuralFeature(featureName),
-            value
-        );
     }
 }

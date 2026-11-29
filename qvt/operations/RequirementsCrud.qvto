@@ -1,0 +1,142 @@
+modeltype LIFECYCLE uses lifecycle('urn:qvt:lifecycle');
+
+transformation RequirementsCrud(inout lifecycle : LIFECYCLE);
+
+mapping LifecycleOperation::createRequirement() : LifecycleEntity {
+  id := self.id;
+  kind := 'REQUIREMENT';
+  activityId := 'system-requirements';
+  name := self.name;
+  statement := self.statement;
+  conopsRef := self.conopsRef;
+  domainRef := self.domainRef;
+  status := 'active';
+  revision := 1;
+}
+
+mapping LifecycleOperation::createConstraint() : LifecycleEntity {
+  id := self.id;
+  kind := 'CONSTRAINT';
+  activityId := 'system-requirements';
+  name := self.name;
+  requirementRef := self.requirementRef;
+  status := 'active';
+  revision := 1;
+}
+
+mapping LifecycleEntity::readRequirementEntity() : LifecycleEntity {
+  id := self.id;
+  kind := self.kind;
+  activityId := self.activityId;
+  name := self.name;
+  statement := self.statement;
+  conopsRef := self.conopsRef;
+  domainRef := self.domainRef;
+  requirementRef := self.requirementRef;
+  status := self.status;
+  revision := self.revision;
+}
+
+mapping LifecycleEntity::updateRequirementEntity(
+  txn : LifecycleOperation
+) : LifecycleEntity {
+  id := self.id;
+  kind := self.kind;
+  activityId := self.activityId;
+  name := if txn.name = null then self.name else txn.name endif;
+  statement :=
+    if txn.statement = null
+    then self.statement
+    else txn.statement endif;
+  conopsRef :=
+    if txn.conopsRef = null
+    then self.conopsRef
+    else txn.conopsRef endif;
+  domainRef :=
+    if txn.domainRef = null
+    then self.domainRef
+    else txn.domainRef endif;
+  requirementRef :=
+    if txn.requirementRef = null
+    then self.requirementRef
+    else txn.requirementRef endif;
+  status := 'active';
+  revision := self.revision + 1;
+}
+
+mapping LifecycleEntity::deleteRequirementEntity() : LifecycleEntity {
+  id := self.id;
+  kind := self.kind;
+  activityId := self.activityId;
+  name := self.name;
+  statement := self.statement;
+  conopsRef := self.conopsRef;
+  domainRef := self.domainRef;
+  requirementRef := self.requirementRef;
+  status := 'deleted';
+  revision := self.revision + 1;
+}
+
+main() {
+  var workspace : LifecycleWorkspace :=
+    lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
+  var txn : LifecycleOperation :=
+    workspace.operations->asSequence()->first();
+  workspace.result.success := false;
+  workspace.result.diagnostic := '';
+
+  if txn.operator = 'CREATE' and txn.kind = 'REQUIREMENT' then {
+    workspace.entities += txn.map createRequirement();
+    workspace.result.success := true;
+  } endif;
+  if txn.operator = 'CREATE' and txn.kind = 'CONSTRAINT' then {
+    workspace.entities += txn.map createConstraint();
+    workspace.result.success := true;
+  } endif;
+
+  if txn.operator = 'REQUEST' then {
+    workspace.entities->select(entity |
+      entity.status = 'active'
+      and (txn.kind = null or entity.kind = txn.kind)
+      and (txn.id = null or entity.id = txn.id)
+    )->forEach(entity) {
+      var read : LifecycleEntity :=
+        entity.map readRequirementEntity();
+      workspace.result.resultEntityRefs += read.id;
+    };
+    workspace.result.success := true;
+  } endif;
+
+  if txn.operator = 'UPDATE' then {
+    var existing : LifecycleEntity :=
+      workspace.entities->select(entity |
+        entity.status = 'active'
+        and entity.id = txn.id
+        and (txn.kind = null or entity.kind = txn.kind)
+      )->first();
+    if existing = null then {
+      workspace.result.diagnostic := 'Unknown entity: ' + txn.id;
+    } else {
+      existing.status := 'superseded';
+      workspace.entities +=
+        existing.map updateRequirementEntity(txn);
+      workspace.result.success := true;
+    } endif;
+  } endif;
+
+  if txn.operator = 'DELETE' then {
+    var existing : LifecycleEntity :=
+      workspace.entities->select(entity |
+        entity.status = 'active'
+        and entity.id = txn.id
+        and (txn.kind = null or entity.kind = txn.kind)
+      )->first();
+    if existing = null then {
+      workspace.result.diagnostic := 'Unknown entity: ' + txn.id;
+    } else {
+      existing.status := 'superseded';
+      workspace.entities += existing.map deleteRequirementEntity();
+      workspace.result.success := true;
+    } endif;
+  } endif;
+}

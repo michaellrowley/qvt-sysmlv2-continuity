@@ -11,4 +11,10 @@ fi
 java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar \
   script \
   --input examples/battery_lifecycle.crud-script \
-  --workspace target/crud-battery
+  --workspace target/crud-battery-dry \
+  --dry-run
+
+java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar \
+  script \
+  --input examples/battery_lifecycle.crud-script \
+  --workspace target/crud-battery-live
