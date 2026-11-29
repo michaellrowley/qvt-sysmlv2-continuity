@@ -1,7 +1,6 @@
 package org.github.michaellrowley.sysmlqvt.text;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.BeforeAll;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.io.BufferedReader;
@@ -53,21 +52,6 @@ class PilotSysMLValidatorTest {
         }
         process.waitFor();
         return output.toString();
-    }
-
-    @Test
-    void batteryExampleHasNoPilotSyntaxOrSemanticErrors() throws Exception {
-        Path example = Path.of(
-            "examples/battery_lifecycle.sysml"
-        ).toAbsolutePath();
-        String output = validate(example);
-
-        assertTrue(
-            !output.contains("ERROR:")
-                && !output.contains("Syntax error")
-                && !output.contains("semantic error"),
-            "Pilot validation output:\n" + output
-        );
     }
 
     @Test

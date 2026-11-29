@@ -28,6 +28,23 @@ CPP
 validate
 ```
 
+## Operator catalog
+
+| Intended call flow | Operator | C/R/U/D | Arguments and parameters | Result |
+|---:|---|---|---|---|
+| 1 | `create` | C | `create <entity-kind> <entity-id> { key = value }`; typed refs may be `$REF`, `@REF`, or a list | Creates a new active revision after prerequisite and parent checks |
+| 2 | `request` | R | `request <entity-kind> <entity-id>`; direct CLI adds `--include-deleted` | Returns one entity or an activity/kind-scoped set |
+| 3 | `update` | U | `update <entity-kind> <entity-id> { key = value }` | Creates a new revision and rewires active prerequisite traces |
+| 4 | `implement` | C | `implement <cpp-id> for <entrypoint-id> in c++20 { entrypoint = $REF; source = <<CPP ... CPP }` | Creates a C++ implementation and derived `.sysml`, `.hpp`, and `.cpp` files |
+| 5 | `baseline` | C | `baseline <baseline-id> { conops/requirement/release = $REF }` | Creates a baseline entity |
+| 6 | `release` | C | `release <release-id> { build_target = $REF }` | Creates a release entity |
+| 7 | `validate` | R | `validate` | Checks full trace closure and reports dangling refs or cycles |
+| 8 | `delete` | D | `delete <entity-kind> <entity-id>` | Soft-deletes an entity only when no active downstream trace depends on it |
+
+The lifecycle call flow is stakeholder needs, CONOPS, domain and architecture,
+requirements and detailed design, implementation, verification and validation,
+release/baseline, and operations and maintenance.
+
 ## Typed entities
 
 Supported entity kinds include:

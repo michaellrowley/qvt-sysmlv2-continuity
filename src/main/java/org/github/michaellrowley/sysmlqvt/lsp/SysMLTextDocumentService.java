@@ -1,8 +1,5 @@
 package org.github.michaellrowley.sysmlqvt.lsp;
 
-import org.eclipse.lsp4j.CodeAction;
-import org.eclipse.lsp4j.CodeActionKind;
-import org.eclipse.lsp4j.CodeActionParams;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionItemKind;
 import org.eclipse.lsp4j.CompletionParams;
@@ -19,20 +16,15 @@ import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.TextDocumentContentChangeEvent;
-import org.eclipse.lsp4j.TextEdit;
-import org.eclipse.lsp4j.WorkspaceEdit;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.eclipse.lsp4j.services.LanguageClient;
 import org.eclipse.lsp4j.services.TextDocumentService;
-import org.github.michaellrowley.sysmlqvt.template.SysMLTemplateLibrary;
 import org.github.michaellrowley.sysmlqvt.text.SysMLDiagnostic;
 import org.github.michaellrowley.sysmlqvt.text.SysMLDocument;
 import org.github.michaellrowley.sysmlqvt.text.SysMLWorkspace;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 public final class SysMLTextDocumentService implements TextDocumentService {
@@ -130,41 +122,6 @@ public final class SysMLTextDocumentService implements TextDocumentService {
                 new Position(position.getLine(), position.getCharacter())
             )
         ));
-    }
-
-    @Override
-    public CompletableFuture<List<Either<org.eclipse.lsp4j.Command, CodeAction>>> codeAction(
-        CodeActionParams params
-    ) {
-        String uri = params.getTextDocument().getUri();
-        SysMLTemplateLibrary templates = new SysMLTemplateLibrary();
-
-        CodeAction battery = new CodeAction("Insert battery lifecycle template");
-        battery.setKind(CodeActionKind.RefactorRewrite);
-        battery.setEdit(templateEdit(uri, templates.batteryLifecycle()));
-
-        CodeAction generic = new CodeAction("Insert generic lifecycle template");
-        generic.setKind(CodeActionKind.RefactorRewrite);
-        generic.setEdit(templateEdit(uri, templates.genericNeed()));
-
-        List<Either<org.eclipse.lsp4j.Command, CodeAction>> actions = List.of(
-            Either.forRight(battery),
-            Either.forRight(generic)
-        );
-        return CompletableFuture.completedFuture(actions);
-    }
-
-    private WorkspaceEdit templateEdit(String uri, String template) {
-        TextEdit edit = new TextEdit(
-            new Range(
-                new Position(0, 0),
-                new Position(0, 0)
-            ),
-            template
-        );
-        Map<String, List<TextEdit>> changes = new LinkedHashMap<>();
-        changes.put(uri, List.of(edit));
-        return new WorkspaceEdit(changes);
     }
 
     private void publish(String uri) {
