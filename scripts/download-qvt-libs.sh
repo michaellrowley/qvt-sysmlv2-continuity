@@ -35,3 +35,30 @@ download "$ocl_base/org.eclipse.ocl.common_1.24.0.v20260601-1413.jar" \
   "$lib_dir/org.eclipse.ocl.common_1.24.0.v20260601-1413.jar"
 download "$ocl_base/org.eclipse.ocl.ecore_3.24.0.v20260601-1413.jar" \
   "$lib_dir/org.eclipse.ocl.ecore_3.24.0.v20260601-1413.jar"
+
+qvtd_dir="$lib_dir/qvtd"
+mkdir -p "$qvtd_dir"
+qvtd_base="https://download.eclipse.org/releases/2025-12/202512101000/plugins"
+
+qvtd_ids='
+org.eclipse.qvtd.runtime
+org.eclipse.qvtd.pivot.qvtbase
+org.eclipse.qvtd.pivot.qvtcore
+org.eclipse.qvtd.pivot.qvtimperative
+org.eclipse.qvtd.pivot.qvtrelation
+org.eclipse.qvtd.pivot.qvttemplate
+org.eclipse.qvtd.pivot.qvtschedule
+org.eclipse.qvtd.compiler
+org.eclipse.qvtd.codegen
+org.eclipse.qvtd.xtext.qvtbase
+org.eclipse.qvtd.xtext.qvtcore
+org.eclipse.qvtd.xtext.qvtimperative
+org.eclipse.qvtd.xtext.qvtrelation
+org.eclipse.qvtd.text
+org.eclipse.qvtd.xml
+'
+
+for id in $qvtd_ids; do
+  download "$qvtd_base/${id}_0.33.0.v20240902-1758.jar" \
+    "$qvtd_dir/${id}_0.33.0.v20240902-1758.jar"
+done

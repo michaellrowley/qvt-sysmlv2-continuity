@@ -1,17 +1,26 @@
-# CRUD QVT execution
+# Lifecycle QVT sources
 
-`CrudLifecycle.qvto` is the executable QVT-OML lifecycle policy for the CRUD
-interface.
+## QVT-O
 
-The Java bridge:
+`LifecycleCrud.qvto` implements lifecycle C/R/U/D operations over the
+`urn:qvt:lifecycle` Ecore metamodel. Java creates one operation transaction,
+loads this transformation with Eclipse `TransformationExecutor`, and persists
+the mutated lifecycle model.
 
-1. Loads `qvt/CrudLifecycle.qvto` with Eclipse `TransformationExecutor`.
-2. Creates dynamic Ecore objects for the workspace, entities, traces, and CRUD request.
-3. Executes the `CrudLifecycle` transformation in the CRUD model extent.
-4. Reads the request result fields.
-5. Persists entities/traces to `crud-index.json` and `crud-traces.json`.
-6. Generates derived `.sysml`, `.hpp`, and `.cpp` files.
+## QVT-R
 
-The direct `crud` and `script` commands both reach this path. `--dry-run`
-executes the same QVT policy against a virtual in-memory workspace and does not
-persist or generate output files.
+`LifecycleTraceability.qvtr` declares lifecycle trace relations:
+
+- stakeholder need -> concern
+- CONOPS -> stakeholder need
+- domain -> CONOPS
+- requirement -> domain/subsystem
+- behavior -> requirement
+- entrypoint -> behavior and requirement
+- C++ implementation -> entrypoint
+- build target -> C++ implementation
+- verification evidence -> plan and test case
+- validation scenario -> CONOPS
+- release -> build target
+
+Java invokes QVT-R explicitly through `relations --workspace <dir>`.

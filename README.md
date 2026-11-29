@@ -1,139 +1,86 @@
-# SysML v2 lifecycle CRUD
+# SysML v2 lifecycle QVT-O/R
 
-This repository uses trace-safe lifecycle CRUD scripts as the source of truth.
+The lifecycle is defined by Eclipse QVT:
 
-## Sources of truth
+- **QVT-O** implements C/R/U/D lifecycle transactions.
+- **QVT-R** asserts lifecycle traceability and prerequisite relations.
+- Java loads the EMF/Ecore model, invokes Eclipse QVT engines, persists
+  the transformed model, and serializes derived SysML/C++ artifacts.
 
-| Source | Role |
-|---|---|
-| `examples/battery_lifecycle.crud-script` | Authored lifecycle scenario and call order |
-| `src/main/java/org/github/michaellrowley/sysmlqvt/crud/LifecycleActivityCatalog.java` | Lifecycle activities, phases, disciplines, and supported entity kinds |
-| `qvt/CrudLifecycle.qvto` | Eclipse QVT-OML CRUD policy executed for create, request, update, and delete |
-| `CrudRepository` plus `crud-index.json` / `crud-traces.json` | Persisted active entities, revisions, parent refs, and prerequisite traces |
-| `CrudScriptParser` and `CrudScriptExecutor` | Script syntax, typed-ref resolution, validation, and mutation |
-| Generated `.sysml`, `.hpp`, and `.cpp` files | Derived representations of persisted CRUD entities |
-
-## QVT execution
-
-Every direct CRUD operation and every executable `.crud-script` statement is
-executed through Eclipse QVT-OML:
+## Architecture
 
 ```text
-CLI or script
-  -> CrudRequest
-  -> dynamic CRUD Ecore workspace
-  -> qvt/CrudLifecycle.qvto
-  -> Eclipse TransformationExecutor
-  -> CRUD result
-  -> JSON persistence and generated SysML/C++ artifacts
+Lifecycle script or CRUD request
+  -> thin Java adapter
+  -> dynamic Lifecycle Ecore model
+  -> qvt/LifecycleCrud.qvto
+  -> Eclipse QVT-OML
+  -> lifecycle entities, revisions, and traces
+  -> qvt/LifecycleTraceability.qvtr
+  -> Eclipse QVT-R trace assertions
+  -> lifecycle.xmi plus derived SysML/C++ files
 ```
 
-The Ecore bridge is implemented by `CrudEcoreMetamodel` and `CrudQvtEngine`.
-The repository is the persistence/output adapter; `CrudLifecycle.qvto` is the
-QVTo policy that receives the request and workspace state.
+Java does not contain the lifecycle mutation policy or prerequisite rules.
+Those rules are in `qvt/LifecycleCrud.qvto` and
+`qvt/LifecycleTraceability.qvtr`.
 
-## Operator catalog
+## QVT-O CRUD operators
 
-| Intended call flow | Script operator | C/R/U/D mapping | Arguments and parameters | Effect |
-|---:|---|---|---|---|
-| 1 | `create` | C - Create | `create <entity-kind> <entity-id> { key = value }`; optional `parent`, `name`, typed `$REF`/`@REF` values | Creates revision 1 after kind-specific prerequisites and parent validation |
-| 2 | `request` | R - Request | `request <entity-kind> <entity-id>`; direct CLI also accepts `--include-deleted` | Resolves one entity or an activity/kind-scoped active set |
-| 3 | `update` | U - Update | `update <entity-kind> <entity-id> { key = value }`; properties merge with the existing revision | Creates the next revision, supersedes prior traces, and rewires active prerequisite traces |
-| 4 | `implement` | C - Create | `implement <cpp-id> for <entrypoint-id> in c++20 { entrypoint = $ENTRYPOINT; source = <<CPP ... CPP }` | Creates a C++ implementation entity and derives header/source files |
-| 5 | `baseline` | C - Create | `baseline <baseline-id> { key = value }`; typically `conops`, `requirement`, or `release` refs | Creates a baseline entity |
-| 6 | `release` | C - Create | `release <release-id> { key = value }`; requires `build_target` | Creates a release entity |
-| 7 | `validate` | R - Request | `validate` with no arguments | Checks trace closure, dangling refs, stale kinds, and cycles |
-| 8 | `delete` | D - Delete | `delete <entity-kind> <entity-id>` | Soft-deletes only if no active downstream trace depends on the entity |
+| Operator | QVT-O lifecycle effect |
+|---|---|
+| `CREATE` | Create a lifecycle entity or C++ implementation |
+| `REQUEST` | Read active entities or a typed result |
+| `UPDATE` | Create a revision and supersede the prior lifecycle entity |
+| `DELETE` | Tombstone an entity; QVT-R rejects orphaning dependants |
 
-The typed-ref form `$NAME` or `@NAME` resolves to the active revision of the
-named entity. Lists use `[$NAME-1, $NAME-2]`.
+Script operators extend QVT-O CRUD for lifecycle milestones:
 
-## Lifecycle call flow
+| Script operator | Lifecycle operation |
+|---|---|
+| `implement` | Create a C++ implementation entity |
+| `baseline` | Create a baseline entity |
+| `release` | Create a release entity |
+| `validate` | Invoke trace-closure validation |
 
-The script is ordered from stakeholder intent to operations and maintenance:
-
-| Call stage | Lifecycle activity | Entity kinds | Required upstream refs |
-|---:|---|---|---|
-| 1 | Stakeholder Needs | `concern`, `stakeholder_need`, `change_request` | Stakeholder need -> `concern` |
-| 2 | Concept of Operations | `conops`, `validation_scenario` | CONOPS -> stakeholder need(s); later validation scenario -> CONOPS |
-| 3 | System Domain | `domain` | CONOPS |
-| 4 | System Architecture | `subsystem`, `component`, `interface`, `port`, `allocation` | Subsystem/component -> domain or subsystem |
-| 5 | System Requirements | `requirement`, `constraint` | Requirement -> CONOPS plus domain/subsystem; constraint -> requirement |
-| 6 | Subsystem Requirements | `requirement`, `allocation` | Flow system requirements into subsystem requirements |
-| 7 | Subsystem Detailed Design | `subsystem`, `behavior`, `data_type`, `interface` | Behavior -> requirement plus subsystem/domain |
-| 8 | Software Requirements | `requirement`, `constraint`, `interface` | Same requirement lineage and active domain/subsystem |
-| 9 | Software Architecture | `module`, `domain`, `interface`, `port` | Module/domain -> active domain/subsystem |
-| 10 | Software Detailed Design | `behavior`, `entrypoint`, `data_type` | Entrypoint -> behavior plus requirement |
-| 11 | Software Implementation | `cpp_implementation`, `build_target` | C++ implementation -> entrypoint; build target -> C++ implementation |
-| 12 | Component Verification | `test_suite`, `test_case`, `verification_evidence` | Test -> requirement plus entrypoint/implementation/behavior |
-| 13 | Subsystem Integration | `subsystem`, `component`, `allocation` | Allocate integrated components to their upstream design |
-| 14 | System Integration | `domain`, `subsystem`, `deployment` | Deployment -> build target |
-| 15 | System Verification | `verification_plan`, `test_case`, `verification_evidence` | Plan -> requirement; evidence -> plan plus test case |
-| 16 | System Validation | `validation_scenario`, `verification_evidence` | Validation scenario -> CONOPS |
-| 17 | Release | `release`, `baseline`, `build_target`, `deployment` | Release -> build target; baseline -> lineage |
-| 18 | Operations and Maintenance | `change_request`, `deployment`, `release` | Change request -> requirement, CONOPS, or baseline |
-
-## Run a script
+## Run
 
 ```bash
+scripts/build.sh
+
 java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar script \
   --input examples/battery_lifecycle.crud-script \
-  --workspace target/crud-battery \
+  --workspace target/lifecycle-battery \
   --dry-run
 
 java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar script \
   --input examples/battery_lifecycle.crud-script \
-  --workspace target/crud-battery
+  --workspace target/lifecycle-battery
+
+java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar relations \
+  --workspace target/lifecycle-battery
 ```
 
-## Direct CRUD
+Direct CRUD requests use the same QVT-O bridge:
 
 ```bash
-java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar crud activities
-
 java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar crud create \
-  --workspace target/crud-battery \
-  --activity system-domain \
+  --workspace target/lifecycle-battery \
   --kind DOMAIN \
   --id DOMAIN-BMS \
   --name "Battery Management System"
 ```
 
-Direct CRUD parameters:
+## QVT sources
 
-```text
---workspace <dir>
---activity <lifecycle-activity-id>
---kind <ENTITY_KIND>
---id <entity-id>
---parent <parent-id>
---name <name>
---prop:<key> <value>          repeated
---include-deleted             request only
-```
+- `qvt/Lifecycle.ecore` - lifecycle source metamodel
+- `qvt/Trace.ecore` - trace output metamodel
+- `qvt/LifecycleCrud.qvto` - C/R/U/D lifecycle transaction model
+- `qvt/LifecycleTraceability.qvtr` - lifecycle trace assertions
 
-## Build and validation
+## Build
 
 ```bash
-scripts/build.sh
-```
-
-The executable jar is:
-
-```text
-target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar
-```
-
-Validate a SysML text input with the official Pilot implementation:
-
-```bash
-java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar validate \
-  --input generated.sysml \
-  --pilot-library .build/pilot/SysML-v2-Pilot-Implementation/sysml.library
-```
-
-Start the SysML LSP:
-
-```bash
-java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar lsp
+scripts/download-qvt-libs.sh
+mvn test package
 ```

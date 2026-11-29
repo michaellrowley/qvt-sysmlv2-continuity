@@ -1,9 +1,0 @@
-modeltype TEST uses test('urn:qvt:test');
-
-transformation QvtSmoke(inout test : TEST);
-
-main() {
-  var node : TestNode :=
-    test.objects()[TestNode]->asSequence()->first();
-  node.value := 'qvt-ok';
-}

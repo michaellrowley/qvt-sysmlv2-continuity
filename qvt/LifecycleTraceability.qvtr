@@ -1,0 +1,115 @@
+import lifecycleMM : 'Lifecycle.ecore'::Lifecycle;
+
+transformation LifecycleTraceability(lifecycle:lifecycleMM)
+{
+  key lifecycleMM::LifecycleEntity {id};
+
+  top relation StakeholderNeedToConcern
+  {
+    needId : String;
+    concernRef : String;
+
+    domain lifecycle need : LifecycleEntity
+    {
+      id = needId,
+      kind = 'STAKEHOLDER_NEED',
+      concernRef = concernRef
+    };
+
+    domain lifecycle concern : LifecycleEntity
+    {
+      id = concernRef,
+      kind = 'CONCERN',
+      status = 'active'
+    };
+  }
+
+  top relation RequirementToDomainOrSubsystem
+  {
+    domainRef : String;
+
+    domain lifecycle requirement : LifecycleEntity
+    {
+      kind = 'REQUIREMENT',
+      domainRef = domainRef
+    };
+
+    domain lifecycle upstream : LifecycleEntity
+    {
+      id = domainRef,
+      status = 'active'
+    };
+  }
+
+  top relation BehaviorToRequirement
+  {
+    requirementRef : String;
+
+    domain lifecycle behavior : LifecycleEntity
+    {
+      kind = 'BEHAVIOR',
+      requirementRef = requirementRef
+    };
+
+    domain lifecycle requirement : LifecycleEntity
+    {
+      id = requirementRef,
+      kind = 'REQUIREMENT',
+      status = 'active'
+    };
+  }
+
+  top relation EntrypointToBehavior
+  {
+    behaviorRef : String;
+
+    domain lifecycle entrypoint : LifecycleEntity
+    {
+      kind = 'ENTRYPOINT',
+      behaviorRef = behaviorRef
+    };
+
+    domain lifecycle behavior : LifecycleEntity
+    {
+      id = behaviorRef,
+      kind = 'BEHAVIOR',
+      status = 'active'
+    };
+  }
+
+  top relation CppImplementationToEntrypoint
+  {
+    entrypointRef : String;
+
+    domain lifecycle implementation : LifecycleEntity
+    {
+      kind = 'CPP_IMPLEMENTATION',
+      entrypointRef = entrypointRef
+    };
+
+    domain lifecycle entrypoint : LifecycleEntity
+    {
+      id = entrypointRef,
+      kind = 'ENTRYPOINT',
+      status = 'active'
+    };
+  }
+
+  top relation ReleaseToBuildTarget
+  {
+    buildTargetRef : String;
+
+    domain lifecycle release : LifecycleEntity
+    {
+      kind = 'RELEASE',
+      buildTargetRef = buildTargetRef
+    };
+
+    domain lifecycle build : LifecycleEntity
+    {
+      id = buildTargetRef,
+      kind = 'BUILD_TARGET',
+      status = 'active'
+    };
+  }
+}
