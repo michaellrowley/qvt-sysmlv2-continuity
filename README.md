@@ -8,9 +8,29 @@ This repository uses trace-safe lifecycle CRUD scripts as the source of truth.
 |---|---|
 | `examples/battery_lifecycle.crud-script` | Authored lifecycle scenario and call order |
 | `src/main/java/org/github/michaellrowley/sysmlqvt/crud/LifecycleActivityCatalog.java` | Lifecycle activities, phases, disciplines, and supported entity kinds |
+| `qvt/CrudLifecycle.qvto` | Eclipse QVT-OML CRUD policy executed for create, request, update, and delete |
 | `CrudRepository` plus `crud-index.json` / `crud-traces.json` | Persisted active entities, revisions, parent refs, and prerequisite traces |
 | `CrudScriptParser` and `CrudScriptExecutor` | Script syntax, typed-ref resolution, validation, and mutation |
 | Generated `.sysml`, `.hpp`, and `.cpp` files | Derived representations of persisted CRUD entities |
+
+## QVT execution
+
+Every direct CRUD operation and every executable `.crud-script` statement is
+executed through Eclipse QVT-OML:
+
+```text
+CLI or script
+  -> CrudRequest
+  -> dynamic CRUD Ecore workspace
+  -> qvt/CrudLifecycle.qvto
+  -> Eclipse TransformationExecutor
+  -> CRUD result
+  -> JSON persistence and generated SysML/C++ artifacts
+```
+
+The Ecore bridge is implemented by `CrudEcoreMetamodel` and `CrudQvtEngine`.
+The repository is the persistence/output adapter; `CrudLifecycle.qvto` is the
+QVTo policy that receives the request and workspace state.
 
 ## Operator catalog
 
@@ -95,8 +115,7 @@ Direct CRUD parameters:
 ## Build and validation
 
 ```bash
-scripts/install-pilot-sysml.sh
-mvn test package
+scripts/build.sh
 ```
 
 The executable jar is:

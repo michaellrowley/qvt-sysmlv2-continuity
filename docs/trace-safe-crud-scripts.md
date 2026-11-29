@@ -3,6 +3,18 @@
 Lifecycle scripts provide a sequential interface over Create, Request, Update,
 and Delete operations. Every entity ref is typed and revision-aware.
 
+Every script statement is executed through Eclipse QVT-OML:
+
+```text
+CrudScriptExecutor
+  -> CrudRequest
+  -> dynamic CRUD Ecore workspace
+  -> qvt/CrudLifecycle.qvto
+  -> Eclipse TransformationExecutor
+  -> CrudQvtEngine result
+  -> CrudRepository persistence
+```
+
 ## Script syntax
 
 ```text

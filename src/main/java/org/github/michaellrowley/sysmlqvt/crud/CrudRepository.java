@@ -1,5 +1,7 @@
 package org.github.michaellrowley.sysmlqvt.crud;
 
+import org.github.michaellrowley.sysmlqvt.qvt.CrudQvtEngine;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -18,6 +20,8 @@ public final class CrudRepository {
     private final Map<String, CrudTraceLink> traces = new LinkedHashMap<>();
     private final LifecycleActivityCatalog catalog =
         new LifecycleActivityCatalog();
+    private final CrudQvtEngine qvtEngine =
+        new CrudQvtEngine();
 
     public CrudRepository(Path root) {
         this.root = root;
@@ -129,258 +133,663 @@ public final class CrudRepository {
     }
 
     public CrudResult execute(CrudRequest request) {
-        catalog.request(request.activityId());
-
-        return switch (request.operator()) {
-            case CREATE -> create(request);
-            case REQUEST -> request(request);
-            case UPDATE -> update(request);
-            case DELETE -> delete(request);
-        };
+        return execute(request, false);
     }
 
-    private CrudResult create(CrudRequest request) {
-        if (request.id() == null || request.id().isBlank()) {
-            return CrudResult.failure(
-                request.operator(),
-                "Create requires an entity ID."
-            );
-        }
-        String prerequisiteError = validatePrerequisites(request.kind(), request.properties());
-        if (prerequisiteError != null) {
-            return CrudResult.failure(request.operator(), prerequisiteError);
-        }
-        String parentError = validateParent(
-            request.kind(),
-            request.parentId()
-        );
-        if (parentError != null) {
-            return CrudResult.failure(request.operator(), parentError);
-        }
-        CrudEntity existing = entities.get(request.id());
-        if (existing != null) {
-            return CrudResult.failure(
-                request.operator(),
-                "Entity already exists: " + request.id()
-            );
-        }
-        String now = Instant.now().toString();
-        Map<String, Object> properties =
+    public CrudResult execute(CrudRequest request, boolean dryRun) {
+        catalog.request(request.activityId());
+
+        EntityKind resultingKind = request.kind();
+        String resultingParentId = request.parentId();
+        Map<String, Object> resultingProperties =
             new LinkedHashMap<>(request.properties());
-        List<TypedRef> prerequisiteRefs =
-            prerequisiteRefs(request.kind(), properties);
-        properties.put(
-            "prerequisiteRefs",
-            prerequisiteRefs.stream().map(TypedRef::ref).toList()
+
+        if (request.operator() == CrudOperator.UPDATE) {
+            CrudEntity existing = entities.get(request.id());
+            if (existing != null) {
+                resultingKind = resultingKind == null
+                    ? existing.kind()
+                    : resultingKind;
+                resultingParentId = resultingParentId == null
+                    ? existing.parentId()
+                    : resultingParentId;
+                resultingProperties =
+                    new LinkedHashMap<>(existing.properties());
+                resultingProperties.putAll(request.properties());
+            }
+        }
+
+        if (resultingKind != null) {
+            List<TypedRef> refs =
+                prerequisiteRefs(resultingKind, resultingProperties);
+            resultingProperties.put(
+                "prerequisiteRefs",
+                refs.stream().map(TypedRef::ref).toList()
+            );
+        }
+
+        CrudRequest qvtRequest = new CrudRequest(
+            request.operator(),
+            request.activityId(),
+            resultingKind,
+            request.id(),
+            resultingParentId,
+            request.name(),
+            resultingProperties,
+            request.includeDeleted()
         );
-        if (request.parentId() != null && !request.parentId().isBlank()) {
-            CrudEntity parent = entityById(request.parentId());
-            if (parent != null) {
-                properties.put(
-                    "parentRef",
-                    parent.ref()
+
+        CrudQvtEngine.Result qvt =
+            qvtEngine.execute(
+                new ArrayList<>(entities.values()),
+                new ArrayList<>(traces.values()),
+                qvtRequest
+            );
+        if (!qvt.successful()) {
+            return CrudResult.failure(
+                request.operator(),
+                qvt.diagnostic()
+            );
+        }
+
+        if (request.operator() == CrudOperator.CREATE) {
+            if (entities.containsKey(request.id())) {
+                return CrudResult.failure(
+                    request.operator(),
+                    "Entity already exists: " + request.id()
+                );
+            }
+            String prerequisiteError =
+                validatePrerequisites(
+                    resultingKind,
+                    resultingProperties
+                );
+            if (prerequisiteError != null) {
+                return CrudResult.failure(
+                    request.operator(),
+                    prerequisiteError
+                );
+            }
+            String parentError =
+                validateParent(resultingKind, resultingParentId);
+            if (parentError != null) {
+                return CrudResult.failure(
+                    request.operator(),
+                    parentError
                 );
             }
         }
-        CrudEntity entity = new CrudEntity(
-            request.id(),
-            request.kind(),
-            request.activityId(),
-            request.parentId(),
-            request.name(),
-            "active",
-            1,
-            now,
-            now,
-            properties
-        );
-        entities.put(entity.id(), entity);
-        addCreatePrerequisiteTraces(entity, prerequisiteRefs);
-        List<String> outputPaths = writeEntityAndCppUnit(entity);
-        saveIndex();
-        saveTraceIndex();
-        return CrudResult.single(
-            request.operator(),
-            entity,
-            outputPaths,
-            "Created " + entity.kind() + " " + entity.ref()
-        );
-    }
 
-    private CrudResult request(CrudRequest request) {
-        if (request.id() != null && !request.id().isBlank()) {
-            CrudEntity entity = entities.get(request.id());
-            if (entity == null
-                || (!request.includeDeleted() && entity.deleted())) {
+        if (request.operator() == CrudOperator.UPDATE) {
+            CrudEntity existing = entities.get(request.id());
+            if (existing == null) {
+                return CrudResult.failure(
+                    request.operator(),
+                    "Unknown active entity: " + request.id()
+                );
+            }
+            if (request.kind() != null
+                && request.kind() != existing.kind()) {
+                return CrudResult.failure(
+                    request.operator(),
+                    "Cannot change kind of " + existing.ref() +
+                        " from " + existing.kind() +
+                        " to " + request.kind()
+                );
+            }
+            String prerequisiteError =
+                validatePrerequisites(
+                    resultingKind,
+                    resultingProperties
+                );
+            if (prerequisiteError != null) {
+                return CrudResult.failure(
+                    request.operator(),
+                    prerequisiteError
+                );
+            }
+            String parentError =
+                validateParent(resultingKind, resultingParentId);
+            if (parentError != null) {
+                return CrudResult.failure(
+                    request.operator(),
+                    parentError
+                );
+            }
+        }
+
+        if (request.operator() == CrudOperator.DELETE) {
+            CrudEntity existing = entities.get(request.id());
+            if (existing == null
+                || existing.deleted()) {
+                return CrudResult.failure(
+                    request.operator(),
+                    "Unknown active entity: " + request.id()
+                );
+            }
+            List<CrudTraceLink> descendants =
+                activeTracesFromEntity(existing);
+            if (!descendants.isEmpty()) {
+                return CrudResult.failure(
+                    request.operator(),
+                    "Cannot delete " + existing.ref() +
+                        ": " + descendants.size() +
+                        " active downstream trace(s) depend on it"
+                );
+            }
+        }
+
+        if (request.operator() == CrudOperator.REQUEST) {
+            if (request.id() != null && !request.id().isBlank()) {
+                CrudEntity entity = entities.get(request.id());
+                if (entity == null
+                    || (!request.includeDeleted() && entity.deleted())) {
+                    return CrudResult.failure(
+                        request.operator(),
+                        "Unknown entity: " + request.id()
+                    );
+                }
+                return CrudResult.single(
+                    request.operator(),
+                    entity,
+                    List.of(),
+                    "Requested " + entity.ref()
+                );
+            }
+
+            List<CrudEntity> result = new ArrayList<>();
+            for (String id : qvt.resultEntityIds()) {
+                CrudEntity entity = entities.get(id);
+                if (entity != null
+                    && (request.includeDeleted() || !entity.deleted())) {
+                    result.add(entity);
+                }
+            }
+            if (result.isEmpty()) {
+                for (CrudEntity entity : entities.values()) {
+                    if (request.kind() != null
+                        && entity.kind() != request.kind()) {
+                        continue;
+                    }
+                    if (!request.activityId().equals(entity.activityId())) {
+                        continue;
+                    }
+                    if (!request.includeDeleted()
+                        && entity.deleted()) {
+                        continue;
+                    }
+                    result.add(entity);
+                }
+            }
+            result.sort(
+                Comparator
+                    .comparing(CrudEntity::activityId)
+                    .thenComparing(
+                        CrudEntity::kind,
+                        (left, right) ->
+                            left.name().compareTo(right.name())
+                    )
+                    .thenComparing(CrudEntity::id)
+            );
+            return CrudResult.multiple(
+                request.operator(),
+                List.copyOf(result),
+                "Requested " + result.size() + " entities"
+            );
+        }
+
+        if (request.operator() == CrudOperator.CREATE) {
+            String now = Instant.now().toString();
+            List<TypedRef> refs =
+                prerequisiteRefs(resultingKind, resultingProperties);
+            resultingProperties.put(
+                "prerequisiteRefs",
+                refs.stream().map(TypedRef::ref).toList()
+            );
+            if (resultingParentId != null
+                && !resultingParentId.isBlank()) {
+                CrudEntity parent = entityById(resultingParentId);
+                if (parent != null) {
+                    resultingProperties.put(
+                        "parentRef",
+                        parent.ref()
+                    );
+                }
+            }
+            CrudEntity entity = new CrudEntity(
+                request.id(),
+                resultingKind,
+                request.activityId(),
+                resultingParentId,
+                request.name(),
+                "active",
+                qvt.resultRevision(),
+                now,
+                now,
+                resultingProperties
+            );
+            entities.put(entity.id(), entity);
+            addCreatePrerequisiteTraces(entity, refs);
+            if (dryRun) {
+                return CrudResult.single(
+                    request.operator(),
+                    entity,
+                    List.of(),
+                    "Dry run created " + entity.kind() +
+                        " " + entity.ref()
+                );
+            }
+            List<String> outputPaths =
+                writeEntityAndCppUnit(entity);
+            saveIndex();
+            saveTraceIndex();
+            return CrudResult.single(
+                request.operator(),
+                entity,
+                outputPaths,
+                "Created " + entity.kind() + " " + entity.ref()
+            );
+        }
+
+        if (request.operator() == CrudOperator.UPDATE) {
+            CrudEntity existing = entities.get(request.id());
+            if (existing == null) {
                 return CrudResult.failure(
                     request.operator(),
                     "Unknown entity: " + request.id()
                 );
             }
+            Map<String, Object> properties =
+                new LinkedHashMap<>(existing.properties());
+            properties.putAll(request.properties());
+            List<TypedRef> refs =
+                prerequisiteRefs(resultingKind, properties);
+            properties.put(
+                "prerequisiteRefs",
+                refs.stream().map(TypedRef::ref).toList()
+            );
+            if (resultingParentId != null
+                && !resultingParentId.isBlank()) {
+                CrudEntity parent = entityById(resultingParentId);
+                if (parent != null) {
+                    properties.put("parentRef", parent.ref());
+                }
+            }
+            String now = Instant.now().toString();
+            CrudEntity updated = new CrudEntity(
+                existing.id(),
+                resultingKind,
+                request.activityId(),
+                resultingParentId,
+                request.name() == null
+                    ? existing.name()
+                    : request.name(),
+                "active",
+                existing.revision() + 1,
+                existing.createdAt(),
+                now,
+                properties
+            );
+            entities.put(updated.id(), updated);
+            supersedeTraces(existing.ref(), updated.ref());
+            addCreatePrerequisiteTraces(updated, refs);
+            if (dryRun) {
+                return CrudResult.single(
+                    request.operator(),
+                    updated,
+                    List.of(),
+                    "Dry run updated " + updated.ref()
+                );
+            }
+            List<String> outputPaths =
+                writeEntityAndCppUnit(updated);
+            saveIndex();
+            saveTraceIndex();
             return CrudResult.single(
                 request.operator(),
-                entity,
-                List.of(),
-                "Requested " + entity.ref()
+                updated,
+                outputPaths,
+                "Updated " + updated.ref()
             );
         }
 
-        List<CrudEntity> result = new ArrayList<>();
-        for (CrudEntity entity : entities.values()) {
-            if (request.kind() != null
-                && entity.kind() != request.kind()) {
-                continue;
+        if (request.operator() == CrudOperator.DELETE) {
+            CrudEntity existing = entities.get(request.id());
+            if (existing == null) {
+                return CrudResult.failure(
+                    request.operator(),
+                    "Unknown entity: " + request.id()
+                );
             }
-            if (!request.activityId().equals(entity.activityId())) {
-                continue;
+            deactivateTracesFromOrTo(existing);
+            CrudEntity deleted = new CrudEntity(
+                existing.id(),
+                existing.kind(),
+                existing.activityId(),
+                existing.parentId(),
+                existing.name(),
+                "deleted",
+                existing.revision() + 1,
+                existing.createdAt(),
+                Instant.now().toString(),
+                existing.properties()
+            );
+            entities.put(deleted.id(), deleted);
+            if (dryRun) {
+                return CrudResult.single(
+                    request.operator(),
+                    deleted,
+                    List.of(),
+                    "Dry run deleted " + deleted.ref()
+                );
             }
-            if (!request.includeDeleted() && entity.deleted()) {
-                continue;
-            }
-            result.add(entity);
+            List<String> outputPaths =
+                writeEntityAndCppUnit(deleted);
+            saveIndex();
+            saveTraceIndex();
+            return CrudResult.single(
+                request.operator(),
+                deleted,
+                outputPaths,
+                "Deleted " + deleted.ref()
+            );
         }
-        result.sort(
-            Comparator
-                .comparing(CrudEntity::activityId)
-                .thenComparing(CrudEntity::kind, (left, right) ->
-                    left.name().compareTo(right.name()))
-                .thenComparing(CrudEntity::id)
-        );
-        return CrudResult.multiple(
+
+        return CrudResult.failure(
             request.operator(),
-            List.copyOf(result),
-            "Requested " + result.size() + " entities"
+            "Unsupported CRUD operator"
         );
     }
 
-    private CrudResult update(CrudRequest request) {
-        if (request.id() == null || request.id().isBlank()) {
-            return CrudResult.failure(
-                request.operator(),
-                "Update requires an entity ID."
-            );
+    private String validatePrerequisites(
+        EntityKind kind,
+        Map<String, Object> properties
+    ) {
+        if (kind == null) {
+            return "Create/update requires an entity kind.";
         }
-        CrudEntity existing = entities.get(request.id());
-        if (existing == null) {
-            return CrudResult.failure(
-                request.operator(),
-                "Unknown entity: " + request.id()
-            );
-        }
-        if (request.kind() != null && request.kind() != existing.kind()) {
-            return CrudResult.failure(
-                request.operator(),
-                "Cannot change kind of " + existing.ref() +
-                    " from " + existing.kind() + " to " + request.kind()
-            );
-        }
-        Map<String, Object> properties =
-            new LinkedHashMap<>(existing.properties());
-        properties.putAll(request.properties());
-        EntityKind resultingKind =
-            request.kind() == null ? existing.kind() : request.kind();
-        String prerequisiteError =
-            validatePrerequisites(resultingKind, properties);
-        if (prerequisiteError != null) {
-            return CrudResult.failure(request.operator(), prerequisiteError);
-        }
-        String resultingParentId = request.parentId() == null
-            ? existing.parentId()
-            : request.parentId();
-        String parentError =
-            validateParent(resultingKind, resultingParentId);
-        if (parentError != null) {
-            return CrudResult.failure(request.operator(), parentError);
-        }
-        List<TypedRef> prerequisiteRefs =
-            prerequisiteRefs(resultingKind, properties);
-        properties.put(
-            "prerequisiteRefs",
-            prerequisiteRefs.stream().map(TypedRef::ref).toList()
-        );
-        if (request.parentId() != null && !request.parentId().isBlank()) {
-            CrudEntity parent = entityById(request.parentId());
-            if (parent != null) {
-                properties.put("parentRef", parent.ref());
+        switch (kind) {
+            case STAKEHOLDER_NEED -> {
+                if (!hasPrerequisite(properties, "concern",
+                    EntityKind.CONCERN)) {
+                    return "Stakeholder need requires an active concern.";
+                }
             }
+            case CONOPS -> {
+                if (!hasPrerequisite(properties, "stakeholder_need",
+                    EntityKind.STAKEHOLDER_NEED)
+                    && !hasPrerequisite(properties, "stakeholder_needs",
+                    EntityKind.STAKEHOLDER_NEED)) {
+                    return "CONOPS requires at least one stakeholder need.";
+                }
+            }
+            case DOMAIN -> {
+                if (!hasPrerequisite(properties, "conops",
+                    EntityKind.CONOPS)) {
+                    return "System domain requires a CONOPS.";
+                }
+            }
+            case SUBSYSTEM -> {
+                if (!hasPrerequisite(properties, "domain",
+                    EntityKind.DOMAIN)) {
+                    return "Subsystem requires an active system domain.";
+                }
+            }
+            case COMPONENT, MODULE -> {
+                if (!hasPrerequisite(properties, "subsystem",
+                    EntityKind.SUBSYSTEM)
+                    && !hasPrerequisite(properties, "domain",
+                    EntityKind.DOMAIN)) {
+                    return kind + " requires an active subsystem or domain.";
+                }
+            }
+            case REQUIREMENT -> {
+                if (!hasPrerequisite(properties, "conops",
+                    EntityKind.CONOPS)
+                    && !hasPrerequisite(properties, "stakeholder_needs",
+                    EntityKind.STAKEHOLDER_NEED)) {
+                    return "Requirement requires stakeholder lineage or a CONOPS.";
+                }
+                if (!hasPrerequisite(properties, "domain",
+                    EntityKind.DOMAIN)
+                    && !hasPrerequisite(properties, "subsystem",
+                    EntityKind.SUBSYSTEM)) {
+                    return "Requirement requires an active domain or subsystem.";
+                }
+            }
+            case CONSTRAINT -> {
+                if (!hasPrerequisite(properties, "requirement",
+                    EntityKind.REQUIREMENT)) {
+                    return "Constraint requires an active requirement.";
+                }
+            }
+            case INTERFACE, PORT -> {
+                if (!hasPrerequisite(properties, "domain",
+                    EntityKind.DOMAIN)
+                    && !hasPrerequisite(properties, "subsystem",
+                    EntityKind.SUBSYSTEM)) {
+                    return kind + " requires an active domain or subsystem.";
+                }
+            }
+            case BEHAVIOR -> {
+                if (!hasPrerequisite(properties, "requirement",
+                    EntityKind.REQUIREMENT)) {
+                    return "Behavior requires an active requirement.";
+                }
+                if (!hasPrerequisite(properties, "subsystem",
+                    EntityKind.SUBSYSTEM)
+                    && !hasPrerequisite(properties, "domain",
+                    EntityKind.DOMAIN)) {
+                    return "Behavior requires an active subsystem or domain.";
+                }
+            }
+            case ENTRYPOINT -> {
+                if (!hasPrerequisite(properties, "behavior",
+                    EntityKind.BEHAVIOR)) {
+                    return "Entrypoint requires an active behavior.";
+                }
+                if (!hasPrerequisite(properties, "requirement",
+                    EntityKind.REQUIREMENT)) {
+                    return "Entrypoint requires an active requirement.";
+                }
+            }
+            case DATA_TYPE -> {
+                if (!hasPrerequisite(properties, "domain",
+                    EntityKind.DOMAIN)
+                    && !hasPrerequisite(properties, "subsystem",
+                    EntityKind.SUBSYSTEM)) {
+                    return "Data type requires an active domain or subsystem.";
+                }
+            }
+            case CPP_IMPLEMENTATION -> {
+                if (!hasPrerequisite(properties, "entrypoint",
+                    EntityKind.ENTRYPOINT)) {
+                    return "C++ implementation requires an active entrypoint.";
+                }
+            }
+            case BUILD_TARGET -> {
+                if (!hasPrerequisite(properties, "cpp_implementation",
+                    EntityKind.CPP_IMPLEMENTATION)
+                    && !hasPrerequisite(properties, "cppImplementation",
+                    EntityKind.CPP_IMPLEMENTATION)) {
+                    return "Build target requires an active C++ implementation.";
+                }
+            }
+            case TEST_SUITE, TEST_CASE -> {
+                if (!hasPrerequisite(properties, "requirement",
+                    EntityKind.REQUIREMENT)) {
+                    return kind + " requires an active requirement.";
+                }
+                if (!hasPrerequisite(properties, "entrypoint",
+                    EntityKind.ENTRYPOINT)
+                    && !hasPrerequisite(properties, "cpp_implementation",
+                    EntityKind.CPP_IMPLEMENTATION)
+                    && !hasPrerequisite(properties, "behavior",
+                    EntityKind.BEHAVIOR)) {
+                    return kind +
+                        " requires an implementation, entrypoint, or behavior.";
+                }
+            }
+            case VERIFICATION_PLAN -> {
+                if (!hasPrerequisite(properties, "requirement",
+                    EntityKind.REQUIREMENT)) {
+                    return "Verification plan requires an active requirement.";
+                }
+            }
+            case VERIFICATION_EVIDENCE -> {
+                if (!hasPrerequisite(properties, "verification_plan",
+                    EntityKind.VERIFICATION_PLAN)
+                    && !hasPrerequisite(properties, "verificationPlan",
+                    EntityKind.VERIFICATION_PLAN)) {
+                    return "Verification evidence requires an active verification plan.";
+                }
+            }
+            case VALIDATION_SCENARIO -> {
+                if (!hasPrerequisite(properties, "conops",
+                    EntityKind.CONOPS)) {
+                    return "Validation scenario requires an active CONOPS.";
+                }
+            }
+            case ALLOCATION -> {
+                if (!hasPrerequisite(properties, "behavior",
+                    EntityKind.BEHAVIOR)
+                    && !hasPrerequisite(properties, "entrypoint",
+                    EntityKind.ENTRYPOINT)
+                    && !hasPrerequisite(properties, "cpp_implementation",
+                    EntityKind.CPP_IMPLEMENTATION)) {
+                    return "Allocation requires behavior, entrypoint, or C++ implementation.";
+                }
+            }
+            case DEPLOYMENT -> {
+                if (!hasPrerequisite(properties, "build_target",
+                    EntityKind.BUILD_TARGET)
+                    && !hasPrerequisite(properties, "buildTarget",
+                    EntityKind.BUILD_TARGET)) {
+                    return "Deployment requires an active build target.";
+                }
+            }
+            case BASELINE -> {
+                if (!hasPrerequisite(properties, "conops", EntityKind.CONOPS)
+                    && !hasPrerequisite(properties, "requirement",
+                    EntityKind.REQUIREMENT)
+                    && !hasPrerequisite(properties, "release",
+                    EntityKind.RELEASE)) {
+                    return "Baseline requires CONOPS, requirement, or release lineage.";
+                }
+            }
+            case RELEASE -> {
+                if (!hasPrerequisite(properties, "build_target",
+                    EntityKind.BUILD_TARGET)
+                    && !hasPrerequisite(properties, "buildTarget",
+                    EntityKind.BUILD_TARGET)) {
+                    return "Release requires an active build target.";
+                }
+            }
+            case CHANGE_REQUEST -> {
+                if (!hasPrerequisite(properties, "requirement",
+                    EntityKind.REQUIREMENT)
+                    && !hasPrerequisite(properties, "conops",
+                    EntityKind.CONOPS)
+                    && !hasPrerequisite(properties, "baseline",
+                    EntityKind.BASELINE)) {
+                    return "Change request requires requirement, CONOPS, or baseline lineage.";
+                }
+            }
+            case CONCERN -> { }
         }
-
-        String now = Instant.now().toString();
-        CrudEntity updated = new CrudEntity(
-            existing.id(),
-            request.kind() == null ? existing.kind() : request.kind(),
-            request.activityId(),
-            request.parentId() == null
-                ? existing.parentId()
-                : request.parentId(),
-            request.name() == null ? existing.name() : request.name(),
-            "active",
-            existing.revision() + 1,
-            existing.createdAt(),
-            now,
-            properties
-        );
-        entities.put(updated.id(), updated);
-        supersedeTraces(existing.ref(), updated.ref());
-        addCreatePrerequisiteTraces(updated, prerequisiteRefs);
-        List<String> outputPaths = writeEntityAndCppUnit(updated);
-        saveIndex();
-        saveTraceIndex();
-        return CrudResult.single(
-            request.operator(),
-            updated,
-            outputPaths,
-            "Updated " + updated.ref()
-        );
+        return null;
     }
 
-    private CrudResult delete(CrudRequest request) {
-        if (request.id() == null || request.id().isBlank()) {
-            return CrudResult.failure(
-                request.operator(),
-                "Delete requires an entity ID."
-            );
+    private boolean hasPrerequisite(
+        Map<String, Object> properties,
+        String key,
+        EntityKind expectedKind
+    ) {
+        Object value = properties.get(key);
+        if (value == null) {
+            return false;
         }
-        CrudEntity existing = entities.get(request.id());
-        if (existing == null) {
-            return CrudResult.failure(
-                request.operator(),
-                "Unknown entity: " + request.id()
-            );
+        if (value instanceof Iterable<?> iterable) {
+            for (Object item : iterable) {
+                if (resolveEntityRef(item, expectedKind) != null) {
+                    return true;
+                }
+            }
+            return false;
         }
-        List<CrudTraceLink> descendants =
-            activeTracesFromEntity(existing);
-        if (!descendants.isEmpty()) {
-            return CrudResult.failure(
-                request.operator(),
-                "Cannot delete " + existing.ref() +
-                    ": " + descendants.size() +
-                    " active downstream trace(s) depend on it"
-            );
+        return resolveEntityRef(value, expectedKind) != null;
+    }
+
+    private String validateParent(
+        EntityKind kind,
+        String parentId
+    ) {
+        if (parentId == null || parentId.isBlank()) {
+            return null;
         }
-        deactivateTracesFromOrTo(existing);
-        CrudEntity deleted = new CrudEntity(
-            existing.id(),
-            existing.kind(),
-            existing.activityId(),
-            existing.parentId(),
-            existing.name(),
-            "deleted",
-            existing.revision() + 1,
-            existing.createdAt(),
-            Instant.now().toString(),
-            existing.properties()
-        );
-        entities.put(deleted.id(), deleted);
-        List<String> outputPaths = writeEntityAndCppUnit(deleted);
-        saveIndex();
-        saveTraceIndex();
-        return CrudResult.single(
-            request.operator(),
-            deleted,
-            outputPaths,
-            "Deleted " + deleted.ref()
-        );
+        CrudEntity parent = entityById(parentId);
+        if (parent == null) {
+            return "Parent entity not found: " + parentId;
+        }
+        if (parent.deleted()) {
+            return "Parent entity is deleted: " + parent.ref();
+        }
+        boolean allowed = switch (kind) {
+            case STAKEHOLDER_NEED ->
+                parent.kind() == EntityKind.CONCERN;
+            case CONOPS ->
+                parent.kind() == EntityKind.STAKEHOLDER_NEED;
+            case CONCERN -> true;
+            case SUBSYSTEM, COMPONENT, MODULE ->
+                parent.kind() == EntityKind.DOMAIN
+                    || parent.kind() == EntityKind.SUBSYSTEM;
+            case REQUIREMENT, CONSTRAINT ->
+                parent.kind() == EntityKind.SUBSYSTEM
+                    || parent.kind() == EntityKind.DOMAIN
+                    || parent.kind() == EntityKind.REQUIREMENT;
+            case BEHAVIOR, ENTRYPOINT ->
+                parent.kind() == EntityKind.SUBSYSTEM
+                    || parent.kind() == EntityKind.COMPONENT
+                    || parent.kind() == EntityKind.BEHAVIOR;
+            case CPP_IMPLEMENTATION ->
+                parent.kind() == EntityKind.ENTRYPOINT;
+            case BUILD_TARGET ->
+                parent.kind() == EntityKind.CPP_IMPLEMENTATION;
+            case TEST_SUITE, TEST_CASE ->
+                parent.kind() == EntityKind.REQUIREMENT
+                    || parent.kind() == EntityKind.SUBSYSTEM;
+            case VERIFICATION_PLAN ->
+                parent.kind() == EntityKind.REQUIREMENT;
+            case VERIFICATION_EVIDENCE ->
+                parent.kind() == EntityKind.VERIFICATION_PLAN
+                    || parent.kind() == EntityKind.TEST_CASE;
+            case VALIDATION_SCENARIO ->
+                parent.kind() == EntityKind.CONOPS;
+            case ALLOCATION ->
+                parent.kind() == EntityKind.BEHAVIOR
+                    || parent.kind() == EntityKind.ENTRYPOINT
+                    || parent.kind() == EntityKind.COMPONENT;
+            case DEPLOYMENT ->
+                parent.kind() == EntityKind.BUILD_TARGET
+                    || parent.kind() == EntityKind.SUBSYSTEM;
+            case BASELINE ->
+                parent.kind() == EntityKind.RELEASE
+                    || parent.kind() == EntityKind.CONOPS
+                    || parent.kind() == EntityKind.REQUIREMENT;
+            case RELEASE ->
+                parent.kind() == EntityKind.BUILD_TARGET;
+            case CHANGE_REQUEST ->
+                parent.kind() == EntityKind.REQUIREMENT
+                    || parent.kind() == EntityKind.CONOPS
+                    || parent.kind() == EntityKind.BASELINE;
+            case DATA_TYPE, INTERFACE, PORT, DOMAIN -> true;
+            default -> false;
+        };
+        if (!allowed) {
+            return "Invalid parent kind " + parent.kind() +
+                " for " + kind;
+        }
+        return null;
     }
 
     private List<String> writeEntityAndCppUnit(CrudEntity entity) {
@@ -494,253 +903,8 @@ public final class CrudRepository {
             + "} // namespace sysmlv2::" + namespace + "\n";
     }
 
-    private String validatePrerequisites(
-        EntityKind kind,
-        Map<String, Object> properties
-    ) {
-        if (kind == null) {
-            return "Create/update requires an entity kind.";
-        }
-
-        switch (kind) {
-            case STAKEHOLDER_NEED -> {
-                if (!hasPrerequisite(properties, "concern")) {
-                    return "Stakeholder need requires an active concern.";
-                }
-            }
-            case CONOPS -> {
-                if (!hasPrerequisite(properties, "stakeholder_needs")
-                    && !hasPrerequisite(properties, "stakeholder_need")) {
-                    return "CONOPS requires at least one stakeholder need.";
-                }
-            }
-            case DOMAIN -> {
-                if (!hasPrerequisite(properties, "conops")) {
-                    return "System domain requires a CONOPS.";
-                }
-            }
-            case SUBSYSTEM -> {
-                if (!hasPrerequisite(properties, "domain")) {
-                    return "Subsystem requires an active system domain.";
-                }
-            }
-            case COMPONENT, MODULE -> {
-                if (!hasPrerequisite(properties, "subsystem")
-                    && !hasPrerequisite(properties, "domain")) {
-                    return kind + " requires an active subsystem or domain.";
-                }
-            }
-            case REQUIREMENT -> {
-                if (!hasPrerequisite(properties, "conops")
-                    && !hasPrerequisite(properties, "stakeholder_needs")) {
-                    return "Requirement requires stakeholder lineage or a CONOPS.";
-                }
-                if (!hasPrerequisite(properties, "domain")
-                    && !hasPrerequisite(properties, "subsystem")) {
-                    return "Requirement requires an active domain or subsystem.";
-                }
-            }
-            case CONSTRAINT -> {
-                if (!hasPrerequisite(properties, "requirement")) {
-                    return "Constraint requires an active requirement.";
-                }
-            }
-            case INTERFACE, PORT -> {
-                if (!hasPrerequisite(properties, "domain")
-                    && !hasPrerequisite(properties, "subsystem")) {
-                    return kind + " requires an active domain or subsystem.";
-                }
-            }
-            case BEHAVIOR -> {
-                if (!hasPrerequisite(properties, "requirement")) {
-                    return "Behavior requires an active requirement.";
-                }
-                if (!hasPrerequisite(properties, "subsystem")
-                    && !hasPrerequisite(properties, "domain")) {
-                    return "Behavior requires an active subsystem or domain.";
-                }
-            }
-            case ENTRYPOINT -> {
-                if (!hasPrerequisite(properties, "behavior")) {
-                    return "Entrypoint requires an active behavior.";
-                }
-                if (!hasPrerequisite(properties, "requirement")) {
-                    return "Entrypoint requires an active requirement.";
-                }
-            }
-            case DATA_TYPE -> {
-                if (!hasPrerequisite(properties, "domain")
-                    && !hasPrerequisite(properties, "subsystem")) {
-                    return "Data type requires an active domain or subsystem.";
-                }
-            }
-            case CPP_IMPLEMENTATION -> {
-                if (!hasPrerequisite(properties, "entrypoint")) {
-                    return "C++ implementation requires an active entrypoint.";
-                }
-            }
-            case BUILD_TARGET -> {
-                if (!hasPrerequisite(properties, "cpp_implementation")
-                    && !hasPrerequisite(properties, "cppImplementation")) {
-                    return "Build target requires an active C++ implementation.";
-                }
-            }
-            case TEST_SUITE, TEST_CASE -> {
-                if (!hasPrerequisite(properties, "requirement")) {
-                    return kind + " requires an active requirement.";
-                }
-                if (!hasPrerequisite(properties, "entrypoint")
-                    && !hasPrerequisite(properties, "cpp_implementation")
-                    && !hasPrerequisite(properties, "behavior")) {
-                    return kind + " requires an implementation, entrypoint, or behavior.";
-                }
-            }
-            case VERIFICATION_PLAN -> {
-                if (!hasPrerequisite(properties, "requirement")) {
-                    return "Verification plan requires an active requirement.";
-                }
-            }
-            case VERIFICATION_EVIDENCE -> {
-                if (!hasPrerequisite(properties, "verification_plan")
-                    && !hasPrerequisite(properties, "verificationPlan")) {
-                    return "Verification evidence requires an active verification plan.";
-                }
-            }
-            case VALIDATION_SCENARIO -> {
-                if (!hasPrerequisite(properties, "conops")) {
-                    return "Validation scenario requires an active CONOPS.";
-                }
-            }
-            case ALLOCATION -> {
-                if (!hasPrerequisite(properties, "behavior")
-                    && !hasPrerequisite(properties, "entrypoint")
-                    && !hasPrerequisite(properties, "cpp_implementation")) {
-                    return "Allocation requires behavior, entrypoint, or C++ implementation.";
-                }
-            }
-            case DEPLOYMENT -> {
-                if (!hasPrerequisite(properties, "build_target")
-                    && !hasPrerequisite(properties, "buildTarget")) {
-                    return "Deployment requires an active build target.";
-                }
-            }
-            case BASELINE -> {
-                if (!hasPrerequisite(properties, "conops")
-                    && !hasPrerequisite(properties, "requirement")
-                    && !hasPrerequisite(properties, "release")) {
-                    return "Baseline requires CONOPS, requirement, or release lineage.";
-                }
-            }
-            case RELEASE -> {
-                if (!hasPrerequisite(properties, "build_target")
-                    && !hasPrerequisite(properties, "buildTarget")) {
-                    return "Release requires an active build target.";
-                }
-            }
-            case CHANGE_REQUEST -> {
-                if (!hasPrerequisite(properties, "requirement")
-                    && !hasPrerequisite(properties, "conops")
-                    && !hasPrerequisite(properties, "baseline")) {
-                    return "Change request requires requirement, CONOPS, or baseline lineage.";
-                }
-            }
-            case CONCERN -> { }
-        }
-        return null;
-    }
-
     private CrudEntity resolveEntityRef(Object value) {
         return resolveEntityRef(value, null);
-    }
-
-    private boolean hasPrerequisite(
-        Map<String, Object> properties,
-        String key
-    ) {
-        Object value = properties.get(key);
-        if (value == null) {
-            return false;
-        }
-        if (value instanceof Iterable<?> iterable) {
-            for (Object item : iterable) {
-                if (resolveEntityRef(item) != null) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        return resolveEntityRef(value) != null;
-    }
-
-    private String validateParent(
-        EntityKind kind,
-        String parentId
-    ) {
-        if (parentId == null || parentId.isBlank()) {
-            return null;
-        }
-        CrudEntity parent = entityById(parentId);
-        if (parent == null) {
-            return "Parent entity not found: " + parentId;
-        }
-        if (parent.deleted()) {
-            return "Parent entity is deleted: " + parent.ref();
-        }
-        boolean allowed = switch (kind) {
-            case STAKEHOLDER_NEED ->
-                parent.kind() == EntityKind.CONCERN;
-            case CONOPS ->
-                parent.kind() == EntityKind.STAKEHOLDER_NEED;
-            case CONCERN -> parent.kind() == null;
-            case SUBSYSTEM, COMPONENT, MODULE ->
-                parent.kind() == EntityKind.DOMAIN
-                    || parent.kind() == EntityKind.SUBSYSTEM;
-            case REQUIREMENT, CONSTRAINT ->
-                parent.kind() == EntityKind.SUBSYSTEM
-                    || parent.kind() == EntityKind.DOMAIN
-                    || parent.kind() == EntityKind.REQUIREMENT;
-            case BEHAVIOR, ENTRYPOINT ->
-                parent.kind() == EntityKind.SUBSYSTEM
-                    || parent.kind() == EntityKind.COMPONENT
-                    || parent.kind() == EntityKind.BEHAVIOR;
-            case CPP_IMPLEMENTATION ->
-                parent.kind() == EntityKind.ENTRYPOINT;
-            case BUILD_TARGET ->
-                parent.kind() == EntityKind.CPP_IMPLEMENTATION;
-            case TEST_SUITE, TEST_CASE ->
-                parent.kind() == EntityKind.REQUIREMENT
-                    || parent.kind() == EntityKind.SUBSYSTEM;
-            case VERIFICATION_PLAN ->
-                parent.kind() == EntityKind.REQUIREMENT;
-            case VERIFICATION_EVIDENCE ->
-                parent.kind() == EntityKind.VERIFICATION_PLAN
-                    || parent.kind() == EntityKind.TEST_CASE;
-            case VALIDATION_SCENARIO ->
-                parent.kind() == EntityKind.CONOPS;
-            case ALLOCATION ->
-                parent.kind() == EntityKind.BEHAVIOR
-                    || parent.kind() == EntityKind.ENTRYPOINT
-                    || parent.kind() == EntityKind.COMPONENT;
-            case DEPLOYMENT ->
-                parent.kind() == EntityKind.BUILD_TARGET
-                    || parent.kind() == EntityKind.SUBSYSTEM;
-            case BASELINE ->
-                parent.kind() == EntityKind.RELEASE
-                    || parent.kind() == EntityKind.CONOPS
-                    || parent.kind() == EntityKind.REQUIREMENT;
-            case RELEASE ->
-                parent.kind() == EntityKind.BUILD_TARGET;
-            case CHANGE_REQUEST ->
-                parent.kind() == EntityKind.REQUIREMENT
-                    || parent.kind() == EntityKind.CONOPS
-                    || parent.kind() == EntityKind.BASELINE;
-            default -> false;
-        };
-        if (!allowed) {
-            return "Invalid parent kind " + parent.kind() +
-                " for " + kind;
-        }
-        return null;
     }
 
     private List<TypedRef> prerequisiteRefs(

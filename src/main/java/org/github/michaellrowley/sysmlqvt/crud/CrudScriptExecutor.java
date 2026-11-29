@@ -83,22 +83,6 @@ public final class CrudScriptExecutor {
                     case RELEASE -> CrudOperator.CREATE;
                 };
 
-                if (dryRun) {
-                    operations.add(
-                        CrudResult.single(
-                            operator,
-                            null,
-                            List.of(),
-                            "Dry run " + statement.operator() +
-                                " " + statement.kind() + " " +
-                                (statement.id() == null
-                                    ? ""
-                                    : statement.id())
-                        )
-                    );
-                    continue;
-                }
-
                 CrudResult result = repository.execute(
                     new CrudRequest(
                         operator,
@@ -109,7 +93,8 @@ public final class CrudScriptExecutor {
                         stringProperty(properties, "name"),
                         properties,
                         false
-                    )
+                    ),
+                    dryRun
                 );
                 operations.add(result);
                 if (!result.successful()) {
@@ -206,25 +191,19 @@ public final class CrudScriptExecutor {
             );
         }
 
-        if (dryRun) {
-            return CrudResult.single(
+        return repository.execute(
+            new CrudRequest(
                 CrudOperator.CREATE,
-                null,
-                List.of(),
-                "Dry run C++ implementation for " + entrypointRef
-            );
-        }
-
-        return repository.execute(new CrudRequest(
-            CrudOperator.CREATE,
-            "software-implementation",
-            EntityKind.CPP_IMPLEMENTATION,
-            statement.id(),
-            stringProperty(properties, "parent"),
-            statement.name(),
-            properties,
-            false
-        ));
+                "software-implementation",
+                EntityKind.CPP_IMPLEMENTATION,
+                statement.id(),
+                stringProperty(properties, "parent"),
+                statement.name(),
+                properties,
+                false
+            ),
+            dryRun
+        );
     }
 
     private Map<String, Object> resolveProperties(
