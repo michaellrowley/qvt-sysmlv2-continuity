@@ -1,0 +1,38 @@
+import lifecycleMM : 'platform:/resource/qvt/Lifecycle.ecore'::Lifecycle;
+
+transformation RequirementsTraceability(
+  lifecycle:lifecycleMM
+)
+{
+  top relation RequirementToDomainOrSubsystem
+  {
+    requirementId : String;
+    domainRef : String;
+
+    domain lifecycle requirement : LifecycleEntity
+    {
+      id = requirementId,
+      kind = 'REQUIREMENT',
+      domainRef = domainRef
+    };
+  }
+
+  top relation ConstraintToRequirement
+  {
+    constraintId : String;
+    requirementRef : String;
+
+    domain lifecycle constraint : LifecycleEntity
+    {
+      id = constraintId,
+      kind = 'CONSTRAINT',
+      requirementRef = requirementRef
+    };
+    domain lifecycle requirement : LifecycleEntity
+    {
+      id = requirementRef,
+      kind = 'REQUIREMENT',
+      status = 'active'
+    };
+  }
+}

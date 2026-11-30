@@ -1,0 +1,151 @@
+script "Battery Thermal Lifecycle" {
+
+create concern CONCERN-BMS-SAFETY {
+    name = "Battery thermal safety"
+}
+
+create stakeholder_need NEED-BMS-SAFETY {
+    name = "Battery safe operating range"
+    concern = $CONCERN-BMS-SAFETY
+}
+
+create stakeholder_need NEED-BMS-SENSOR-FAULT {
+    name = "Sensor fault safe-off"
+    concern = $CONCERN-BMS-SAFETY
+}
+
+update stakeholder_need NEED-BMS-SAFETY {
+    concern = $CONCERN-BMS-SAFETY
+}
+
+create conops CONOPS-BMS-THERMAL {
+    name = "Battery thermal control operations"
+    stakeholder_needs = [$NEED-BMS-SAFETY, $NEED-BMS-SENSOR-FAULT]
+}
+
+create domain DOMAIN-BMS {
+    name = "Battery Management System"
+    conops = $CONOPS-BMS-THERMAL
+}
+
+create subsystem SUB-THERMAL {
+    name = "Battery Thermal Control"
+    domain = $DOMAIN-BMS
+}
+
+create requirement REQ-TEMP-RANGE {
+    name = "Battery temperature range"
+    conops = $CONOPS-BMS-THERMAL
+    domain = $DOMAIN-BMS
+    subsystem = $SUB-THERMAL
+    statement = "Keep battery temperature between 20 C and 30 C."
+}
+
+create requirement REQ-SENSOR-FAULT {
+    name = "Sensor fault safe-off"
+    conops = $CONOPS-BMS-THERMAL
+    domain = $DOMAIN-BMS
+    subsystem = $SUB-THERMAL
+    statement = "Enter safe-off when a temperature sensor fault is detected."
+}
+
+create behavior BEH-HEATER-CONTROL {
+    name = "Heater state behavior"
+    subsystem = $SUB-THERMAL
+    requirement = $REQ-TEMP-RANGE
+}
+
+create entrypoint ENTRY-GENERATE-HEATER-COMMAND {
+    name = "generate_heater_command"
+    subsystem = $SUB-THERMAL
+    behavior = $BEH-HEATER-CONTROL
+    requirement = $REQ-TEMP-RANGE
+    signature = "HeaterCommand generate_heater_command(double temperatureC, bool sensorValid)"
+}
+
+implement CPP-GEN-HEATER-COMMAND for ENTRY-GENERATE-HEATER-COMMAND in c++20 {
+    entrypoint = $ENTRY-GENERATE-HEATER-COMMAND
+    signature = "HeaterCommand generate_heater_command(double temperatureC, bool sensorValid)"
+    source = <<CPP
+namespace BatteryLifecycle {
+
+enum class HeaterCommand {
+    SAFE_OFF,
+    HEAT,
+    OFF,
+    HOLD
+};
+
+HeaterCommand generate_heater_command(double temperatureC, bool sensorValid) {
+    if (!sensorValid) {
+        return HeaterCommand::SAFE_OFF;
+    }
+    if (temperatureC < 24.0) {
+        return HeaterCommand::HEAT;
+    }
+    if (temperatureC > 26.0) {
+        return HeaterCommand::OFF;
+    }
+    return HeaterCommand::HOLD;
+}
+CPP
+}
+
+create build_target BUILD-BMS-THERMAL {
+    name = "Battery Thermal C++20 Build"
+    cpp_implementation = $CPP-GEN-HEATER-COMMAND
+}
+
+create test_suite TS-BMS-THERMAL {
+    name = "Battery Thermal Component Tests"
+    requirement = $REQ-TEMP-RANGE
+    entrypoint = $ENTRY-GENERATE-HEATER-COMMAND
+}
+
+create test_case TC-LOW-TEMP {
+    name = "Low temperature requests heat"
+    test_suite = $TS-BMS-THERMAL
+    requirement = $REQ-TEMP-RANGE
+    entrypoint = $ENTRY-GENERATE-HEATER-COMMAND
+    expected = "HEAT"
+}
+
+create test_case TC-SENSOR-FAULT {
+    name = "Sensor fault requests safe-off"
+    test_suite = $TS-BMS-THERMAL
+    requirement = $REQ-SENSOR-FAULT
+    entrypoint = $ENTRY-GENERATE-HEATER-COMMAND
+    expected = "SAFE_OFF"
+}
+
+create verification_plan VP-BMS-THERMAL {
+    name = "Battery Thermal Verification Plan"
+    requirement = $REQ-TEMP-RANGE
+}
+
+create verification_evidence VE-BMS-THERMAL {
+    name = "Battery Thermal Verification Evidence"
+    verification_plan = $VP-BMS-THERMAL
+    test_case = $TC-LOW-TEMP
+    result = "pass"
+}
+
+create validation_scenario VAL-BMS-COLD-START {
+    name = "Cold-start validation"
+    conops = $CONOPS-BMS-THERMAL
+}
+
+create release RELEASE-BMS-THERMAL {
+    name = "Battery Thermal v1"
+    build_target = $BUILD-BMS-THERMAL
+}
+
+create baseline BASELINE-BMS-THERMAL {
+    name = "Battery thermal baseline"
+    conops = $CONOPS-BMS-THERMAL
+    requirement = $REQ-TEMP-RANGE
+    release = $RELEASE-BMS-THERMAL
+}
+
+validate
+}

@@ -1,0 +1,165 @@
+modeltype LIFECYCLE uses lifecycle('urn:qvt:lifecycle');
+
+transformation VerificationCrud(inout lifecycle : LIFECYCLE);
+
+mapping LifecycleOperation::createVerificationEntity() : LifecycleEntity {
+  id := self.id;
+  kind := self.kind;
+  activityId :=
+    if self.kind = 'VERIFICATION_PLAN'
+       or self.kind = 'VERIFICATION_EVIDENCE'
+    then 'system-verification'
+    else 'component-verification' endif;
+  name := self.name;
+  requirementRef := self.requirementRef;
+  testSuiteRef := self.testSuiteRef;
+  testCaseRef := self.testCaseRef;
+  verificationPlanRef := self.verificationPlanRef;
+  verificationEvidenceRef := self.verificationEvidenceRef;
+  entrypointRef := self.entrypointRef;
+  expected := self.expected;
+  status := 'active';
+  revision := 1;
+}
+
+mapping LifecycleEntity::readVerificationEntity() : LifecycleEntity {
+  id := self.id;
+  kind := self.kind;
+  activityId := self.activityId;
+  name := self.name;
+  requirementRef := self.requirementRef;
+  testSuiteRef := self.testSuiteRef;
+  testCaseRef := self.testCaseRef;
+  verificationPlanRef := self.verificationPlanRef;
+  verificationEvidenceRef := self.verificationEvidenceRef;
+  entrypointRef := self.entrypointRef;
+  expected := self.expected;
+  status := self.status;
+  revision := self.revision;
+}
+
+mapping LifecycleEntity::updateVerificationEntity(
+  txn : LifecycleOperation
+) : LifecycleEntity {
+  id := self.id;
+  kind := self.kind;
+  activityId := self.activityId;
+  name := if txn.name = null then self.name else txn.name endif;
+  requirementRef :=
+    if txn.requirementRef = null
+    then self.requirementRef
+    else txn.requirementRef endif;
+  testSuiteRef :=
+    if txn.testSuiteRef = null
+    then self.testSuiteRef
+    else txn.testSuiteRef endif;
+  testCaseRef :=
+    if txn.testCaseRef = null
+    then self.testCaseRef
+    else txn.testCaseRef endif;
+  verificationPlanRef :=
+    if txn.verificationPlanRef = null
+    then self.verificationPlanRef
+    else txn.verificationPlanRef endif;
+  verificationEvidenceRef :=
+    if txn.verificationEvidenceRef = null
+    then self.verificationEvidenceRef
+    else txn.verificationEvidenceRef endif;
+  entrypointRef :=
+    if txn.entrypointRef = null
+    then self.entrypointRef
+    else txn.entrypointRef endif;
+  expected :=
+    if txn.expected = null
+    then self.expected
+    else txn.expected endif;
+  status := 'active';
+  revision := self.revision + 1;
+}
+
+mapping LifecycleEntity::deleteVerificationEntity() : LifecycleEntity {
+  id := self.id;
+  kind := self.kind;
+  activityId := self.activityId;
+  name := self.name;
+  requirementRef := self.requirementRef;
+  testSuiteRef := self.testSuiteRef;
+  testCaseRef := self.testCaseRef;
+  verificationPlanRef := self.verificationPlanRef;
+  verificationEvidenceRef := self.verificationEvidenceRef;
+  entrypointRef := self.entrypointRef;
+  expected := self.expected;
+  status := 'deleted';
+  revision := self.revision + 1;
+}
+
+main() {
+  var workspace : LifecycleWorkspace :=
+    lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
+  var txn : LifecycleOperation :=
+    workspace.operations->asSequence()->first();
+  workspace.result.success := false;
+  workspace.result.diagnostic := '';
+
+  if txn.operator = 'CREATE' then {
+    var entity : LifecycleEntity :=
+      txn.map createVerificationEntity();
+    entity.result := txn.result;
+    workspace.entities += entity;
+    workspace.result.success := true;
+  } endif;
+
+  if txn.operator = 'REQUEST' then {
+    workspace.entities->select(entity |
+      entity.status = 'active'
+      and (txn.kind = null or entity.kind = txn.kind)
+      and (txn.id = null or entity.id = txn.id)
+    )->forEach(entity) {
+      var read : LifecycleEntity :=
+        entity.map readVerificationEntity();
+      workspace.result.resultEntityRefs += read.id;
+    };
+    workspace.result.success := true;
+  } endif;
+
+  if txn.operator = 'UPDATE' then {
+    var existing : LifecycleEntity :=
+      workspace.entities->select(entity |
+        entity.status = 'active'
+        and entity.id = txn.id
+        and (txn.kind = null or entity.kind = txn.kind)
+      )->first();
+    if existing = null then {
+      workspace.result.diagnostic := 'Unknown entity: ' + txn.id;
+    } else {
+      existing.status := 'superseded';
+      var revision : LifecycleEntity :=
+        existing.map updateVerificationEntity(txn);
+      revision.result :=
+        if txn.result = null
+        then existing.result
+        else txn.result endif;
+      workspace.entities += revision;
+      workspace.result.success := true;
+    } endif;
+  } endif;
+
+  if txn.operator = 'DELETE' then {
+    var existing : LifecycleEntity :=
+      workspace.entities->select(entity |
+        entity.status = 'active'
+        and entity.id = txn.id
+        and (txn.kind = null or entity.kind = txn.kind)
+      )->first();
+    if existing = null then {
+      workspace.result.diagnostic := 'Unknown entity: ' + txn.id;
+    } else {
+      existing.status := 'superseded';
+      var tombstone : LifecycleEntity :=
+        existing.map deleteVerificationEntity();
+      tombstone.result := existing.result;
+      workspace.entities += tombstone;
+      workspace.result.success := true;
+    } endif;
+  } endif;
+}

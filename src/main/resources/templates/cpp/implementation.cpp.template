@@ -1,0 +1,7 @@
+#include "{HEADER_NAME}"
+
+namespace {NAMESPACE} {
+
+{IMPLEMENTATION}
+
+} // namespace {NAMESPACE}

@@ -9,7 +9,12 @@ if [[ ! -f target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar ]]; then
 fi
 
 java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar \
-  qvt \
-  --input examples/battery_lifecycle.sysml \
-  --output target/battery-lifecycle.sysml \
-  --transformation qvt/LifecycleOperational.qvto
+  script \
+  --input examples/battery_lifecycle.crud-script \
+  --workspace target/crud-battery-dry \
+  --dry-run
+
+java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar \
+  script \
+  --input examples/battery_lifecycle.crud-script \
+  --workspace target/crud-battery-live

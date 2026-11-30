@@ -1,0 +1,142 @@
+modeltype LIFECYCLE uses lifecycle('urn:qvt:lifecycle');
+
+transformation StakeholderNeedsCrud(inout lifecycle : LIFECYCLE);
+
+mapping LifecycleOperation::createConcern() : LifecycleEntity {
+  id := self.id;
+  kind := 'CONCERN';
+  activityId := 'stakeholder-needs';
+  name := self.name;
+  status := 'active';
+  revision := 1;
+}
+
+mapping LifecycleOperation::createStakeholderNeed() : LifecycleEntity {
+  id := self.id;
+  kind := 'STAKEHOLDER_NEED';
+  activityId := 'stakeholder-needs';
+  name := self.name;
+  concernRef := self.concernRef;
+  status := 'active';
+  revision := 1;
+}
+
+mapping LifecycleOperation::createChangeRequest() : LifecycleEntity {
+  id := self.id;
+  kind := 'CHANGE_REQUEST';
+  activityId := 'operations-maintenance';
+  name := self.name;
+  concernRef := self.concernRef;
+  changeRequestRef := self.changeRequestRef;
+  status := 'active';
+  revision := 1;
+}
+
+mapping LifecycleEntity::readStakeholderEntity() : LifecycleEntity {
+  id := self.id;
+  kind := self.kind;
+  activityId := self.activityId;
+  name := self.name;
+  concernRef := self.concernRef;
+  changeRequestRef := self.changeRequestRef;
+  status := self.status;
+  revision := self.revision;
+}
+
+mapping LifecycleEntity::updateStakeholderEntity(
+  txn : LifecycleOperation
+) : LifecycleEntity {
+  id := self.id;
+  kind := self.kind;
+  activityId := self.activityId;
+  name := if txn.name = null then self.name else txn.name endif;
+  concernRef :=
+    if txn.concernRef = null
+    then self.concernRef
+    else txn.concernRef endif;
+  changeRequestRef :=
+    if txn.changeRequestRef = null
+    then self.changeRequestRef
+    else txn.changeRequestRef endif;
+  status := 'active';
+  revision := self.revision + 1;
+}
+
+mapping LifecycleEntity::deleteStakeholderEntity() : LifecycleEntity {
+  id := self.id;
+  kind := self.kind;
+  activityId := self.activityId;
+  name := self.name;
+  concernRef := self.concernRef;
+  changeRequestRef := self.changeRequestRef;
+  status := 'deleted';
+  revision := self.revision + 1;
+}
+
+main() {
+  var workspace : LifecycleWorkspace :=
+    lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
+  var txn : LifecycleOperation :=
+    workspace.operations->asSequence()->first();
+  workspace.result.success := false;
+  workspace.result.diagnostic := '';
+
+  if txn.operator = 'CREATE' and txn.kind = 'CONCERN' then {
+    workspace.entities += txn.map createConcern();
+    workspace.result.success := true;
+  } endif;
+  if txn.operator = 'CREATE' and txn.kind = 'STAKEHOLDER_NEED' then {
+    workspace.entities += txn.map createStakeholderNeed();
+    workspace.result.success := true;
+  } endif;
+  if txn.operator = 'CREATE' and txn.kind = 'CHANGE_REQUEST' then {
+    workspace.entities += txn.map createChangeRequest();
+    workspace.result.success := true;
+  } endif;
+
+  if txn.operator = 'REQUEST' then {
+    workspace.entities->select(entity |
+      entity.status = 'active'
+      and (txn.kind = null or entity.kind = txn.kind)
+      and (txn.id = null or entity.id = txn.id)
+    )->forEach(entity) {
+      var read : LifecycleEntity :=
+        entity.map readStakeholderEntity();
+      workspace.result.resultEntityRefs += read.id;
+    };
+    workspace.result.success := true;
+  } endif;
+
+  if txn.operator = 'UPDATE' then {
+    var existing : LifecycleEntity :=
+      workspace.entities->select(entity |
+        entity.status = 'active'
+        and entity.id = txn.id
+        and (txn.kind = null or entity.kind = txn.kind)
+      )->first();
+    if existing = null then {
+      workspace.result.diagnostic := 'Unknown entity: ' + txn.id;
+    } else {
+      existing.status := 'superseded';
+      workspace.entities +=
+        existing.map updateStakeholderEntity(txn);
+      workspace.result.success := true;
+    } endif;
+  } endif;
+
+  if txn.operator = 'DELETE' then {
+    var existing : LifecycleEntity :=
+      workspace.entities->select(entity |
+        entity.status = 'active'
+        and entity.id = txn.id
+        and (txn.kind = null or entity.kind = txn.kind)
+      )->first();
+    if existing = null then {
+      workspace.result.diagnostic := 'Unknown entity: ' + txn.id;
+    } else {
+      existing.status := 'superseded';
+      workspace.entities += existing.map deleteStakeholderEntity();
+      workspace.result.success := true;
+    } endif;
+  } endif;
+}

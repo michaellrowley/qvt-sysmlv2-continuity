@@ -1,0 +1,148 @@
+modeltype LIFECYCLE uses lifecycle('urn:qvt:lifecycle');
+
+transformation DetailedDesignCrud(inout lifecycle : LIFECYCLE);
+
+mapping LifecycleOperation::createBehavior() : LifecycleEntity {
+  id := self.id;
+  kind := 'BEHAVIOR';
+  activityId := 'subsystem-detailed-design';
+  name := self.name;
+  requirementRef := self.requirementRef;
+  status := 'active';
+  revision := 1;
+}
+
+mapping LifecycleOperation::createEntrypoint() : LifecycleEntity {
+  id := self.id;
+  kind := 'ENTRYPOINT';
+  activityId := 'software-detailed-design';
+  name := self.name;
+  behaviorRef := self.behaviorRef;
+  requirementRef := self.requirementRef;
+  signature := self.signature;
+  status := 'active';
+  revision := 1;
+}
+
+mapping LifecycleOperation::createDataType() : LifecycleEntity {
+  id := self.id;
+  kind := 'DATA_TYPE';
+  activityId := 'subsystem-detailed-design';
+  name := self.name;
+  status := 'active';
+  revision := 1;
+}
+
+mapping LifecycleEntity::readDesignEntity() : LifecycleEntity {
+  id := self.id;
+  kind := self.kind;
+  activityId := self.activityId;
+  name := self.name;
+  behaviorRef := self.behaviorRef;
+  requirementRef := self.requirementRef;
+  signature := self.signature;
+  status := self.status;
+  revision := self.revision;
+}
+
+mapping LifecycleEntity::updateDesignEntity(
+  txn : LifecycleOperation
+) : LifecycleEntity {
+  id := self.id;
+  kind := self.kind;
+  activityId := self.activityId;
+  name := if txn.name = null then self.name else txn.name endif;
+  behaviorRef :=
+    if txn.behaviorRef = null
+    then self.behaviorRef
+    else txn.behaviorRef endif;
+  requirementRef :=
+    if txn.requirementRef = null
+    then self.requirementRef
+    else txn.requirementRef endif;
+  signature :=
+    if txn.signature = null
+    then self.signature
+    else txn.signature endif;
+  status := 'active';
+  revision := self.revision + 1;
+}
+
+mapping LifecycleEntity::deleteDesignEntity() : LifecycleEntity {
+  id := self.id;
+  kind := self.kind;
+  activityId := self.activityId;
+  name := self.name;
+  behaviorRef := self.behaviorRef;
+  requirementRef := self.requirementRef;
+  signature := self.signature;
+  status := 'deleted';
+  revision := self.revision + 1;
+}
+
+main() {
+  var workspace : LifecycleWorkspace :=
+    lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
+  var txn : LifecycleOperation :=
+    workspace.operations->asSequence()->first();
+  workspace.result.success := false;
+  workspace.result.diagnostic := '';
+
+  if txn.operator = 'CREATE' and txn.kind = 'BEHAVIOR' then {
+    workspace.entities += txn.map createBehavior();
+    workspace.result.success := true;
+  } endif;
+  if txn.operator = 'CREATE' and txn.kind = 'ENTRYPOINT' then {
+    workspace.entities += txn.map createEntrypoint();
+    workspace.result.success := true;
+  } endif;
+  if txn.operator = 'CREATE' and txn.kind = 'DATA_TYPE' then {
+    workspace.entities += txn.map createDataType();
+    workspace.result.success := true;
+  } endif;
+
+  if txn.operator = 'REQUEST' then {
+    workspace.entities->select(entity |
+      entity.status = 'active'
+      and (txn.kind = null or entity.kind = txn.kind)
+      and (txn.id = null or entity.id = txn.id)
+    )->forEach(entity) {
+      var read : LifecycleEntity :=
+        entity.map readDesignEntity();
+      workspace.result.resultEntityRefs += read.id;
+    };
+    workspace.result.success := true;
+  } endif;
+
+  if txn.operator = 'UPDATE' then {
+    var existing : LifecycleEntity :=
+      workspace.entities->select(entity |
+        entity.status = 'active'
+        and entity.id = txn.id
+        and (txn.kind = null or entity.kind = txn.kind)
+      )->first();
+    if existing = null then {
+      workspace.result.diagnostic := 'Unknown entity: ' + txn.id;
+    } else {
+      existing.status := 'superseded';
+      workspace.entities += existing.map updateDesignEntity(txn);
+      workspace.result.success := true;
+    } endif;
+  } endif;
+
+  if txn.operator = 'DELETE' then {
+    var existing : LifecycleEntity :=
+      workspace.entities->select(entity |
+        entity.status = 'active'
+        and entity.id = txn.id
+        and (txn.kind = null or entity.kind = txn.kind)
+      )->first();
+    if existing = null then {
+      workspace.result.diagnostic := 'Unknown entity: ' + txn.id;
+    } else {
+      existing.status := 'superseded';
+      workspace.entities += existing.map deleteDesignEntity();
+      workspace.result.success := true;
+    } endif;
+  } endif;
+}

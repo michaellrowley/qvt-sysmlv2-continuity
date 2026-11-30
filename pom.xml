@@ -17,11 +17,6 @@
 
   <dependencies>
     <dependency>
-      <groupId>org.eclipse.lsp4j</groupId>
-      <artifactId>org.eclipse.lsp4j</artifactId>
-      <version>${lsp4j.version}</version>
-    </dependency>
-    <dependency>
       <groupId>org.eclipse.emf</groupId>
       <artifactId>org.eclipse.emf.common</artifactId>
       <version>2.45.0</version>
@@ -52,9 +47,6 @@
       <version>${junit.version}</version>
       <scope>test</scope>
     </dependency>
-
-    <!-- Eclipse QVT Operational and the MDT OCL runtime are downloaded by
-         scripts/download-qvt-libs.sh. -->
     <dependency>
       <groupId>org.eclipse.qvto</groupId>
       <artifactId>qvt-oml-core</artifactId>
@@ -121,11 +113,45 @@
   </dependencies>
 
   <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+        <includes>
+          <include>templates/**</include>
+        </includes>
+      </resource>
+      <resource>
+        <directory>qvt</directory>
+        <targetPath>qvt</targetPath>
+      </resource>
+    </resources>
     <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.16.0</version>
+        <configuration>
+          <useModulePath>false</useModulePath>
+        </configuration>
+      </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.5.2</version>
+        <configuration>
+          <useModulePath>false</useModulePath>
+          <additionalClasspathElements>
+            <additionalClasspathElement>${project.basedir}/lib/org.eclipse.m2m.qvt.oml_3.11.2.v20260216-1113.jar</additionalClasspathElement>
+            <additionalClasspathElement>${project.basedir}/lib/org.eclipse.m2m.qvt.oml.runtime_3.11.0.v20260216-1113.jar</additionalClasspathElement>
+            <additionalClasspathElement>${project.basedir}/lib/org.eclipse.m2m.qvt.oml.common_3.11.0.v20260216-1113.jar</additionalClasspathElement>
+            <additionalClasspathElement>${project.basedir}/lib/org.eclipse.m2m.qvt.oml.cst.parser_3.11.2.v20260216-1113.jar</additionalClasspathElement>
+            <additionalClasspathElement>${project.basedir}/lib/org.eclipse.m2m.qvt.oml.emf.util_3.11.0.v20260216-1113.jar</additionalClasspathElement>
+            <additionalClasspathElement>${project.basedir}/lib/org.eclipse.m2m.qvt.oml.ecore.imperativeocl_3.11.0.v20260216-1113.jar</additionalClasspathElement>
+            <additionalClasspathElement>${project.basedir}/lib/org.eclipse.ocl_3.24.0.v20260601-1413.jar</additionalClasspathElement>
+            <additionalClasspathElement>${project.basedir}/lib/org.eclipse.ocl.common_1.24.0.v20260601-1413.jar</additionalClasspathElement>
+            <additionalClasspathElement>${project.basedir}/lib/org.eclipse.ocl.ecore_3.24.0.v20260601-1413.jar</additionalClasspathElement>
+          </additionalClasspathElements>
+        </configuration>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
@@ -149,6 +175,11 @@
                 <unzip src="${project.basedir}/lib/org.eclipse.ocl_3.24.0.v20260601-1413.jar" dest="${project.build.outputDirectory}"/>
                 <unzip src="${project.basedir}/lib/org.eclipse.ocl.common_1.24.0.v20260601-1413.jar" dest="${project.build.outputDirectory}"/>
                 <unzip src="${project.basedir}/lib/org.eclipse.ocl.ecore_3.24.0.v20260601-1413.jar" dest="${project.build.outputDirectory}"/>
+                <unzip dest="${project.build.outputDirectory}">
+                  <fileset dir="${project.basedir}/lib/qvtd">
+                    <include name="*.jar"/>
+                  </fileset>
+                </unzip>
                 <unzip src="${project.basedir}/lib/org.omg.sysml.interactive-0.64.0-SNAPSHOT-all.jar" dest="${project.build.outputDirectory}"/>
                 <delete>
                   <fileset dir="${project.build.outputDirectory}/META-INF">

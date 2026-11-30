@@ -1,26 +1,25 @@
 package org.github.michaellrowley.sysmlqvt;
 
-import org.eclipse.lsp4j.jsonrpc.Launcher;
-import org.eclipse.lsp4j.launch.LSPLauncher;
-import org.eclipse.lsp4j.services.LanguageClient;
-import org.github.michaellrowley.sysmlqvt.lsp.SysMLLanguageServer;
 import org.github.michaellrowley.sysmlqvt.model.Artifact;
 import org.github.michaellrowley.sysmlqvt.model.ArtifactKind;
 import org.github.michaellrowley.sysmlqvt.model.SysMLModel;
-import org.github.michaellrowley.sysmlqvt.qvt.ContinuityRelations;
-import org.github.michaellrowley.sysmlqvt.qvt.EclipseQvtEngine;
-import org.github.michaellrowley.sysmlqvt.qvt.QvtResult;
-import org.github.michaellrowley.sysmlqvt.template.SysMLTemplateLibrary;
+import org.github.michaellrowley.sysmlqvt.qvt.LifecycleOperation;
+import org.github.michaellrowley.sysmlqvt.qvt.LifecycleQvtEngine;
+import org.github.michaellrowley.sysmlqvt.qvt.LifecycleQvtrEngine;
+import org.github.michaellrowley.sysmlqvt.qvt.LifecycleScript;
+import org.github.michaellrowley.sysmlqvt.qvt.LifecycleScriptParser;
+import org.github.michaellrowley.sysmlqvt.qvt.LifecycleStore;
 import org.github.michaellrowley.sysmlqvt.text.SysMLDiagnostic;
 import org.github.michaellrowley.sysmlqvt.text.SysMLParser;
-import org.github.michaellrowley.sysmlqvt.text.SysMLPrinter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class Main {
     private Main() {
@@ -33,10 +32,10 @@ public final class Main {
         }
 
         switch (args[0]) {
-            case "lsp" -> runLsp();
-            case "template" -> runTemplate(args);
             case "validate" -> runValidate(args);
             case "qvt" -> runQvt(args);
+            case "script" -> runScript(args);
+            case "crud" -> runCrud(args);
             case "relations" -> runRelations(args);
             case "help", "--help", "-h" -> printUsage();
             default -> {
@@ -47,36 +46,9 @@ public final class Main {
         }
     }
 
-    private static void runLsp() {
-        SysMLLanguageServer server = new SysMLLanguageServer();
-        Launcher<LanguageClient> launcher =
-            LSPLauncher.createServerLauncher(
-                server,
-                System.in,
-                System.out
-            );
-        server.connect(launcher.getRemoteProxy());
-        launcher.startListening();
-    }
-
-    private static void runTemplate(String[] args) throws IOException {
-        String name = args.length > 1 ? args[1] : "battery";
-        String output = option(args, "--output");
-        String text = switch (name) {
-            case "battery" -> new SysMLTemplateLibrary().batteryLifecycle();
-            case "generic" -> new SysMLTemplateLibrary().genericNeed();
-            default -> throw new IllegalArgumentException("Unknown template: " + name);
-        };
-
-        Path outputPath = output == null
-            ? Path.of(name + ".sysml")
-            : Path.of(output);
-        Files.createDirectories(outputPath.toAbsolutePath().getParent());
-        Files.writeString(outputPath, text, StandardCharsets.UTF_8);
-        System.out.println("Wrote " + outputPath.toAbsolutePath());
-    }
-
-    private static void runValidate(String[] args) throws IOException, InterruptedException {
+    private static void runValidate(
+        String[] args
+    ) throws IOException, InterruptedException {
         String input = option(args, "--input");
         if (input == null) {
             throw new IllegalArgumentException("--input is required");
@@ -90,15 +62,17 @@ public final class Main {
         }
         if (!Files.isDirectory(Path.of(pilotLibrary))) {
             throw new IllegalArgumentException(
-                "Pilot SysML library directory not found: " + pilotLibrary
+                "Pilot SysML library directory not found: " +
+                    pilotLibrary
             );
         }
 
-        SysMLModel model = readModel(Path.of(input));
-        List<SysMLDiagnostic> diagnostics = readDiagnostics(Path.of(input));
+        SysMLModel model =
+            readModel(Path.of(input));
+        List<SysMLDiagnostic> diagnostics =
+            readDiagnostics(Path.of(input));
 
         int syntaxErrors = 0;
-        int semanticErrors = 0;
         Path pilotJar = Path.of(
             "lib/org.omg.sysml.interactive-0.64.0-SNAPSHOT-all.jar"
         ).toAbsolutePath();
@@ -121,7 +95,9 @@ public final class Main {
             Process process = builder.start();
             StringBuilder output = new StringBuilder();
             try (var reader = new java.io.BufferedReader(
-                new java.io.InputStreamReader(process.getInputStream())
+                new java.io.InputStreamReader(
+                    process.getInputStream()
+                )
             )) {
                 String line;
                 while ((line = reader.readLine()) != null) {
@@ -146,190 +122,285 @@ public final class Main {
         if (!diagnostics.isEmpty()) {
             for (SysMLDiagnostic diagnostic : diagnostics) {
                 System.err.println(
-                    diagnostic.line() + ":" + diagnostic.character() +
-                        " [" + diagnostic.severity() + "] " + diagnostic.message()
+                    diagnostic.line() + ":" +
+                        diagnostic.character() +
+                        " [" + diagnostic.severity() + "] " +
+                        diagnostic.message()
                 );
             }
         }
 
-        if (syntaxErrors == 0 && semanticErrors == 0) {
+        if (syntaxErrors == 0) {
             System.out.println(
                 "Valid SysML v2 under Pilot implementation: " +
-                    model.allArtifacts().size() + " custom-index artifacts"
+                    model.allArtifacts().size() +
+                    " custom-index artifacts"
             );
         } else {
             System.exit(1);
         }
-
     }
 
-    private static void runRelations(String[] args) throws IOException {
-            String input = option(args, "--input");
-            String mode = option(args, "--mode");
-            String output = option(args, "--output");
-            if (input == null) {
-                throw new IllegalArgumentException("--input is required");
-            }
-            String resolvedMode = mode == null ? "enforce" : mode.toLowerCase();
-            if (!List.of("checkonly", "enforce").contains(resolvedMode)) {
-                throw new IllegalArgumentException(
-                    "--mode must be checkonly or enforce"
-                );
-            }
-
-            SysMLModel model = readModel(Path.of(input));
-            ContinuityRelations relations = new ContinuityRelations();
-            if ("checkonly".equals(resolvedMode)) {
-                List<ContinuityRelations.RelationDiagnostic> diagnostics =
-                    relations.checkonly(model);
-                if (diagnostics.isEmpty()) {
-                    System.out.println("No continuity relation diagnostics.");
-                } else {
-                    for (ContinuityRelations.RelationDiagnostic diagnostic
-                         : diagnostics) {
-                        System.err.println(
-                            diagnostic.relation() + ": " +
-                                diagnostic.message()
-                        );
-                    }
-                    System.exit(1);
-                }
-                return;
-            }
-
-            List<?> traces = relations.enforce(model);
-            if (output != null) {
-                Path outputPath = Path.of(output);
-                Files.createDirectories(outputPath.toAbsolutePath().getParent());
-                Files.writeString(
-                    outputPath,
-                    new SysMLPrinter().print(model),
-                    StandardCharsets.UTF_8
-                );
-                System.out.println("Wrote " + outputPath.toAbsolutePath());
-            }
-            System.out.println(
-                "Continuity relations enforced: " +
-                    traces.size() + " trace links materialized"
-            );
-    }
-
-    private static void runQvt(String[] args) throws IOException {
+    private static void runQvt(String[] args)
+        throws IOException {
         String input = option(args, "--input");
-        String output = option(args, "--output");
-        String transformation = option(args, "--transformation");
+        String workspace =
+            option(args, "--workspace");
         if (input == null) {
-            throw new IllegalArgumentException("--input is required");
-        }
-
-        Path inputPath = Path.of(input);
-        SysMLModel model = readModel(inputPath);
-        List<SysMLDiagnostic> diagnostics = readDiagnostics(inputPath);
-        if (!diagnostics.isEmpty()) {
-            for (SysMLDiagnostic diagnostic : diagnostics) {
-                if ("error".equals(diagnostic.severity())) {
-                    throw new IllegalArgumentException(
-                        "Invalid SysML input at line " + diagnostic.line() +
-                            ": " + diagnostic.message()
-                    );
-                }
-            }
-        }
-
-        Path transformationPath = transformation == null
-            ? Path.of("qvt/LifecycleOperational.qvto")
-            : Path.of(transformation);
-        EclipseQvtEngine engine = new EclipseQvtEngine();
-        QvtResult result = engine.execute(model, transformationPath);
-        if (!result.successful()) {
-            for (String diagnostic : result.diagnostics()) {
-                System.err.println(diagnostic);
-            }
-            System.exit(1);
-        }
-
-        ContinuityRelations relations = new ContinuityRelations();
-        relations.enforce(model);
-
-        Artifact requirement = first(model, ArtifactKind.REQUIREMENT);
-        if (requirement != null) {
-            model.baselineThread(requirement.id());
-        }
-
-        if (output != null) {
-            Path outputPath = Path.of(output);
-            Files.createDirectories(outputPath.toAbsolutePath().getParent());
-            Files.writeString(
-                outputPath,
-                new SysMLPrinter().print(model),
-                StandardCharsets.UTF_8
+            throw new IllegalArgumentException(
+                "--input is required"
             );
-            System.out.println("Wrote " + outputPath.toAbsolutePath());
         }
-
-        System.out.println(
-            "Eclipse QVTd transformation completed: " +
-                model.allArtifacts().size() + " artifacts, " +
-                model.activeTraces().size() + " traces"
+        LifecycleScript script =
+            new LifecycleScriptParser().parse(
+                Files.readString(
+                    Path.of(input),
+                    StandardCharsets.UTF_8
+                )
+            );
+        executeScript(
+            script,
+            workspace == null
+                ? Path.of("lifecycle")
+                : Path.of(workspace),
+            false
         );
     }
 
-    private static SysMLModel readModel(Path input) throws IOException {
+    private static void runScript(String[] args)
+        throws IOException {
+        String input = option(args, "--input");
+        String workspace = option(args, "--workspace");
+        boolean dryRun =
+            java.util.Arrays.asList(args)
+                .contains("--dry-run");
+        if (input == null) {
+            throw new IllegalArgumentException(
+                "--input is required"
+            );
+        }
+        LifecycleScript script =
+            new LifecycleScriptParser().parse(
+                Files.readString(
+                    Path.of(input),
+                    StandardCharsets.UTF_8
+                )
+            );
+        executeScript(
+            script,
+            workspace == null
+                ? Path.of("lifecycle")
+                : Path.of(workspace),
+            dryRun
+        );
+    }
+
+    private static void executeScript(
+        LifecycleScript script,
+        Path workspace,
+        boolean dryRun
+    ) {
+        if (!script.diagnostics().isEmpty()) {
+            script.diagnostics()
+                .forEach(System.err::println);
+            System.exit(1);
+            return;
+        }
+        LifecycleStore store =
+            new LifecycleStore(workspace);
+        LifecycleQvtEngine.Result qvto =
+            new LifecycleQvtEngine().execute(
+                store,
+                script.operations(),
+                dryRun
+            );
+        if (!qvto.successful()) {
+            System.err.println(qvto.diagnostic());
+            System.exit(1);
+            return;
+        }
+
+        System.out.println(
+            dryRun
+                ? "Dry run completed successfully"
+                : "QVT-O/QVT-R lifecycle completed successfully"
+        );
+        for (String ref : qvto.resultEntityRefs()) {
+            System.out.println(ref);
+        }
+    }
+
+    private static void runCrud(String[] args)
+        throws IOException {
+        String subcommand =
+            args.length > 1
+                ? args[1].toLowerCase()
+                : "";
+        if (!List.of(
+            "create",
+            "request",
+            "update",
+            "delete"
+        ).contains(subcommand)) {
+            throw new IllegalArgumentException(
+                "Usage: crud <create|request|update|delete>"
+            );
+        }
+        String kindText = option(args, "--kind");
+        kindText =
+            kindText == null
+                ? null
+                : normalizeKind(kindText);
+        String id = option(args, "--id");
+        String parentId = option(args, "--parent");
+        String name = option(args, "--name");
+        String activityId =
+            option(args, "--activity");
+        String workspace =
+            option(args, "--workspace");
+
+        Map<String, String> properties =
+            new LinkedHashMap<>();
+        for (int index = 2;
+             index < args.length - 1;
+             index++) {
+            String key = args[index];
+            if (key.startsWith("--prop:")) {
+                properties.put(
+                    key.substring("--prop:".length()),
+                    args[index + 1]
+                );
+                index++;
+            }
+        }
+        String operator = subcommand.toUpperCase();
+        LifecycleOperation operation =
+            new LifecycleOperation(
+                operator,
+                kindText,
+                id,
+                parentId,
+                name,
+                properties,
+                1
+            );
+        LifecycleStore store =
+            new LifecycleStore(
+                workspace == null
+                    ? Path.of("lifecycle")
+                    : Path.of(workspace)
+            );
+        LifecycleQvtEngine.Result qvto =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(operation)
+            );
+        if (!qvto.successful()) {
+            System.err.println(qvto.diagnostic());
+            System.exit(1);
+            return;
+        }
+        for (String ref : qvto.resultEntityRefs()) {
+            System.out.println(ref);
+        }
+    }
+
+    private static void runRelations(String[] args)
+        throws IOException {
+        String workspace =
+            option(args, "--workspace");
+        LifecycleStore store =
+            new LifecycleStore(
+                workspace == null
+                    ? Path.of("lifecycle")
+                    : Path.of(workspace)
+            );
+        LifecycleQvtrEngine.Result result =
+            new LifecycleQvtrEngine().executeAll(store);
+        if (!result.successful()) {
+            System.err.println(result.diagnostic());
+            System.exit(1);
+            return;
+        }
+        for (String trace : result.traceRefs()) {
+            System.out.println(trace);
+        }
+    }
+
+    private static SysMLModel readModel(Path input)
+        throws IOException {
         SysMLModel model = new SysMLModel();
         for (Path path : sysmlFiles(input)) {
-            String text = Files.readString(path, StandardCharsets.UTF_8);
+            String text = Files.readString(
+                path,
+                StandardCharsets.UTF_8
+            );
             SysMLParser.ParseResult parsed =
-                new SysMLParser().parse(path.toUri().toString(), text);
-            for (Artifact artifact : parsed.model().allArtifacts()) {
+                new SysMLParser().parse(
+                    path.toUri().toString(),
+                    text
+                );
+            for (Artifact artifact :
+                 parsed.model().allArtifacts()) {
                 model.addArtifact(artifact);
             }
         }
         return model;
     }
 
-    private static List<SysMLDiagnostic> readDiagnostics(Path input) throws IOException {
+    private static List<SysMLDiagnostic> readDiagnostics(
+        Path input
+    ) throws IOException {
         List<SysMLDiagnostic> result = new ArrayList<>();
         for (Path path : sysmlFiles(input)) {
-            String text = Files.readString(path, StandardCharsets.UTF_8);
+            String text = Files.readString(
+                path,
+                StandardCharsets.UTF_8
+            );
             SysMLParser.ParseResult parsed =
-                new SysMLParser().parse(path.toUri().toString(), text);
+                new SysMLParser().parse(
+                    path.toUri().toString(),
+                    text
+                );
             result.addAll(parsed.diagnostics());
         }
         return result;
     }
 
-    private static List<Path> sysmlFiles(Path input) throws IOException {
+    private static List<Path> sysmlFiles(Path input)
+        throws IOException {
         List<Path> result = new ArrayList<>();
         if (Files.isRegularFile(input)) {
-            if (input.getFileName().toString().endsWith(".sysml")) {
+            if (input.getFileName().toString()
+                .endsWith(".sysml")) {
                 result.add(input);
             }
             return result;
         }
         if (!Files.isDirectory(input)) {
-            throw new IllegalArgumentException("Input not found: " + input);
+            throw new IllegalArgumentException(
+                "Input not found: " + input
+            );
         }
         try (var paths = Files.walk(input)) {
             paths
                 .filter(Files::isRegularFile)
-                .filter(path -> path.getFileName().toString().endsWith(".sysml"))
+                .filter(path ->
+                    path.getFileName().toString()
+                        .endsWith(".sysml"))
                 .sorted()
                 .forEach(result::add);
         }
         return result;
     }
 
-    private static Artifact first(SysMLModel model, ArtifactKind kind) {
-        for (Artifact artifact : model.latestArtifacts()) {
-            if (artifact.kind() == kind) {
-                return artifact;
-            }
-        }
-        return null;
-    }
-
-    private static String option(String[] args, String name) {
-        for (int index = 0; index < args.length - 1; index++) {
+    private static String option(
+        String[] args,
+        String name
+    ) {
+        for (int index = 0;
+             index < args.length - 1;
+             index++) {
             if (name.equals(args[index])) {
                 return args[index + 1];
             }
@@ -338,26 +409,64 @@ public final class Main {
     }
 
     private static Path resolvePilotLibrary() {
-        Path local = Path.of(".build/pilot/SysML-v2-Pilot-Implementation/sysml.library");
+        Path local = Path.of(
+            ".build/pilot/SysML-v2-Pilot-Implementation/sysml.library"
+        );
         if (Files.isDirectory(local)) {
             return local;
         }
-        return Path.of("/tmp/SysML-v2-Pilot-Implementation/sysml.library");
+        return Path.of(
+            "/tmp/SysML-v2-Pilot-Implementation/sysml.library"
+        );
+    }
+
+    private static String normalizeKind(String text) {
+        String normalized = text.trim().toLowerCase()
+            .replace('-', '_')
+            .replace(' ', '_');
+        return switch (normalized) {
+            case "stakeholder_need", "stakeholder" ->
+                "STAKEHOLDER_NEED";
+            case "concern" -> "CONCERN";
+            case "conops" -> "CONOPS";
+            case "domain", "system_domain" -> "DOMAIN";
+            case "subsystem" -> "SUBSYSTEM";
+            case "component" -> "COMPONENT";
+            case "module" -> "MODULE";
+            case "requirement" -> "REQUIREMENT";
+            case "constraint" -> "CONSTRAINT";
+            case "interface" -> "INTERFACE";
+            case "port" -> "PORT";
+            case "behavior" -> "BEHAVIOR";
+            case "entrypoint" -> "ENTRYPOINT";
+            case "data_type", "datatype" -> "DATA_TYPE";
+            case "cpp_implementation", "cpp", "implementation" ->
+                "CPP_IMPLEMENTATION";
+            case "build_target", "buildtarget" -> "BUILD_TARGET";
+            case "test_suite" -> "TEST_SUITE";
+            case "test_case" -> "TEST_CASE";
+            case "verification_plan" -> "VERIFICATION_PLAN";
+            case "verification_evidence" ->
+                "VERIFICATION_EVIDENCE";
+            case "validation_scenario" ->
+                "VALIDATION_SCENARIO";
+            case "allocation" -> "ALLOCATION";
+            case "deployment" -> "DEPLOYMENT";
+            case "baseline" -> "BASELINE";
+            case "release" -> "RELEASE";
+            case "change_request" -> "CHANGE_REQUEST";
+            default -> text.toUpperCase();
+        };
     }
 
     private static void printUsage() {
         System.out.println(
             "Usage:\n" +
-                "  java -jar sysml-v2-qvt-continuity.jar lsp\n" +
-                "  java -jar sysml-v2-qvt-continuity.jar template battery --output battery.sysml\n" +
                 "  java -jar sysml-v2-qvt-continuity.jar validate --input battery.sysml " +
                 "--pilot-library .build/pilot/SysML-v2-Pilot-Implementation/sysml.library\n" +
-                "  java -jar sysml-v2-qvt-continuity.jar qvt --input battery.sysml " +
-                "--output lifecycle.sysml --transformation qvt/LifecycleOperational.qvto\n" +
-                "  java -jar sysml-v2-qvt-continuity.jar relations --input battery.sysml " +
-                "--mode checkonly\n" +
-                "  java -jar sysml-v2-qvt-continuity.jar relations --input battery.sysml " +
-                "--mode enforce --output relations.sysml"
+                "  java -jar sysml-v2-qvt-continuity.jar script --input lifecycle.crud-script --workspace . [--dry-run]\n" +
+                "  java -jar sysml-v2-qvt-continuity.jar crud <create|request|update|delete> --kind KIND --id ID [--parent ID]\n" +
+                "  java -jar sysml-v2-qvt-continuity.jar relations --workspace ."
         );
     }
 }

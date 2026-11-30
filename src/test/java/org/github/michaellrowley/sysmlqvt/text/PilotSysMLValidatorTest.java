@@ -1,7 +1,6 @@
 package org.github.michaellrowley.sysmlqvt.text;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.BeforeAll;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.io.BufferedReader;
@@ -56,17 +55,26 @@ class PilotSysMLValidatorTest {
     }
 
     @Test
-    void batteryExampleHasNoPilotSyntaxOrSemanticErrors() throws Exception {
-        Path example = Path.of(
-            "examples/battery_lifecycle.sysml"
-        ).toAbsolutePath();
-        String output = validate(example);
+    void pilotAcceptsTemplateBackedLifecycleOutput() throws Exception {
+        Path official = Files.createTempFile("lifecycle-template", ".sysml");
+        Files.writeString(
+            official,
+            """
+package 'Lifecycle Behavior' {
+    private import ScalarValues::*;
 
+    action def GenerateHeaterCommand {
+        doc /* Generated from the lifecycle entrypoint template. */
+    }
+}
+"""
+        );
+        String output = validate(official);
         assertTrue(
             !output.contains("ERROR:")
-                && !output.contains("Syntax error")
-                && !output.contains("semantic error"),
-            "Pilot validation output:\n" + output
+                && !output.contains("missing EOF")
+                && !output.contains("Couldn't resolve"),
+            "Pilot should accept template-backed SysML:\n" + output
         );
     }
 
