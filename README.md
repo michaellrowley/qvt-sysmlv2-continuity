@@ -70,19 +70,6 @@ java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar crud create \
   --name "Battery Management System"
 ```
 
-## QVT sources
-
-- `qvt/Lifecycle.ecore` - lifecycle source metamodel
-- `qvt/Trace.ecore` - trace output metamodel
-- `qvt/operations/*Crud.qvto` - stage-specific C/R/U/D transaction models
-- `qvt/relations/StakeholderNeeds.qvtr`
-- `qvt/relations/ConopsValidation.qvtr`
-- `qvt/relations/SystemArchitecture.qvtr`
-- `qvt/relations/Requirements.qvtr`
-- `qvt/relations/DetailedDesign.qvtr`
-- `qvt/relations/SoftwareImplementation.qvtr`
-- `qvt/relations/VerificationRelease.qvtr`
-
 ## Generated outputs
 
 SysML v2 and C++ are emitted only from templates:
