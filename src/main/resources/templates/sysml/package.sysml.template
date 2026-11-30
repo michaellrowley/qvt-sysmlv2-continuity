@@ -1,0 +1,5 @@
+package '{PACKAGE_NAME}' {
+    private import ScalarValues::*;
+
+{BODY}
+}

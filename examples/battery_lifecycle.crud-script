@@ -65,8 +65,16 @@ create entrypoint ENTRY-GENERATE-HEATER-COMMAND {
 
 implement CPP-GEN-HEATER-COMMAND for ENTRY-GENERATE-HEATER-COMMAND in c++20 {
     entrypoint = $ENTRY-GENERATE-HEATER-COMMAND
+    signature = "HeaterCommand generate_heater_command(double temperatureC, bool sensorValid)"
     source = <<CPP
-#include "HeaterCommand.hpp"
+namespace BatteryLifecycle {
+
+enum class HeaterCommand {
+    SAFE_OFF,
+    HEAT,
+    OFF,
+    HOLD
+};
 
 HeaterCommand generate_heater_command(double temperatureC, bool sensorValid) {
     if (!sensorValid) {

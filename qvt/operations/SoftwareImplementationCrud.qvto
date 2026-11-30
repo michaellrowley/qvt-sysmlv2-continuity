@@ -97,7 +97,7 @@ main() {
     artifact.id := txn.id;
     artifact.entrypointRef := txn.entrypointRef;
     artifact.language := txn.language;
-    artifact.header := '#pragma once';
+    artifact.signature := txn.signature;
     artifact.source := txn.source;
     workspace.cppArtifacts += artifact;
     workspace.result.success := true;

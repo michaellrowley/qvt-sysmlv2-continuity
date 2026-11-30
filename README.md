@@ -83,6 +83,22 @@ java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar crud create \
 - `qvt/relations/SoftwareImplementation.qvtr`
 - `qvt/relations/VerificationRelease.qvtr`
 
+## Generated outputs
+
+SysML v2 and C++ are emitted only from templates:
+
+- `src/main/resources/templates/sysml/package.sysml.template`
+- `src/main/resources/templates/cpp/header.hpp.template`
+- `src/main/resources/templates/cpp/implementation.cpp.template`
+
+Generated files are toolchain-validated:
+
+- SysML v2 is checked with the bundled Pilot SysML interactive profiler.
+- C++ is checked with Clang `-std=c++20 -fsyntax-only`.
+
+Missing C++ source or a missing C++ signature fails generation; placeholder
+headers and success-shaped fallback implementations are not emitted.
+
 ## Build
 
 ```bash

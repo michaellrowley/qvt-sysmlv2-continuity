@@ -173,6 +173,7 @@ public final class LifecycleEcoreMetamodel {
         string(cppArtifact, "id");
         string(cppArtifact, "entrypointRef");
         string(cppArtifact, "language");
+        string(cppArtifact, "signature");
         string(cppArtifact, "header");
         string(cppArtifact, "source");
 

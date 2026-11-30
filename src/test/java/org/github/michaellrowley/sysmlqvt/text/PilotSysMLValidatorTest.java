@@ -55,6 +55,30 @@ class PilotSysMLValidatorTest {
     }
 
     @Test
+    void pilotAcceptsTemplateBackedLifecycleOutput() throws Exception {
+        Path official = Files.createTempFile("lifecycle-template", ".sysml");
+        Files.writeString(
+            official,
+            """
+package 'Lifecycle Behavior' {
+    private import ScalarValues::*;
+
+    action def GenerateHeaterCommand {
+        doc /* Generated from the lifecycle entrypoint template. */
+    }
+}
+"""
+        );
+        String output = validate(official);
+        assertTrue(
+            !output.contains("ERROR:")
+                && !output.contains("missing EOF")
+                && !output.contains("Couldn't resolve"),
+            "Pilot should accept template-backed SysML:\n" + output
+        );
+    }
+
+    @Test
     void pilotRejectsInvalidStakeholderDialect() throws Exception {
         Path invalid = Files.createTempFile("invalid-sysml", ".sysml");
         Files.writeString(

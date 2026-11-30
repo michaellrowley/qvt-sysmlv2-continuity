@@ -5,6 +5,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.nio.file.Files;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -13,6 +15,34 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class LifecycleScriptTest {
     @TempDir
     Path tempDir;
+
+    @Test
+    void parsesImplementSignatureAndSource() {
+        LifecycleScript script =
+            new LifecycleScriptParser().parse("""
+script "Implement" {
+implement CPP-TEST for ENTRY-TEST in c++20 {
+    signature = "int test_entrypoint()"
+    source = <<CPP
+int test_entrypoint() { return 0; }
+CPP
+}
+}
+""");
+        assertTrue(script.diagnostics().isEmpty(),
+            script.diagnostics().toString());
+        LifecycleOperation operation =
+            script.operations().get(0);
+        assertTrue(
+            "int test_entrypoint()".equals(
+                operation.property("signature")
+            )
+        );
+        assertTrue(
+            operation.property("source")
+                .contains("test_entrypoint")
+        );
+    }
 
     @Test
     void parsesCrudLifecycleScript() {
@@ -105,7 +135,22 @@ validate
             operation("CREATE", "DOMAIN", "DOMAIN-TEST"),
             operation("CREATE", "REQUIREMENT", "REQ-TEST"),
             operation("CREATE", "BEHAVIOR", "BEH-TEST"),
-            operation("IMPLEMENT", "CPP_IMPLEMENTATION", "CPP-TEST"),
+            new LifecycleOperation(
+                "IMPLEMENT",
+                "CPP_IMPLEMENTATION",
+                "CPP-TEST",
+                null,
+                "C++ implementation",
+                java.util.Map.of(
+                    "entrypoint",
+                    "$ENTRY-TEST",
+                    "signature",
+                    "int test_entrypoint()",
+                    "source",
+                    "int test_entrypoint() { return 0; }\n"
+                ),
+                1
+            ),
             operation("CREATE", "TEST_CASE", "TC-TEST"),
             operation("CREATE", "RELEASE", "REL-TEST")
         );
@@ -290,6 +335,110 @@ validate
             "CONCERN-BMS"));
         assertTrue(result.resultEntityRefs().contains(
             "NEED-BMS"));
+    }
+
+    @Test
+    void generatedCppAndSysmlAreToolchainValid() throws Exception {
+        Path workspace = tempDir.resolve("generated-output");
+        LifecycleStore store = new LifecycleStore(workspace);
+        LifecycleOperation implement =
+            new LifecycleOperation(
+                "IMPLEMENT",
+                "CPP_IMPLEMENTATION",
+                "CPP-TEMPLATE-VALID",
+                null,
+                "Generate heater command",
+                java.util.Map.of(
+                    "entrypoint",
+                    "$ENTRY-GENERATE-HEATER-COMMAND",
+                    "signature",
+                    "HeaterCommand generate_heater_command(double temperatureC, bool sensorValid)",
+                    "source",
+                    """
+enum class HeaterCommand {
+    SAFE_OFF,
+    HEAT,
+    OFF,
+    HOLD
+};
+
+HeaterCommand generate_heater_command(double temperatureC, bool sensorValid) {
+    if (!sensorValid) {
+        return HeaterCommand::SAFE_OFF;
+    }
+    if (temperatureC < 24.0) {
+        return HeaterCommand::HEAT;
+    }
+    if (temperatureC > 26.0) {
+        return HeaterCommand::OFF;
+    }
+    return HeaterCommand::HOLD;
+}
+"""
+                ),
+                1
+            );
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(implement)
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        Path cpp =
+            workspace.resolve(
+                "software-implementation"
+                    + "/cpp_implementation"
+                    + "/CPP-TEMPLATE-VALID.cpp"
+            );
+        Path header =
+            workspace.resolve(
+                "software-implementation"
+                    + "/cpp_implementation"
+                    + "/CPP-TEMPLATE-VALID.hpp"
+            );
+        assertTrue(Files.isRegularFile(cpp));
+        assertTrue(Files.isRegularFile(header));
+
+        Process clang =
+            new ProcessBuilder(
+                "/opt/homebrew/opt/llvm/bin/clang++",
+                "-std=c++20",
+                "-fsyntax-only",
+                cpp.toString()
+            ).redirectErrorStream(true).start();
+        StringBuilder clangOutput = new StringBuilder();
+        try (BufferedReader reader =
+                 new BufferedReader(
+                     new InputStreamReader(clang.getInputStream())
+                 )) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                clangOutput.append(line).append('\n');
+            }
+        }
+        assertTrue(
+            clang.waitFor() == 0,
+            clangOutput.toString()
+        );
+
+        Path sysml =
+            Files.walk(workspace)
+                .filter(Files::isRegularFile)
+                .filter(path ->
+                    path.getFileName().toString().endsWith(".sysml"))
+                .findFirst()
+                .orElseThrow();
+        String sysmlOutput =
+            Files.readString(sysml);
+        assertTrue(
+            sysmlOutput.contains("package '")
+        );
+        assertTrue(
+            sysmlOutput.contains("action def")
+                || sysmlOutput.contains("part def")
+                || sysmlOutput.contains("concern def")
+        );
     }
 
     private static LifecycleOperation operation(
