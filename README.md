@@ -15,32 +15,89 @@ Lifecycle script or CRUD request
   -> dynamic Lifecycle Ecore model
   -> stage-specific qvt/operations/*Crud.qvto
   -> Eclipse QVT-OML
-  -> lifecycle entities, revisions, and traces
-  -> stage-specific qvt/relations/*.qvtr
-  -> Eclipse QVT-R trace assertions
-  -> lifecycle.xmi plus derived SysML/C++ files
+  -> lifecycle entities and revisions
+  -> lifecycle.xmi plus derived SysML/C++ files (unless dry-run)
+
+relations command
+  -> Eclipse QVT-R using stage-specific qvt/relations/*.qvtr
+  -> traceability relation result
 ```
 
 Java does not contain the lifecycle mutation policy or prerequisite rules.
 Those rules are in the stage-specific QVT-O operations and QVT-R relations.
+The `relations` command runs QVT-R explicitly; it is not invoked automatically
+by `script` or `crud`.
 
 ## QVT-O CRUD operators
 
 | Operator | QVT-O lifecycle effect |
 |---|---|
-| `CREATE` | Create a lifecycle entity or C++ implementation |
-| `REQUEST` | Read active entities or a typed result |
+| `CREATE` | Create a lifecycle entity |
+| `REQUEST` | Read references to active entities |
 | `UPDATE` | Create a revision and supersede the prior lifecycle entity |
-| `DELETE` | Tombstone an entity; QVT-R rejects orphaning dependants |
+| `DELETE` | Tombstone an entity |
 
-Script operators extend QVT-O CRUD for lifecycle milestones:
+Additional script operators:
 
 | Script operator | Lifecycle operation |
 |---|---|
 | `implement` | Create a C++ implementation entity |
-| `baseline` | Create a baseline entity |
-| `release` | Create a release entity |
-| `validate` | Invoke trace-closure validation |
+| `baseline` | Parsed but not implemented; use `create baseline` |
+| `release` | Parsed but not implemented; use `create release` |
+| `validate` | Currently returns success without checking trace closure; use `relations` |
+
+## Lifecycle operator flow
+
+These roles and the ordering are illustrative, not enforced by the tool.
+Lifecycle operations can be grouped in a script or issued individually with
+`crud`; `implement` and `validate` are script-only. An arrow may group
+multiple calls, which execute in the order submitted.
+
+```mermaid
+sequenceDiagram
+    actor Stakeholder
+    actor Systems as Systems engineer
+    actor Developer as Software engineer
+    actor Verifier as Verification engineer
+    actor Release as Release manager
+    participant Operations as Lifecycle CLI / QVT-O
+    participant Workspace as Lifecycle workspace
+    participant Relations as Relations CLI / QVT-R
+
+    Note over Operations,Workspace: Normal runs persist each operation, dry runs do not
+    Stakeholder->>Operations: create concern and linked stakeholder_need
+    Operations->>Workspace: Persist concern and need
+    Systems->>Operations: create conops from stakeholder needs
+    Operations->>Workspace: Persist conops
+    Systems->>Operations: create domain, subsystem, requirement
+    Operations->>Workspace: Persist architecture and requirements
+    Systems->>Operations: create behavior and entrypoint for requirement
+    Operations->>Workspace: Persist design
+    Developer->>Operations: implement for entrypoint in c++20
+    Operations->>Workspace: Persist implementation and generated code
+    Developer->>Operations: create build_target for implementation
+    Operations->>Workspace: Persist build target
+    Verifier->>Operations: create test_suite, test_case, verification_plan
+    Operations->>Workspace: Persist tests and plan
+    Verifier->>Operations: create verification_evidence and validation_scenario
+    Operations->>Workspace: Persist evidence and scenario
+    Verifier->>Relations: relations --workspace PATH
+    Relations->>Workspace: Read lifecycle model
+    Relations-->>Verifier: execution result or diagnostic
+    Release->>Operations: create release for build_target, then baseline
+    Operations->>Workspace: Persist release and baseline
+    Verifier->>Operations: validate (script placeholder, no trace check)
+    Verifier->>Relations: relations --workspace PATH
+    Relations->>Workspace: Read lifecycle model
+    Relations-->>Verifier: execution result or diagnostic
+    opt Iterate on a lifecycle entity (any role)
+        Systems->>Operations: request, update, or delete
+        Operations->>Workspace: Read, revise, or tombstone entity
+        Verifier->>Relations: relations --workspace PATH
+        Relations->>Workspace: Read lifecycle model
+        Relations-->>Verifier: execution result or diagnostic
+    end
+```
 
 ## Run
 
