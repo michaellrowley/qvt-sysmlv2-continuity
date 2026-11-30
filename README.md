@@ -51,7 +51,8 @@ Additional script operators:
 These roles and the ordering are illustrative, not enforced by the tool.
 Lifecycle operations can be grouped in a script or issued individually with
 `crud`; `implement` and `validate` are script-only. An arrow may group
-multiple calls, which execute in the order submitted.
+multiple calls, which execute in the order submitted. Arrows from Operations to
+the workspace name the QVT-O mappings applied to the model.
 
 ```mermaid
 sequenceDiagram
@@ -65,34 +66,46 @@ sequenceDiagram
     participant Relations as Relations CLI / QVT-R
 
     Note over Operations,Workspace: Normal runs persist each operation, dry runs do not
-    Stakeholder->>Operations: create concern and linked stakeholder_need
-    Operations->>Workspace: Persist concern and need
-    Systems->>Operations: create conops from stakeholder needs
-    Operations->>Workspace: Persist conops
-    Systems->>Operations: create domain, subsystem, requirement
-    Operations->>Workspace: Persist architecture and requirements
-    Systems->>Operations: create behavior and entrypoint for requirement
-    Operations->>Workspace: Persist design
-    Developer->>Operations: implement for entrypoint in c++20
-    Operations->>Workspace: Persist implementation and generated code
+    Stakeholder->>Operations: create concern, create stakeholder_need
+    Operations->>Workspace: createConcern(), createStakeholderNeed()
+    Systems->>Operations: create conops referencing stakeholder needs
+    Operations->>Workspace: createConops()
+    Systems->>Operations: create domain, create subsystem
+    Operations->>Workspace: createArchitectureEntity() for each
+    Systems->>Operations: create requirement
+    Operations->>Workspace: createRequirement()
+    Systems->>Operations: create behavior, create entrypoint for requirement
+    Operations->>Workspace: createBehavior(), createEntrypoint()
+    Developer->>Operations: implement CPP_ID for ENTRYPOINT_ID in c++20
+    Operations->>Workspace: implementCpp()
     Developer->>Operations: create build_target for implementation
-    Operations->>Workspace: Persist build target
-    Verifier->>Operations: create test_suite, test_case, verification_plan
-    Operations->>Workspace: Persist tests and plan
-    Verifier->>Operations: create verification_evidence and validation_scenario
-    Operations->>Workspace: Persist evidence and scenario
+    Operations->>Workspace: createBuildTarget()
+    Verifier->>Operations: create test_suite, create test_case, create verification_plan
+    Operations->>Workspace: createVerificationEntity() for each
+    Verifier->>Operations: create verification_evidence
+    Operations->>Workspace: createVerificationEntity()
+    Verifier->>Operations: create validation_scenario
+    Operations->>Workspace: createValidationScenario()
     Verifier->>Relations: relations --workspace PATH
     Relations->>Workspace: Read lifecycle model
     Relations-->>Verifier: execution result or diagnostic
-    Release->>Operations: create release for build_target, then baseline
-    Operations->>Workspace: Persist release and baseline
+    Release->>Operations: create release for build_target, create baseline for release
+    Operations->>Workspace: createReleaseValidationEntity() for each
     Verifier->>Operations: validate (script placeholder, no trace check)
     Verifier->>Relations: relations --workspace PATH
     Relations->>Workspace: Read lifecycle model
     Relations-->>Verifier: execution result or diagnostic
-    opt Iterate on a lifecycle entity (any role)
-        Systems->>Operations: request, update, or delete
-        Operations->>Workspace: Read, revise, or tombstone entity
+    opt Iterate on a requirement (example for any role)
+        alt Read an active requirement
+            Systems->>Operations: request requirement
+            Operations->>Workspace: readRequirementEntity()
+        else Create a revision
+            Systems->>Operations: update requirement
+            Operations->>Workspace: updateRequirementEntity()
+        else Tombstone a requirement
+            Systems->>Operations: delete requirement
+            Operations->>Workspace: deleteRequirementEntity()
+        end
         Verifier->>Relations: relations --workspace PATH
         Relations->>Workspace: Read lifecycle model
         Relations-->>Verifier: execution result or diagnostic
