@@ -2,6 +2,7 @@ package org.github.michaellrowley.sysmlqvt.qvt;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.eclipse.emf.ecore.EObject;
 
 import java.nio.file.Path;
 import java.nio.file.Files;
@@ -9,6 +10,7 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,15 +19,20 @@ class LifecycleScriptTest {
     Path tempDir;
 
     @Test
-    void parsesImplementSignatureAndSource() {
+    void parsesSemanticStateMachine() {
         LifecycleScript script =
             new LifecycleScriptParser().parse("""
-script "Implement" {
-implement CPP-TEST for ENTRY-TEST in c++20 {
-    signature = "int test_entrypoint()"
-    source = <<CPP
-int test_entrypoint() { return 0; }
-CPP
+script "State machine" {
+state_machine SM-TEST for ENTRY-TEST in c++20 {
+    function test_entrypoint
+    input value : Real
+    input enabled : Boolean
+    output Result
+    state READY
+    state SAFE_OFF
+    initial SAFE_OFF
+    transition SAFE_OFF -> READY when enabled and value > 0.0
+    transition READY -> SAFE_OFF when not enabled
 }
 }
 """);
@@ -33,15 +40,13 @@ CPP
             script.diagnostics().toString());
         LifecycleOperation operation =
             script.operations().get(0);
-        assertTrue(
-            "int test_entrypoint()".equals(
-                operation.property("signature")
-            )
-        );
-        assertTrue(
-            operation.property("source")
-                .contains("test_entrypoint")
-        );
+        assertTrue("IMPLEMENT_STATE_MACHINE".equals(operation.operator()));
+        assertTrue("test_entrypoint".equals(
+            operation.property("functionName")));
+        assertTrue("value:Real\nenabled:Boolean".equals(
+            operation.property("inputParameters")));
+        assertTrue(operation.property("transitionRules")
+            .contains("SAFE_OFF -> READY when enabled and value > 0.0"));
     }
 
     @Test
@@ -136,18 +141,28 @@ validate
             operation("CREATE", "REQUIREMENT", "REQ-TEST"),
             operation("CREATE", "BEHAVIOR", "BEH-TEST"),
             new LifecycleOperation(
-                "IMPLEMENT",
+                "IMPLEMENT_STATE_MACHINE",
                 "CPP_IMPLEMENTATION",
                 "CPP-TEST",
                 null,
-                "C++ implementation",
+                "Semantic implementation",
                 java.util.Map.of(
                     "entrypoint",
                     "$ENTRY-TEST",
-                    "signature",
-                    "int test_entrypoint()",
-                    "source",
-                    "int test_entrypoint() { return 0; }\n"
+                    "language",
+                    "c++20",
+                    "functionName",
+                    "test_entrypoint",
+                    "outputType",
+                    "Result",
+                    "initialState",
+                    "SAFE_OFF",
+                    "inputParameters",
+                    "value:Real",
+                    "outputStates",
+                    "READY\nSAFE_OFF",
+                    "transitionRules",
+                    "SAFE_OFF -> READY when value > 0"
                 ),
                 1
             ),
@@ -338,43 +353,99 @@ validate
     }
 
     @Test
+    void executesBatteryExampleWithSemanticStateMachine() throws Exception {
+        LifecycleScript script = new LifecycleScriptParser().parse(
+            Files.readString(
+                Path.of("examples/battery_lifecycle.crud-script")
+            )
+        );
+        assertTrue(script.diagnostics().isEmpty(),
+            script.diagnostics().toString());
+
+        Path workspace = tempDir.resolve("battery-example");
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                new LifecycleStore(workspace),
+                script.operations()
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        Path generated = workspace.resolve(
+            "software-implementation/cpp_implementation/"
+                + "SM-GEN-HEATER-COMMAND.cpp"
+        );
+        assertTrue(Files.isRegularFile(generated));
+        String cpp = Files.readString(generated);
+        assertTrue(cpp.contains("temperatureC < 24.0"));
+        assertTrue(cpp.contains("(!sensorValid)"));
+    }
+
+    @Test
+    void executesTypedQvtoAuthoringProgram() throws Exception {
+        Path workspacePath = tempDir.resolve("qvto-authoring");
+        LifecycleStore store = new LifecycleStore(workspacePath);
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtProgram().execute(
+                store,
+                Path.of("examples/battery_lifecycle.qvto"),
+                false
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        List<EObject> entities = eobjects(store.workspace(), "entities");
+        assertTrue(entities.stream().anyMatch(entity ->
+            "Requirement".equals(entity.eClass().getName())
+                && "REQ-TEMP-RANGE".equals(entityString(entity, "id"))));
+        EObject machine = entities.stream()
+            .filter(entity ->
+                "StateMachine".equals(entity.eClass().getName()))
+            .findFirst()
+            .orElseThrow();
+        assertTrue("HOLD".equals(entityString(machine, "initialState")));
+        assertEquals(4, eobjects(machine, "states").size());
+        assertEquals(2, eobjects(machine, "inputs").size());
+        assertEquals(13, eobjects(machine, "transitions").size());
+        assertTrue(Files.isRegularFile(
+            workspacePath.resolve(
+                "software-implementation/cpp_implementation/"
+                    + "SM-GEN-HEATER-COMMAND.cpp"
+            )
+        ));
+        String generated = Files.readString(
+            workspacePath.resolve(
+                "software-implementation/cpp_implementation/"
+                    + "SM-GEN-HEATER-COMMAND.cpp"
+            )
+        );
+        assertTrue(generated.contains("state_ == HeaterCommand::HOLD"));
+    }
+
+    @Test
     void generatedCppAndSysmlAreToolchainValid() throws Exception {
         Path workspace = tempDir.resolve("generated-output");
         LifecycleStore store = new LifecycleStore(workspace);
         LifecycleOperation implement =
             new LifecycleOperation(
-                "IMPLEMENT",
+                "IMPLEMENT_STATE_MACHINE",
                 "CPP_IMPLEMENTATION",
                 "CPP-TEMPLATE-VALID",
                 null,
-                "Generate heater command",
+                "Heater state machine",
                 java.util.Map.of(
                     "entrypoint",
                     "$ENTRY-GENERATE-HEATER-COMMAND",
-                    "signature",
-                    "HeaterCommand generate_heater_command(double temperatureC, bool sensorValid)",
-                    "source",
-                    """
-enum class HeaterCommand {
-    SAFE_OFF,
-    HEAT,
-    OFF,
-    HOLD
-};
-
-HeaterCommand generate_heater_command(double temperatureC, bool sensorValid) {
-    if (!sensorValid) {
-        return HeaterCommand::SAFE_OFF;
-    }
-    if (temperatureC < 24.0) {
-        return HeaterCommand::HEAT;
-    }
-    if (temperatureC > 26.0) {
-        return HeaterCommand::OFF;
-    }
-    return HeaterCommand::HOLD;
-}
-"""
+                    "language", "c++20",
+                    "functionName", "generate_heater_command",
+                    "outputType", "HeaterCommand",
+                    "initialState", "HOLD",
+                    "inputParameters",
+                        "temperatureC:Real\nsensorValid:Boolean",
+                    "outputStates",
+                        "SAFE_OFF\nHEAT\nOFF\nHOLD",
+                    "transitionRules",
+                        "HOLD -> SAFE_OFF when not sensorValid\n"
+                            + "HOLD -> HEAT when temperatureC < 24.0\n"
+                            + "HOLD -> OFF when temperatureC > 26.0"
                 ),
                 1
             );
@@ -399,6 +470,12 @@ HeaterCommand generate_heater_command(double temperatureC, bool sensorValid) {
             );
         assertTrue(Files.isRegularFile(cpp));
         assertTrue(Files.isRegularFile(header));
+        String generated = Files.readString(cpp);
+        assertTrue(generated.contains("temperatureC < 24.0"));
+        assertTrue(generated.contains(
+            "state_ == HeaterCommand::HOLD"));
+        assertTrue(Files.readString(header).contains(
+            "HeaterCommand state() const noexcept"));
 
         Process clang =
             new ProcessBuilder(
@@ -441,6 +518,100 @@ HeaterCommand generate_heater_command(double temperatureC, bool sensorValid) {
         );
     }
 
+    @Test
+    void generatedStateMachineRetainsStateAcrossCalls() throws Exception {
+        Path directory = tempDir.resolve("stateful-cpp");
+        Files.createDirectories(directory);
+        CppStateMachineEmitter.GeneratedFiles generated =
+            new CppStateMachineEmitter().generate(
+                "c++20",
+                "Heater.hpp",
+                "HeaterCommand",
+                "HOLD",
+                "step",
+                List.of("temperatureC:Real"),
+                List.of("HEAT", "HOLD"),
+                List.of(
+                    "HOLD -> HEAT when temperatureC < 24.0",
+                    "HEAT -> HOLD when temperatureC >= 24.0"
+                )
+            );
+        Files.writeString(directory.resolve("Heater.hpp"),
+            generated.header());
+        Files.writeString(directory.resolve("Heater.cpp"),
+            generated.source());
+        Path harness = directory.resolve("state_test.cpp");
+        Files.writeString(harness, """
+#include "Heater.hpp"
+#include <cassert>
+
+int main() {
+    BatteryLifecycle::HeaterCommandMachine machine;
+    using BatteryLifecycle::HeaterCommand;
+    assert(machine.state() == HeaterCommand::HOLD);
+    assert(machine.step(20.0) == HeaterCommand::HEAT);
+    assert(machine.step(22.0) == HeaterCommand::HEAT);
+    assert(machine.step(25.0) == HeaterCommand::HOLD);
+    return 0;
+}
+""");
+        Path executable = directory.resolve("state_test");
+        Process compile = new ProcessBuilder(
+            "/opt/homebrew/opt/llvm/bin/clang++",
+            "-std=c++20",
+            directory.resolve("Heater.cpp").toString(),
+            harness.toString(),
+            "-o",
+            executable.toString()
+        ).redirectErrorStream(true).start();
+        String compileOutput;
+        try (var reader = new BufferedReader(
+            new InputStreamReader(compile.getInputStream()))) {
+            compileOutput = reader.lines().collect(
+                java.util.stream.Collectors.joining("\n"));
+        }
+        assertEquals(0, compile.waitFor(), compileOutput);
+
+        Process run = new ProcessBuilder(executable.toString())
+            .redirectErrorStream(true).start();
+        String runOutput;
+        try (var reader = new BufferedReader(
+            new InputStreamReader(run.getInputStream()))) {
+            runOutput = reader.lines().collect(
+                java.util.stream.Collectors.joining("\n"));
+        }
+        assertEquals(0, run.waitFor(), runOutput);
+    }
+
+    @Test
+    void rejectsNonMathematicalTransitionSyntaxBeforePersisting() {
+        Path workspace = tempDir.resolve("invalid-state-machine");
+        LifecycleStore store = new LifecycleStore(workspace);
+        LifecycleOperation invalid = new LifecycleOperation(
+            "IMPLEMENT_STATE_MACHINE",
+            "CPP_IMPLEMENTATION",
+            "CPP-INVALID",
+            null,
+            "Invalid state machine",
+            java.util.Map.of(
+                "language", "c++20",
+                "functionName", "run",
+                "outputType", "Result",
+                "initialState", "OFF",
+                "inputParameters", "value:Real",
+                "outputStates", "OFF\nON",
+                "transitionRules",
+                    "OFF -> ON when value); return 1; //"
+            ),
+            1
+        );
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(store, List.of(invalid));
+        assertFalse(result.successful());
+        assertTrue(result.diagnostic().contains("Invalid state machine"));
+        assertFalse(Files.exists(workspace.resolve("lifecycle.xmi")));
+    }
+
     private static LifecycleOperation operation(
         String operator,
         String kind,
@@ -455,5 +626,19 @@ HeaterCommand generate_heater_command(double temperatureC, bool sensorValid) {
             java.util.Map.of(),
             1
         );
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<EObject> eobjects(EObject object, String feature) {
+        return List.copyOf((List<EObject>) object.eGet(
+            object.eClass().getEStructuralFeature(feature)
+        ));
+    }
+
+    private static String entityString(EObject object, String feature) {
+        Object value = object.eGet(
+            object.eClass().getEStructuralFeature(feature)
+        );
+        return value == null ? null : value.toString();
     }
 }

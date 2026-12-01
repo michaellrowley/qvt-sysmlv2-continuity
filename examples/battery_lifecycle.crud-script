@@ -60,40 +60,37 @@ create entrypoint ENTRY-GENERATE-HEATER-COMMAND {
     subsystem = $SUB-THERMAL
     behavior = $BEH-HEATER-CONTROL
     requirement = $REQ-TEMP-RANGE
-    signature = "HeaterCommand generate_heater_command(double temperatureC, bool sensorValid)"
+    signature = "generate_heater_command(temperatureC: Real, sensorValid: Boolean): HeaterCommand"
 }
 
-implement CPP-GEN-HEATER-COMMAND for ENTRY-GENERATE-HEATER-COMMAND in c++20 {
-    entrypoint = $ENTRY-GENERATE-HEATER-COMMAND
-    signature = "HeaterCommand generate_heater_command(double temperatureC, bool sensorValid)"
-    source = <<CPP
-namespace BatteryLifecycle {
-
-enum class HeaterCommand {
-    SAFE_OFF,
-    HEAT,
-    OFF,
-    HOLD
-};
-
-HeaterCommand generate_heater_command(double temperatureC, bool sensorValid) {
-    if (!sensorValid) {
-        return HeaterCommand::SAFE_OFF;
-    }
-    if (temperatureC < 24.0) {
-        return HeaterCommand::HEAT;
-    }
-    if (temperatureC > 26.0) {
-        return HeaterCommand::OFF;
-    }
-    return HeaterCommand::HOLD;
-}
-CPP
+state_machine SM-GEN-HEATER-COMMAND for ENTRY-GENERATE-HEATER-COMMAND in c++20 {
+    function generate_heater_command
+    input temperatureC : Real
+    input sensorValid : Boolean
+    output HeaterCommand
+    state SAFE_OFF
+    state HEAT
+    state OFF
+    state HOLD
+    initial HOLD
+    transition SAFE_OFF -> SAFE_OFF when not sensorValid
+    transition SAFE_OFF -> HEAT when temperatureC < 24.0
+    transition SAFE_OFF -> OFF when temperatureC > 26.0
+    transition SAFE_OFF -> HOLD when temperatureC >= 24.0 and temperatureC <= 26.0
+    transition HEAT -> SAFE_OFF when not sensorValid
+    transition HEAT -> OFF when temperatureC > 26.0
+    transition HEAT -> HOLD when temperatureC >= 24.0 and temperatureC <= 26.0
+    transition OFF -> SAFE_OFF when not sensorValid
+    transition OFF -> HEAT when temperatureC < 24.0
+    transition OFF -> HOLD when temperatureC >= 24.0 and temperatureC <= 26.0
+    transition HOLD -> SAFE_OFF when not sensorValid
+    transition HOLD -> HEAT when temperatureC < 24.0
+    transition HOLD -> OFF when temperatureC > 26.0
 }
 
 create build_target BUILD-BMS-THERMAL {
     name = "Battery Thermal C++20 Build"
-    cpp_implementation = $CPP-GEN-HEATER-COMMAND
+    cpp_implementation = $SM-GEN-HEATER-COMMAND
 }
 
 create test_suite TS-BMS-THERMAL {

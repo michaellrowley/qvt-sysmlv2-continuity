@@ -72,6 +72,27 @@ public final class LifecycleQvtEngine {
 
         LifecycleOperation operation =
             operations.get(0);
+        if ("IMPLEMENT_STATE_MACHINE".equals(operation.operator())) {
+            try {
+                new CppStateMachineEmitter().generate(
+                    operation.property("language"),
+                    "Generated.hpp",
+                    operation.property("outputType"),
+                    operation.property("initialState"),
+                    operation.property("functionName"),
+                    lines(operation.property("inputParameters")),
+                    lines(operation.property("outputStates")),
+                    lines(operation.property("transitionRules"))
+                );
+            } catch (IllegalArgumentException exception) {
+                return new Result(
+                    false,
+                    "Invalid state machine: " + exception.getMessage(),
+                    List.of(),
+                    List.of()
+                );
+            }
+        }
         Path transformation;
         try {
             transformation =
@@ -284,14 +305,113 @@ public final class LifecycleQvtEngine {
             operation.property("signature"));
         set(request, "language",
             operation.property("language"));
-        set(request, "source",
-            operation.property("source"));
+        set(request, "functionName",
+            operation.property("functionName"));
+        set(request, "outputType",
+            operation.property("outputType"));
+        set(request, "initialState",
+            operation.property("initialState"));
+        set(request, "fallbackState",
+            operation.property("fallbackState"));
+        setStringList(
+            request,
+            "inputParameters",
+            lines(operation.property("inputParameters"))
+        );
+        setStringList(
+            request,
+            "outputStates",
+            lines(operation.property("outputStates"))
+        );
+        setStringList(
+            request,
+            "transitionRules",
+            lines(operation.property("transitionRules"))
+        );
         set(request, "expected",
             operation.property("expected"));
         set(request, "result",
             operation.property("result"));
         set(request, "line", operation.line());
+        if ("IMPLEMENT_STATE_MACHINE".equals(operation.operator())) {
+            set(request, "entity",
+                createStateMachinePayload(pkg, operation));
+        }
         return request;
+    }
+
+    private static EObject createStateMachinePayload(
+        EPackage pkg,
+        LifecycleOperation operation
+    ) {
+        EObject machine = pkg.getEFactoryInstance().create(
+            LifecycleEcoreMetamodel.classFor(pkg, "StateMachine")
+        );
+        set(machine, "id", operation.id());
+        set(machine, "kind", "CPP_IMPLEMENTATION");
+        set(machine, "activityId", "software-implementation");
+        set(machine, "entrypointRef",
+            ref(operation.property("entrypoint")));
+        set(machine, "language", operation.property("language"));
+        set(machine, "functionName",
+            operation.property("functionName"));
+        set(machine, "outputType", operation.property("outputType"));
+        set(machine, "initialState",
+            operation.property("initialState"));
+
+        for (String declaration :
+            lines(operation.property("inputParameters"))) {
+            String[] parts = declaration.split(":", -1);
+            if (parts.length != 2) {
+                throw new IllegalArgumentException(
+                    "Invalid state machine input: " + declaration
+                );
+            }
+            EObject input = pkg.getEFactoryInstance().create(
+                LifecycleEcoreMetamodel.classFor(
+                    pkg,
+                    "StateMachineInput"
+                )
+            );
+            set(input, "name", parts[0]);
+            set(input, "type", parts[1]);
+            list(machine, "inputs").add(input);
+        }
+        for (String name : lines(operation.property("outputStates"))) {
+            EObject state = pkg.getEFactoryInstance().create(
+                LifecycleEcoreMetamodel.classFor(
+                    pkg,
+                    "StateMachineState"
+                )
+            );
+            set(state, "name", name);
+            list(machine, "states").add(state);
+        }
+        java.util.regex.Pattern transitionPattern =
+            java.util.regex.Pattern.compile(
+                "([A-Za-z_][A-Za-z_0-9]*)\\s*->\\s*"
+                    + "([A-Za-z_][A-Za-z_0-9]*)\\s+when\\s+(.+)"
+            );
+        for (String rule : lines(operation.property("transitionRules"))) {
+            java.util.regex.Matcher matcher =
+                transitionPattern.matcher(rule);
+            if (!matcher.matches()) {
+                throw new IllegalArgumentException(
+                    "Invalid transition rule: " + rule
+                );
+            }
+            EObject transition = pkg.getEFactoryInstance().create(
+                LifecycleEcoreMetamodel.classFor(
+                    pkg,
+                    "StateMachineTransition"
+                )
+            );
+            set(transition, "sourceState", matcher.group(1));
+            set(transition, "targetState", matcher.group(2));
+            set(transition, "guard", matcher.group(3));
+            list(machine, "transitions").add(transition);
+        }
+        return machine;
     }
 
     @SuppressWarnings("unchecked")
@@ -412,6 +532,16 @@ public final class LifecycleQvtEngine {
             }
         }
         return result;
+    }
+
+    private static List<String> lines(String value) {
+        if (value == null || value.isBlank()) {
+            return List.of();
+        }
+        return value.lines()
+            .map(String::trim)
+            .filter(line -> !line.isEmpty())
+            .toList();
     }
 
     private static Path resolveTransformation(

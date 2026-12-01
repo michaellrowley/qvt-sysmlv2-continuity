@@ -13,7 +13,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public final class LifecycleStore {
     private final Path root;
@@ -107,60 +109,60 @@ public final class LifecycleStore {
                 );
             }
 
+            Set<String> generatedMachines = new HashSet<>();
+            for (EObject entity : entities) {
+                if (!"StateMachine".equals(entity.eClass().getName())) {
+                    continue;
+                }
+                String id = string(entity, "id");
+                if (id == null || id.isBlank()
+                    || "deleted".equals(string(entity, "status"))) {
+                    continue;
+                }
+                writeStateMachineCpp(entity, id);
+                generatedMachines.add(id);
+            }
+
             for (EObject artifact : list(workspace, "cppArtifacts")) {
                 String id = string(artifact, "id");
                 if (id == null || id.isBlank()) {
                     continue;
                 }
-                String entrypointRef =
-                    string(artifact, "entrypointRef");
+                EObject stateMachine = reference(artifact, "stateMachine");
+                if (stateMachine != null) {
+                    if (generatedMachines.add(id)) {
+                        writeStateMachineCpp(stateMachine, id);
+                    }
+                    continue;
+                }
+                if (generatedMachines.contains(id)) {
+                    continue;
+                }
                 String language =
                     string(artifact, "language");
-                String header =
-                    string(artifact, "header");
-                String source =
-                    string(artifact, "source");
-                String signature =
-                    string(artifact, "signature");
                 Path directory =
                     root.resolve("software-implementation")
                         .resolve("cpp_implementation");
                 Files.createDirectories(directory);
-                String headerType =
-                    cppTypeName(id);
-                String declaration =
-                    cppDeclaration(signature);
-                if (signature == null || signature.isBlank()) {
-                    throw new IllegalStateException(
-                        "C++ implementation signature is required for " +
-                            id
-                    );
-                }
-                if (source == null || source.isBlank()) {
-                    throwTemplateSourceMissing(id);
-                }
-                String headerText =
-                    headerTemplate(
-                        "BatteryLifecycle",
-                        cppEnumerations(source),
-                        declaration == null
-                            ? ""
-                            : declaration
-                    );
-                String implementationText =
-                    cppTemplate(
-                        "BatteryLifecycle",
+                CppStateMachineEmitter.GeneratedFiles generated =
+                    new CppStateMachineEmitter().generate(
+                        language,
                         safeFileName(id) + ".hpp",
-                        cppImplementationSource(source)
+                        string(artifact, "outputType"),
+                        string(artifact, "initialState"),
+                        string(artifact, "functionName"),
+                        stringList(artifact, "inputParameters"),
+                        stringList(artifact, "outputStates"),
+                        stringList(artifact, "transitionRules")
                     );
                 Files.writeString(
                     directory.resolve(safeFileName(id) + ".hpp"),
-                    headerText,
+                    generated.header(),
                     StandardCharsets.UTF_8
                 );
                 Files.writeString(
                     directory.resolve(safeFileName(id) + ".cpp"),
-                    implementationText,
+                    generated.source(),
                     StandardCharsets.UTF_8
                 );
             }
@@ -170,6 +172,48 @@ public final class LifecycleStore {
                 exception
             );
         }
+    }
+
+    private void writeStateMachineCpp(EObject machine, String id)
+        throws IOException {
+        List<String> inputs = list(machine, "inputs").stream()
+            .map(input -> string(input, "name") + ":"
+                + string(input, "type"))
+            .toList();
+        List<String> states = list(machine, "states").stream()
+            .map(state -> string(state, "name"))
+            .toList();
+        List<String> transitions =
+            list(machine, "transitions").stream()
+                .map(transition -> string(transition, "sourceState")
+                    + " -> " + string(transition, "targetState")
+                    + " when " + string(transition, "guard"))
+                .toList();
+        Path directory =
+            root.resolve("software-implementation")
+                .resolve("cpp_implementation");
+        Files.createDirectories(directory);
+        CppStateMachineEmitter.GeneratedFiles generated =
+            new CppStateMachineEmitter().generate(
+                string(machine, "language"),
+                safeFileName(id) + ".hpp",
+                string(machine, "outputType"),
+                string(machine, "initialState"),
+                string(machine, "functionName"),
+                inputs,
+                states,
+                transitions
+            );
+        Files.writeString(
+            directory.resolve(safeFileName(id) + ".hpp"),
+            generated.header(),
+            StandardCharsets.UTF_8
+        );
+        Files.writeString(
+            directory.resolve(safeFileName(id) + ".cpp"),
+            generated.source(),
+            StandardCharsets.UTF_8
+        );
     }
 
     private EObject loadWorkspace() {
@@ -249,6 +293,25 @@ public final class LifecycleStore {
             object.eClass().getEStructuralFeature(featureName)
         );
         return value == null ? null : String.valueOf(value);
+    }
+
+    private static EObject reference(EObject object, String featureName) {
+        Object value = object.eGet(
+            object.eClass().getEStructuralFeature(featureName)
+        );
+        return value instanceof EObject target ? target : null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> stringList(
+        EObject owner,
+        String featureName
+    ) {
+        return List.copyOf(
+            (org.eclipse.emf.common.util.EList<String>) owner.eGet(
+                owner.eClass().getEStructuralFeature(featureName)
+            )
+        );
     }
 
     private static void set(
@@ -357,36 +420,6 @@ public final class LifecycleStore {
             .replace("{BODY}", indent(body, 4));
     }
 
-    private static String headerTemplate(
-        String namespace,
-        String enumerations,
-        String declarations
-    ) {
-        String template =
-            readTemplate(
-                "/templates/cpp/header.hpp.template"
-            );
-        return template
-            .replace("{NAMESPACE}", cppNamespace(namespace))
-            .replace("{ENUMERATIONS}", enumerations)
-            .replace("{DECLARATIONS}", declarations);
-    }
-
-    private static String cppTemplate(
-        String namespace,
-        String headerName,
-        String implementation
-    ) {
-        String template =
-            readTemplate(
-                "/templates/cpp/implementation.cpp.template"
-            );
-        return template
-            .replace("{NAMESPACE}", cppNamespace(namespace))
-            .replace("{HEADER_NAME}", escapeCppString(headerName))
-            .replace("{IMPLEMENTATION}", indent(implementation, 4));
-    }
-
     private static String readTemplate(String resourceName) {
         try (java.io.InputStream input =
                  LifecycleStore.class
@@ -406,146 +439,6 @@ public final class LifecycleStore {
                 exception
             );
         }
-    }
-
-    private static String cppDeclaration(String signature) {
-        if (signature == null || signature.isBlank()) {
-            return null;
-        }
-        String trimmed = signature.trim();
-        if (!trimmed.endsWith(";")) {
-            trimmed = trimmed + ";";
-        }
-        return "    " + trimmed;
-    }
-
-    private static String cppEnumerations(String source) {
-        if (source == null || source.isBlank()) {
-            return "";
-        }
-        java.util.regex.Matcher enumClass =
-            java.util.regex.Pattern.compile(
-                "(?ms)enum\\s+class\\s+([A-Za-z_]\\w*)\\s*\\{[^}]*\\};"
-            ).matcher(source);
-        java.util.regex.Matcher enumPlain =
-            java.util.regex.Pattern.compile(
-                "(?ms)enum\\s+(?!class(?:\\s|\\{))([A-Za-z_]\\w*)\\s*\\{[^}]*\\};"
-            ).matcher(source);
-        StringBuilder result = new StringBuilder();
-        while (enumClass.find()) {
-            result.append("    ")
-                .append(enumClass.group().trim()
-                    .replaceFirst(
-                        "^enum",
-                        "enum"
-                    ))
-                .append("\n");
-        }
-        while (enumPlain.find()) {
-            result.append("    ")
-                .append(enumPlain.group().trim())
-                .append("\n");
-        }
-        return result.toString();
-    }
-
-    private static String cppImplementationSource(String source) {
-        String result = source;
-        result =
-            result.replaceAll(
-                "(?ms)enum\\s+class\\s+[A-Za-z_]\\w*\\s*\\{[^}]*\\};",
-                ""
-            );
-        result =
-            result.replaceAll(
-                "(?ms)enum\\s+(?!class(?:\\s|\\{))[A-Za-z_]\\w*\\s*\\{[^}]*\\};",
-                ""
-            );
-        result =
-            result.replaceAll(
-                "(?m)^\\s*#include\\s*[^\\r\\n]*$\\r?\\n?",
-                ""
-            );
-        result = stripNamespaceWrapper(result, "BatteryLifecycle");
-        return result.trim() + "\n";
-    }
-
-    private static String stripNamespaceWrapper(
-        String source,
-        String namespace
-    ) {
-        String result =
-            source.replaceAll(
-                "(?m)^\\s*namespace\\s+" +
-                    java.util.regex.Pattern.quote(
-                        cppIdentifier(namespace)
-                    ) +
-                    "\\s*\\{\\s*$\\n?",
-                ""
-            );
-        result =
-            result.replaceAll(
-                "(?m)^\\s*}\\s*//\\s*namespace\\s+" +
-                    java.util.regex.Pattern.quote(
-                        cppIdentifier(namespace)
-                    ) +
-                    "\\s*$\\n?",
-                ""
-            );
-        return result;
-    }
-
-    private static String cppTypeName(String value) {
-        if (value == null || value.isBlank()) {
-            return "LifecycleValue";
-        }
-        String[] parts =
-            value.toLowerCase().replaceAll("[^a-zA-Z0-9]+", "_")
-                .split("_");
-        StringBuilder result = new StringBuilder();
-        for (String part : parts) {
-            if (part.isEmpty()) {
-                continue;
-            }
-            result.append(Character.toUpperCase(part.charAt(0)));
-            result.append(part.substring(1));
-        }
-        if (result.isEmpty()) {
-            return "LifecycleValue";
-        }
-        return result.toString();
-    }
-
-    private static String cppNamespace(String value) {
-        return cppIdentifier(value);
-    }
-
-    private static void throwTemplateSourceMissing(
-        String id
-    ) {
-        throw new IllegalStateException(
-            "C++ implementation source is required for " +
-                id
-        );
-    }
-
-    private static String cppIdentifier(String value) {
-        String result =
-            value == null
-                ? ""
-                : value.replaceAll("[^A-Za-z0-9_]", "_");
-        if (result.isBlank()
-            || Character.isDigit(result.charAt(0))) {
-            result = "_" + result;
-        }
-        return result;
-    }
-
-    private static String escapeCppString(String value) {
-        return value == null
-            ? ""
-            : value.replace("\\", "\\\\")
-                .replace("\"", "\\\"");
     }
 
     private static String escapeSysmlString(String value) {

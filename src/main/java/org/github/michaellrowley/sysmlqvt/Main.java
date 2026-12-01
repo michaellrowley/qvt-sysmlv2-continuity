@@ -5,6 +5,7 @@ import org.github.michaellrowley.sysmlqvt.model.ArtifactKind;
 import org.github.michaellrowley.sysmlqvt.model.SysMLModel;
 import org.github.michaellrowley.sysmlqvt.qvt.LifecycleOperation;
 import org.github.michaellrowley.sysmlqvt.qvt.LifecycleQvtEngine;
+import org.github.michaellrowley.sysmlqvt.qvt.LifecycleQvtProgram;
 import org.github.michaellrowley.sysmlqvt.qvt.LifecycleQvtrEngine;
 import org.github.michaellrowley.sysmlqvt.qvt.LifecycleScript;
 import org.github.michaellrowley.sysmlqvt.qvt.LifecycleScriptParser;
@@ -33,7 +34,7 @@ public final class Main {
 
         switch (args[0]) {
             case "validate" -> runValidate(args);
-            case "qvt" -> runQvt(args);
+            case "qvt", "qvto" -> runQvt(args);
             case "script" -> runScript(args);
             case "crud" -> runCrud(args);
             case "relations" -> runRelations(args);
@@ -151,20 +152,30 @@ public final class Main {
                 "--input is required"
             );
         }
-        LifecycleScript script =
-            new LifecycleScriptParser().parse(
-                Files.readString(
+        boolean dryRun =
+            java.util.Arrays.asList(args)
+                .contains("--dry-run");
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtProgram().execute(
+                    new LifecycleStore(
+                        workspace == null
+                            ? Path.of("lifecycle")
+                            : Path.of(workspace)
+                    ),
                     Path.of(input),
-                    StandardCharsets.UTF_8
-                )
-            );
-        executeScript(
-            script,
-            workspace == null
-                ? Path.of("lifecycle")
-                : Path.of(workspace),
-            false
+                    dryRun
+                );
+        if (!result.successful()) {
+            System.err.println(result.diagnostic());
+            System.exit(1);
+            return;
+        }
+        System.out.println(
+            dryRun
+                ? "QVT-O authoring program dry run completed successfully"
+                : "QVT-O authoring program completed successfully"
         );
+        result.resultEntityRefs().forEach(System.out::println);
     }
 
     private static void runScript(String[] args)
@@ -464,6 +475,7 @@ public final class Main {
             "Usage:\n" +
                 "  java -jar sysml-v2-qvt-continuity.jar validate --input battery.sysml " +
                 "--pilot-library .build/pilot/SysML-v2-Pilot-Implementation/sysml.library\n" +
+                "  java -jar sysml-v2-qvt-continuity.jar qvto --input lifecycle.qvto --workspace . [--dry-run]\n" +
                 "  java -jar sysml-v2-qvt-continuity.jar script --input lifecycle.crud-script --workspace . [--dry-run]\n" +
                 "  java -jar sysml-v2-qvt-continuity.jar crud <create|request|update|delete> --kind KIND --id ID [--parent ID]\n" +
                 "  java -jar sysml-v2-qvt-continuity.jar relations --workspace ."

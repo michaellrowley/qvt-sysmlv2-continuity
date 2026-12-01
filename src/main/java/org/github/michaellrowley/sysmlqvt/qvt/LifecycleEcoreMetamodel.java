@@ -89,6 +89,15 @@ public final class LifecycleEcoreMetamodel {
         EClass operation = clazz(pkg, "LifecycleOperation");
         EClass result = clazz(pkg, "LifecycleResult");
         EClass cppArtifact = clazz(pkg, "CppArtifact");
+        EClass requirement = clazz(pkg, "Requirement");
+        EClass stateMachine = clazz(pkg, "StateMachine");
+        EClass stateMachineInput = clazz(pkg, "StateMachineInput");
+        EClass stateMachineState = clazz(pkg, "StateMachineState");
+        EClass stateMachineTransition =
+            clazz(pkg, "StateMachineTransition");
+
+        requirement.getESuperTypes().add(entity);
+        stateMachine.getESuperTypes().add(entity);
 
         string(entity, "id");
         string(entity, "kind");
@@ -122,7 +131,13 @@ public final class LifecycleEcoreMetamodel {
         string(entity, "statement");
         string(entity, "signature");
         string(entity, "language");
-        string(entity, "source");
+        string(entity, "functionName");
+        string(entity, "outputType");
+        string(entity, "initialState");
+        string(entity, "fallbackState");
+        stringList(entity, "inputParameters");
+        stringList(entity, "outputStates");
+        stringList(entity, "transitionRules");
         string(entity, "expected");
         string(entity, "result");
 
@@ -160,10 +175,17 @@ public final class LifecycleEcoreMetamodel {
         string(operation, "statement");
         string(operation, "signature");
         string(operation, "language");
-        string(operation, "source");
+        string(operation, "functionName");
+        string(operation, "outputType");
+        string(operation, "initialState");
+        string(operation, "fallbackState");
+        stringList(operation, "inputParameters");
+        stringList(operation, "outputStates");
+        stringList(operation, "transitionRules");
         string(operation, "expected");
         string(operation, "result");
         integer(operation, "line");
+        reference(operation, "entity", entity, true, 1);
 
         bool(result, "success");
         string(result, "diagnostic");
@@ -173,9 +195,25 @@ public final class LifecycleEcoreMetamodel {
         string(cppArtifact, "id");
         string(cppArtifact, "entrypointRef");
         string(cppArtifact, "language");
-        string(cppArtifact, "signature");
-        string(cppArtifact, "header");
-        string(cppArtifact, "source");
+        string(cppArtifact, "functionName");
+        string(cppArtifact, "outputType");
+        string(cppArtifact, "initialState");
+        reference(cppArtifact, "stateMachine", stateMachine, false, 1);
+        string(cppArtifact, "fallbackState");
+        stringList(cppArtifact, "inputParameters");
+        stringList(cppArtifact, "outputStates");
+        stringList(cppArtifact, "transitionRules");
+
+        reference(stateMachine, "inputs", stateMachineInput, true);
+        reference(stateMachine, "states", stateMachineState, true);
+        reference(stateMachine, "transitions", stateMachineTransition, true);
+
+        string(stateMachineInput, "name");
+        string(stateMachineInput, "type");
+        string(stateMachineState, "name");
+        string(stateMachineTransition, "sourceState");
+        string(stateMachineTransition, "targetState");
+        string(stateMachineTransition, "guard");
 
         reference(workspace, "entities", entity, true);
         reference(workspace, "traces", trace, true);
