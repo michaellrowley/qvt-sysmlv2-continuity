@@ -1244,6 +1244,55 @@ validate
     }
 
     @Test
+    void rejectsDerivationFromNonStakeholderNeed() throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("invalid-derivation"));
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-INVALID",
+                        null,
+                        "Invalid source",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "REQUIREMENT",
+                        "REQ-INVALID",
+                        null,
+                        "Invalid derivation",
+                        Map.of(),
+                        2
+                    )
+                )
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        EObject requirement =
+            activeEntity(store.workspace(), "REQ-INVALID");
+        EObject domain = activeEntity(store.workspace(), "DOMAIN-INVALID");
+        requirement.eSet(
+            requirement.eClass().getEStructuralFeature(
+                "stakeholderNeedRefs"
+            ),
+            List.of(domain)
+        );
+        store.save();
+
+        IllegalStateException failure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(failure.getMessage().contains(
+            "target must be a stakeholder need"));
+    }
+
+    @Test
     void executesBatteryQvtoExampleWithSemanticStateMachine()
         throws Exception {
         Path workspace = tempDir.resolve("battery-example");
@@ -1424,19 +1473,24 @@ validate
         assertTrue(requirements.contains(
             "private import 'Lifecycle Stakeholder Needs'::*;"));
         assertTrue(requirements.contains(
+            "private import RequirementDerivation::*;"));
+        assertTrue(requirements.contains(
             "dependency REQ_TEMP_RANGE_conopsRef_CONOPS_BMS_THERMAL"));
         assertTrue(requirements.contains(
+            "end #original ::> Battery_safe_operating_range_usage;"));
+        assertTrue(requirements.contains(
+            "end #derive ::> Battery_temperature_range_usage;"));
+        assertTrue(requirements.contains(
+            "end #original ::> Sensor_fault_safe_off_usage;"));
+        assertTrue(requirements.contains(
+            "end #derive ::> "
+                + "Sensor_fault_safe_off_REQ_SENSOR_FAULT_usage;"));
+        assertFalse(requirements.contains(
             "dependency REQ_TEMP_RANGE_stakeholderNeedRefs_"
                 + "NEED_BMS_SAFETY"));
-        assertTrue(requirements.contains(
-            "from Battery_temperature_range "
-                + "to Battery_safe_operating_range;"));
-        assertTrue(requirements.contains(
+        assertFalse(requirements.contains(
             "dependency REQ_SENSOR_FAULT_stakeholderNeedRefs_"
                 + "NEED_BMS_SENSOR_FAULT"));
-        assertTrue(requirements.contains(
-            "from Sensor_fault_safe_off_REQ_SENSOR_FAULT "
-                + "to Sensor_fault_safe_off;"));
         assertTrue(requirements.contains(
             "from Battery_temperature_range to "));
         assertTrue(requirements.contains(

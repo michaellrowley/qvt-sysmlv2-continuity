@@ -334,6 +334,66 @@ package 'Lifecycle Behavior' {
     }
 
     @Test
+    void pilotAcceptsRequirementDerivationFromStakeholderNeed()
+        throws Exception {
+        Path output = tempDir.resolve("requirement-derivation");
+        LifecycleStore store = new LifecycleStore(output);
+        LifecycleQvtEngine.Result generated =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "STAKEHOLDER_NEED",
+                        "NEED-PILOT",
+                        null,
+                        "Stakeholder need",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "REQUIREMENT",
+                        "REQ-PILOT",
+                        null,
+                        "Temperature requirement",
+                        Map.of("stakeholder_needs", "NEED-PILOT"),
+                        2
+                    )
+                )
+            );
+        assertTrue(generated.successful(), generated.diagnostic());
+
+        String stakeholderNeeds = Files.readString(
+            output.resolve("stakeholder-needs/definitions.sysml")
+        );
+        String requirements = Files.readString(
+            output.resolve("system-requirements/definitions.sysml")
+        );
+        assertTrue(stakeholderNeeds.contains(
+            "concern Stakeholder_need_usage : Stakeholder_need;"));
+        assertTrue(requirements.contains(
+            "requirement Temperature_requirement_usage : "
+                + "Temperature_requirement;"));
+        assertTrue(requirements.contains(
+            "private import RequirementDerivation::*;"));
+        assertTrue(requirements.contains("#derivation connection"));
+        assertTrue(requirements.contains(
+            "end #original ::> Stakeholder_need_usage;"));
+        assertTrue(requirements.contains(
+            "end #derive ::> Temperature_requirement_usage;"));
+        assertFalse(requirements.contains(
+            "dependency REQ-PILOT_stakeholderNeedRefs_NEED-PILOT"));
+
+        ValidationResult result = validateGeneratedOutput(output);
+        assertTrue(
+            result.successful(),
+            "Pilot should accept the generated requirement derivation:\n"
+                + result.output()
+        );
+    }
+
+    @Test
     void pilotAcceptsDeclaredTypesAcrossActionsConstraintsAndStateMachines()
         throws Exception {
         Path output = tempDir.resolve("typed-lifecycle");

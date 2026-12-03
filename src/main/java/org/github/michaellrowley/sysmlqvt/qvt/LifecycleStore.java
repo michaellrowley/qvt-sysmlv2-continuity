@@ -382,6 +382,12 @@ public final class LifecycleStore {
                 new LinkedHashMap<>();
             Map<String, List<String>> dependenciesByActivity =
                 new LinkedHashMap<>();
+            Map<String, List<String>> derivationsByActivity =
+                new LinkedHashMap<>();
+            Map<String, List<String>> derivationUsagesByActivity =
+                new LinkedHashMap<>();
+            Map<String, String> derivationUsageNamesById =
+                new LinkedHashMap<>();
             Set<String> usedSysmlNames =
                 new HashSet<>(usedDefinitionNames);
             for (EObject entity : currentEntities) {
@@ -437,6 +443,8 @@ public final class LifecycleStore {
 
                         PartComposition composition =
                             partComposition(entity, reference, target);
+                        RequirementDerivation derivation =
+                            requirementDerivation(entity, reference, target);
                         String importActivityId = composition == null
                             ? sourceActivityId
                             : activityId(composition.parent());
@@ -461,7 +469,53 @@ public final class LifecycleStore {
                                 );
                         }
 
-                        if (composition == null
+                        if (derivation != null) {
+                            String originalUsageName = addDerivationUsage(
+                                derivation.original(),
+                                declarationNamesById,
+                                derivationUsageNamesById,
+                                derivationUsagesByActivity,
+                                usedSysmlNames
+                            );
+                            String derivedUsageName = addDerivationUsage(
+                                derivation.derived(),
+                                declarationNamesById,
+                                derivationUsageNamesById,
+                                derivationUsagesByActivity,
+                                usedSysmlNames
+                            );
+                            importsByActivity
+                                .computeIfAbsent(
+                                    sourceActivityId,
+                                    ignored -> new LinkedHashSet<>()
+                                )
+                                .add(
+                                    "private import RequirementDerivation::*;"
+                                );
+                            String relationshipName =
+                                uniqueSysmlIdentifier(
+                                    sourceId + "_derivedFrom_" + targetId,
+                                    usedSysmlNames
+                                );
+                            derivationsByActivity
+                                .computeIfAbsent(
+                                    sourceActivityId,
+                                    ignored -> new ArrayList<>()
+                                )
+                                .add(
+                                    "#derivation connection "
+                                        + sysmlIdentityTag(
+                                            sourceId
+                                                + "_stakeholderNeedRefs_"
+                                                + targetId
+                                        )
+                                        + " " + relationshipName + " {\n"
+                                        + "    end #original ::> "
+                                        + originalUsageName + ";\n"
+                                        + "    end #derive ::> "
+                                        + derivedUsageName + ";\n}"
+                                );
+                        } else if (composition == null
                             && !"subjectRef".equals(reference.getName())
                             && !isSysmlTypeRelationshipReference(reference)) {
                             String dependencyName =
@@ -518,6 +572,11 @@ public final class LifecycleStore {
                 if (rootVerificationUsages != null) {
                     packageDeclarations.addAll(rootVerificationUsages);
                 }
+                List<String> derivationUsages =
+                    derivationUsagesByActivity.get(activity.getKey());
+                if (derivationUsages != null) {
+                    packageDeclarations.addAll(derivationUsages);
+                }
                 List<String> roleAnnotations =
                     roleAnnotationsByActivity.get(activity.getKey());
                 if (roleAnnotations != null) {
@@ -527,6 +586,11 @@ public final class LifecycleStore {
                     dependenciesByActivity.get(activity.getKey());
                 if (dependencies != null) {
                     packageDeclarations.addAll(dependencies);
+                }
+                List<String> derivations =
+                    derivationsByActivity.get(activity.getKey());
+                if (derivations != null) {
+                    packageDeclarations.addAll(derivations);
                 }
                 String packageText =
                     renderSysmlPackage(
@@ -963,6 +1027,12 @@ public final class LifecycleStore {
     private record PartComposition(EObject parent, EObject child) {
     }
 
+    private record RequirementDerivation(
+        EObject original,
+        EObject derived
+    ) {
+    }
+
     private static PartComposition partComposition(
         EObject source,
         EReference reference,
@@ -1008,6 +1078,69 @@ public final class LifecycleStore {
             return new PartComposition(source, target);
         }
         return null;
+    }
+
+    private static RequirementDerivation requirementDerivation(
+        EObject source,
+        EReference reference,
+        EObject target
+    ) {
+        if (!"REQUIREMENT".equals(string(source, "kind"))
+            || !"stakeholderNeedRefs".equals(reference.getName())) {
+            return null;
+        }
+        if (!"STAKEHOLDER_NEED".equals(string(target, "kind"))) {
+            throw new IllegalStateException(
+                "Cannot render SysML derivation "
+                    + string(source, "id") + "."
+                    + reference.getName() + " -> " + string(target, "id")
+                    + ": target must be a stakeholder need"
+            );
+        }
+        return new RequirementDerivation(target, source);
+    }
+
+    private static String addDerivationUsage(
+        EObject entity,
+        Map<String, String> declarationNamesById,
+        Map<String, String> derivationUsageNamesById,
+        Map<String, List<String>> derivationUsagesByActivity,
+        Set<String> usedSysmlNames
+    ) {
+        String id = string(entity, "id");
+        String existingUsageName = derivationUsageNamesById.get(id);
+        if (existingUsageName != null) {
+            return existingUsageName;
+        }
+        String kind = string(entity, "kind");
+        String usageKeyword = switch (kind == null ? "" : kind) {
+            case "STAKEHOLDER_NEED" -> "concern";
+            case "REQUIREMENT" -> "requirement";
+            default -> throw new IllegalStateException(
+                "Cannot render a derivation usage for " + kind + " " + id
+            );
+        };
+        String definitionName = declarationNamesById.get(id);
+        if (definitionName == null) {
+            throw new IllegalStateException(
+                "Cannot render a derivation usage for " + id
+                    + ": target has no definition"
+            );
+        }
+        String usageName = uniqueSysmlIdentifier(
+            definitionName + "_usage",
+            usedSysmlNames
+        );
+        derivationUsageNamesById.put(id, usageName);
+        derivationUsagesByActivity
+            .computeIfAbsent(
+                activityId(entity),
+                ignored -> new ArrayList<>()
+            )
+            .add(
+                usageKeyword + " " + usageName + " : " + definitionName + ";"
+            );
+        return usageName;
     }
 
     private static boolean isSysmlTypeRelationshipReference(

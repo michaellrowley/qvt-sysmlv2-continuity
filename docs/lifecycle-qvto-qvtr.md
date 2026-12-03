@@ -91,6 +91,16 @@ definition. Equivalent domain/subsystem links produce only one nested usage.
 When the owner and child are in different activity packages, the owner package
 imports the child definition.
 
+## SysML requirement derivation
+
+An active `REQUIREMENT.stakeholderNeedRefs` link generates a SysML
+`#derivation connection`: the referenced `STAKEHOLDER_NEED` usage is its
+`#original` end, and the requirement usage is its `#derive` end. The exporter
+emits the corresponding `concern` and `requirement` usages and imports the
+`RequirementDerivation` library and referenced package as needed. A link to a
+non-stakeholder-need target is rejected instead of being flattened into a
+generic dependency.
+
 ## Stateful C++ generation
 
 `StateMachine` is a `LifecycleEntity` subtype with typed input, state, and
