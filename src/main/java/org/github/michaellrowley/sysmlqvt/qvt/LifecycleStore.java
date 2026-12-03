@@ -2,6 +2,7 @@ package org.github.michaellrowley.sysmlqvt.qvt;
 
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
@@ -14,10 +15,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class LifecycleStore {
+    private static final Pattern CONSTRAINT_VARIABLE =
+        Pattern.compile(
+            "([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*"
+                + "(Real|Integer|Boolean|String)"
+        );
+
     private final Path root;
     private final ResourceSet resourceSet;
     private final EObject workspace;
@@ -70,7 +82,18 @@ public final class LifecycleStore {
     public void writeDerivedFiles(List<String> resultEntityRefs) {
         try {
             var entities = list(workspace, "entities");
-            List<String> entityDeclarations = new ArrayList<>();
+            Map<String, List<String>> declarationsByActivity =
+                new LinkedHashMap<>();
+            Map<String, Map<String, String>> outputTypesByActivity =
+                new LinkedHashMap<>();
+            Map<String, EObject> currentEntitiesById =
+                new LinkedHashMap<>();
+            Map<String, String> declarationNamesById =
+                new LinkedHashMap<>();
+            Map<String, Set<String>> usedDefinitionNamesByActivity =
+                new LinkedHashMap<>();
+            List<EObject> currentEntities = new ArrayList<>();
+            Set<Path> legacyDirectories = new HashSet<>();
             for (EObject entity : entities) {
                 String id = string(entity, "id");
                 if (id == null || id.isBlank()) {
@@ -78,34 +101,187 @@ public final class LifecycleStore {
                 }
                 String kind = string(entity, "kind");
                 String status = string(entity, "status");
-                String activityId =
-                    string(entity, "activityId");
-                if (activityId == null || activityId.isBlank()) {
-                    activityId = "lifecycle";
-                }
-                Path activityDirectory =
+                String activityId = activityId(entity);
+                Path legacyDirectory =
                     root.resolve(activityId)
                         .resolve(kind == null
                             ? "entity"
                             : kind.toLowerCase());
-                Files.createDirectories(activityDirectory);
-                Path sysml = activityDirectory.resolve(
+                legacyDirectories.add(legacyDirectory);
+                Files.deleteIfExists(legacyDirectory.resolve(
                     safeFileName(id) + ".sysml"
+                ));
+                List<String> declarations =
+                    declarationsByActivity.computeIfAbsent(
+                        activityId,
+                        ignored -> new ArrayList<>()
+                    );
+                if (!isCurrentEntity(status)) {
+                    continue;
+                }
+                EObject duplicate = currentEntitiesById.putIfAbsent(
+                    id,
+                    entity
                 );
-                String declaration =
-                    entitySysml(entity, kind, status);
+                if (duplicate != null) {
+                    throw new IllegalStateException(
+                        "Multiple current lifecycle elements share id " + id
+                    );
+                }
+                String declarationName = uniqueDefinitionName(
+                    string(entity, "name"),
+                    id,
+                    usedDefinitionNamesByActivity.computeIfAbsent(
+                        activityId,
+                        ignored -> new HashSet<>()
+                    )
+                );
+                declarationNamesById.put(id, declarationName);
+                currentEntities.add(entity);
+                if ("StateMachine".equals(entity.eClass().getName())) {
+                    String outputType = stateMachineOutputTypeName(entity);
+                    String outputTypeDefinition =
+                        stateMachineOutputTypeDefinition(entity);
+                    if (outputType != null
+                        && outputTypeDefinition != null) {
+                        Map<String, String> outputTypes =
+                            outputTypesByActivity.computeIfAbsent(
+                                activityId,
+                                ignored -> new LinkedHashMap<>()
+                            );
+                        String previous = outputTypes.putIfAbsent(
+                            outputType,
+                            outputTypeDefinition
+                        );
+                        if (previous != null
+                            && !previous.equals(outputTypeDefinition)) {
+                            throw new IllegalStateException(
+                                "State machines in activity " + activityId
+                                    + " define conflicting output type "
+                                    + outputType
+                            );
+                        }
+                    }
+                }
+                declarations.add(
+                    entitySysml(entity, kind, status, declarationName)
+                );
+            }
+
+            for (Path legacyDirectory : legacyDirectories) {
+                if (!Files.isDirectory(legacyDirectory)) {
+                    continue;
+                }
+                try (var contents = Files.list(legacyDirectory)) {
+                    if (contents.findAny().isEmpty()) {
+                        Files.delete(legacyDirectory);
+                    }
+                }
+            }
+
+            Map<String, Set<String>> importsByActivity =
+                new LinkedHashMap<>();
+            Map<String, List<String>> dependenciesByActivity =
+                new LinkedHashMap<>();
+            Set<String> usedSysmlNames =
+                new HashSet<>(declarationNamesById.values());
+            for (EObject entity : currentEntities) {
+                String sourceId = string(entity, "id");
+                String sourceActivityId = activityId(entity);
+                String sourceName = declarationNamesById.get(sourceId);
+                for (EAttribute attribute
+                    : entity.eClass().getEAllAttributes()) {
+                    if (!isReferenceAttribute(attribute)) {
+                        continue;
+                    }
+                    for (String targetId
+                        : referenceValues(entity, attribute)) {
+                        if (targetId.isBlank()) {
+                            continue;
+                        }
+                        EObject target =
+                            currentEntitiesById.get(targetId);
+                        String targetName =
+                            declarationNamesById.get(targetId);
+                        if (target == null || targetName == null) {
+                            throw new IllegalStateException(
+                                "Cannot render SysML dependency "
+                                    + sourceId + "." + attribute.getName()
+                                    + " -> " + targetId
+                                    + ": target is missing or inactive"
+                            );
+                        }
+
+                        String targetActivityId = activityId(target);
+                        String targetPackageName =
+                            sysmlActivityName(targetActivityId);
+                        if (!sysmlActivityName(sourceActivityId)
+                            .equals(targetPackageName)) {
+                            importsByActivity
+                                .computeIfAbsent(
+                                    sourceActivityId,
+                                    ignored -> new LinkedHashSet<>()
+                                )
+                                .add(
+                                    "private import '"
+                                        + escapeSysmlString(
+                                            targetPackageName
+                                        )
+                                        + "'::*;"
+                                );
+                        }
+
+                        String dependencyName = uniqueSysmlIdentifier(
+                            sourceId + "_" + attribute.getName()
+                                + "_" + targetId,
+                            usedSysmlNames
+                        );
+                        dependenciesByActivity
+                            .computeIfAbsent(
+                                sourceActivityId,
+                                ignored -> new ArrayList<>()
+                            )
+                            .add(
+                                "dependency " + dependencyName
+                                    + "\n    from " + sourceName
+                                    + " to " + targetName + ";"
+                            );
+                    }
+                }
+            }
+
+            for (Map.Entry<String, List<String>> activity
+                : declarationsByActivity.entrySet()) {
+                Path activityDirectory = root.resolve(activity.getKey());
+                Files.createDirectories(activityDirectory);
+                Path sysml =
+                    activityDirectory.resolve("definitions.sysml");
+                List<String> packageDeclarations = new ArrayList<>();
+                Set<String> imports =
+                    importsByActivity.get(activity.getKey());
+                if (imports != null) {
+                    packageDeclarations.addAll(imports);
+                }
+                Map<String, String> outputTypes =
+                    outputTypesByActivity.get(activity.getKey());
+                if (outputTypes != null) {
+                    packageDeclarations.addAll(outputTypes.values());
+                }
+                packageDeclarations.addAll(activity.getValue());
+                List<String> dependencies =
+                    dependenciesByActivity.get(activity.getKey());
+                if (dependencies != null) {
+                    packageDeclarations.addAll(dependencies);
+                }
                 String packageText =
                     renderSysmlPackage(
-                        sysmlKindName(kind),
-                        declaration
+                        sysmlActivityName(activity.getKey()),
+                        String.join("\n\n", packageDeclarations)
                     );
                 Files.writeString(
                     sysml,
                     packageText,
                     StandardCharsets.UTF_8
-                );
-                entityDeclarations.add(
-                    declaration
                 );
             }
 
@@ -328,39 +504,392 @@ public final class LifecycleStore {
     private static String entitySysml(
         EObject entity,
         String kind,
-        String status
+        String status,
+        String declarationName
     ) {
         String id = string(entity, "id");
         String name = string(entity, "name");
-        Integer revision =
-            (Integer) entity.eGet(
-                entity.eClass().getEStructuralFeature("revision")
-            );
-        String declarationName =
-            sysmlIdentifier(id);
-        String doc =
-            name == null
-                ? ""
-                : "        doc /* " +
-                    name.replace("*/", "* /") +
-                    " */\n";
-        String metadata =
-            "        // lifecycle status=" +
-                (status == null ? "active" : status) +
-                " revision=" +
-                revision +
-                "\n";
-        return "    " +
-            sysmlKeyword(kind) +
-            " " +
-            declarationName +
-            " {\n" +
-            doc +
-            metadata +
-            "    }";
+        StringBuilder body = new StringBuilder();
+        appendDocumentation(body, name);
+        appendDocumentation(body, string(entity, "statement"));
+
+        Set<String> excludedAttributes =
+            new HashSet<>(List.of(
+                "id",
+                "name",
+                "kind",
+                "activityId",
+                "status",
+                "constraintExpression",
+                "constraintVariables"
+            ));
+        if ("StateMachine".equals(entity.eClass().getName())) {
+            excludedAttributes.addAll(List.of(
+                "initialState",
+                "inputParameters",
+                "outputStates",
+                "outputType",
+                "transitionRules"
+            ));
+        }
+        appendAttributes(entity, body, excludedAttributes);
+        appendAttribute(
+            body,
+            "status",
+            "String",
+            status == null ? "active" : status
+        );
+        if ("REQUIREMENT".equals(kind)) {
+            appendRequirementConstraint(entity, body);
+        }
+        if ("StateMachine".equals(entity.eClass().getName())) {
+            appendStateMachineSysml(entity, body);
+        }
+
+        return sysmlKeyword(entity, kind) +
+            " " + sysmlIdentityTag(id) + " " + declarationName
+                + " {\n" + body + "}";
     }
 
-    private static String sysmlKeyword(String kind) {
+    private static void appendAttributes(
+        EObject entity,
+        StringBuilder body,
+        Set<String> excludedAttributes
+    ) {
+        for (EAttribute attribute : entity.eClass().getEAllAttributes()) {
+            if (excludedAttributes.contains(attribute.getName())
+                || isReferenceAttribute(attribute)
+                || !entity.eIsSet(attribute)) {
+                continue;
+            }
+
+            Object value = entity.eGet(attribute);
+            String type = sysmlAttributeType(attribute);
+            if (attribute.isMany()) {
+                if (!(value instanceof List<?> values)) {
+                    throw new IllegalStateException(
+                        "Expected a list for lifecycle attribute "
+                            + attribute.getName()
+                    );
+                }
+                for (int index = 0; index < values.size(); index++) {
+                    Object item = values.get(index);
+                    if (item != null) {
+                        appendAttribute(
+                            body,
+                            attribute.getName() + "_" + (index + 1),
+                            type,
+                            item
+                        );
+                    }
+                }
+            } else if (value != null) {
+                appendAttribute(
+                    body,
+                    attribute.getName(),
+                    type,
+                    value
+                );
+            }
+        }
+    }
+
+    private static boolean isReferenceAttribute(EAttribute attribute) {
+        String name = attribute.getName();
+        return "parentId".equals(name)
+            || name.endsWith("Ref")
+            || name.endsWith("Refs");
+    }
+
+    private static List<String> referenceValues(
+        EObject entity,
+        EAttribute attribute
+    ) {
+        Object value = entity.eGet(attribute);
+        if (value instanceof Iterable<?> values) {
+            List<String> references = new ArrayList<>();
+            for (Object item : values) {
+                if (item != null) {
+                    references.add(String.valueOf(item));
+                }
+            }
+            return references;
+        }
+        return value == null
+            ? List.of()
+            : List.of(String.valueOf(value));
+    }
+
+    private static boolean isCurrentEntity(String status) {
+        return !"deleted".equalsIgnoreCase(status)
+            && !"superseded".equalsIgnoreCase(status);
+    }
+
+    private static String activityId(EObject entity) {
+        String activityId = string(entity, "activityId");
+        return activityId == null || activityId.isBlank()
+            ? "lifecycle"
+            : activityId;
+    }
+
+    private static String uniqueDefinitionName(
+        String name,
+        String id,
+        Set<String> usedNames
+    ) {
+        String base = sysmlIdentifier(
+            name == null || name.isBlank() ? id : name
+        );
+        if (usedNames.add(base)) {
+            return base;
+        }
+        return uniqueSysmlIdentifier(base + "_" + id, usedNames);
+    }
+
+    private static String uniqueSysmlIdentifier(
+        String value,
+        Set<String> usedNames
+    ) {
+        String base = sysmlIdentifier(value);
+        String candidate = base;
+        int suffix = 2;
+        while (!usedNames.add(candidate)) {
+            candidate = base + "_" + suffix++;
+        }
+        return candidate;
+    }
+
+    private static String sysmlIdentityTag(String id) {
+        if (id == null || id.isBlank()
+            || id.contains("\n") || id.contains("\r")) {
+            throw new IllegalArgumentException(
+                "Lifecycle IDs must be non-empty single-line values"
+            );
+        }
+        String escaped = id.replace("\\", "\\\\").replace("'", "\\'");
+        return "<'" + escaped + "'>";
+    }
+
+    private static void appendRequirementConstraint(
+        EObject entity,
+        StringBuilder body
+    ) {
+        String expression = string(entity, "constraintExpression");
+        String variables = string(entity, "constraintVariables");
+        if (expression == null || expression.isBlank()) {
+            if (variables != null && !variables.isBlank()) {
+                throw new IllegalStateException(
+                    "Requirement constraint variables require an expression: "
+                        + string(entity, "id")
+                );
+            }
+            return;
+        }
+
+        String normalizedExpression = expression.trim();
+        if (normalizedExpression.contains("\n")
+            || normalizedExpression.contains("\r")
+            || normalizedExpression.contains("{")
+            || normalizedExpression.contains("}")
+            || normalizedExpression.contains(";")
+            || normalizedExpression.contains("//")
+            || normalizedExpression.contains("/*")) {
+            throw new IllegalArgumentException(
+                "Requirement constraint must be a single SysML expression: "
+                    + string(entity, "id")
+            );
+        }
+
+        Set<String> variableNames = new HashSet<>();
+        if (variables != null && !variables.isBlank()) {
+            for (String declaration : variables.split(",")) {
+                Matcher matcher =
+                    CONSTRAINT_VARIABLE.matcher(declaration.trim());
+                if (!matcher.matches()) {
+                    throw new IllegalArgumentException(
+                        "Invalid typed requirement constraint variable: "
+                            + declaration
+                    );
+                }
+                String name = matcher.group(1);
+                if (!variableNames.add(name)) {
+                    throw new IllegalArgumentException(
+                        "Duplicate requirement constraint variable: " + name
+                    );
+                }
+                body.append("    attribute ")
+                    .append(sysmlAttributeName(name))
+                    .append(" : ")
+                    .append(matcher.group(2))
+                    .append(";\n");
+            }
+        }
+
+        body.append("    require constraint {\n        ")
+            .append(normalizedExpression)
+            .append("\n    }\n");
+    }
+
+    private static String sysmlAttributeType(EAttribute attribute) {
+        return switch (attribute.getEAttributeType().getName()) {
+            case "EString" -> "String";
+            case "EInt" -> "Integer";
+            case "EBoolean" -> "Boolean";
+            case "EDouble", "EFloat" -> "Real";
+            default -> throw new IllegalArgumentException(
+                "Unsupported lifecycle attribute type: "
+                    + attribute.getEAttributeType().getName()
+            );
+        };
+    }
+
+    private static void appendAttribute(
+        StringBuilder body,
+        String name,
+        String type,
+        Object value
+    ) {
+        body.append("    attribute ")
+            .append(sysmlAttributeName(name))
+            .append(" : ")
+            .append(type)
+            .append(" = ")
+            .append(sysmlAttributeValue(value))
+            .append(";\n");
+    }
+
+    private static String sysmlAttributeValue(Object value) {
+        if (value instanceof String text) {
+            return "\"" + escapeSysmlValue(text) + "\"";
+        }
+        if (value instanceof Number || value instanceof Boolean) {
+            return String.valueOf(value);
+        }
+        throw new IllegalArgumentException(
+            "Unsupported lifecycle attribute value: "
+                + value.getClass().getName()
+        );
+    }
+
+    private static String sysmlAttributeName(String name) {
+        return switch (name) {
+                case "language" -> "implementationLanguage";
+                default -> sysmlIdentifier(name);
+        };
+    }
+
+    private static String escapeSysmlValue(String value) {
+        return value.replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\r", "\\r")
+            .replace("\n", "\\n")
+            .replace("\t", "\\t");
+    }
+
+    private static void appendDocumentation(
+        StringBuilder body,
+        String text
+    ) {
+        if (text == null || text.isBlank()) {
+            return;
+        }
+        body.append("    doc /* ")
+            .append(
+                text.replace("*/", "* /")
+                    .replace("\r\n", "\n")
+                    .replace('\r', '\n')
+                    .replace('\n', ' ')
+            )
+            .append(" */\n");
+    }
+
+    private static void appendStateMachineSysml(
+        EObject entity,
+        StringBuilder body
+    ) {
+        for (EObject input : list(entity, "inputs")) {
+            body.append("    in attribute ")
+                .append(sysmlAttributeName(string(input, "name")))
+                .append(" : ")
+                .append(sysmlIdentifier(string(input, "type")))
+                .append(";\n");
+        }
+
+        String outputType = stateMachineOutputTypeName(entity);
+        if (outputType != null) {
+            body.append("    out attribute result : ")
+                .append(outputType)
+                .append(";\n");
+        }
+
+        for (EObject state : list(entity, "states")) {
+            body.append("    state ")
+                .append(sysmlIdentifier(string(state, "name")))
+                .append(";\n");
+        }
+
+        String initialState = string(entity, "initialState");
+        if (initialState != null && !initialState.isBlank()) {
+            body.append("    entry; then ")
+                .append(sysmlIdentifier(initialState))
+                .append(";\n");
+        }
+
+        for (EObject transition : list(entity, "transitions")) {
+            body.append("    transition first ")
+                .append(
+                    sysmlIdentifier(string(transition, "sourceState"))
+                );
+            String guard = string(transition, "guard");
+            if (guard != null && !guard.isBlank()) {
+                body.append(" if ").append(guard);
+            }
+            body.append(" then ")
+                .append(
+                    sysmlIdentifier(string(transition, "targetState"))
+                )
+                .append(";\n");
+        }
+    }
+
+    private static String stateMachineOutputTypeName(EObject entity) {
+        String outputType = string(entity, "outputType");
+        if (outputType == null || outputType.isBlank()) {
+            return null;
+        }
+        String typeName = sysmlIdentifier(outputType);
+        return Set.of("Boolean", "Integer", "Real", "String")
+            .contains(typeName)
+                ? typeName + "States"
+                : typeName;
+    }
+
+    private static String stateMachineOutputTypeDefinition(
+        EObject entity
+    ) {
+        String typeName = stateMachineOutputTypeName(entity);
+        if (typeName == null) {
+            return null;
+        }
+        List<EObject> states = list(entity, "states");
+        if (states.isEmpty()) {
+            return null;
+        }
+
+        StringBuilder definition = new StringBuilder();
+        definition.append("enum def ").append(typeName).append(" {\n");
+        for (EObject state : states) {
+            definition.append("    enum ")
+                .append(sysmlIdentifier(string(state, "name")))
+                .append(";\n");
+        }
+        return definition.append("}").toString();
+    }
+
+    private static String sysmlKeyword(EObject entity, String kind) {
+        if ("StateMachine".equals(entity.eClass().getName())) {
+            return "state def";
+        }
         if (kind == null) {
             return "part def";
         }
@@ -382,29 +911,24 @@ public final class LifecycleStore {
         };
     }
 
-    private static String sysmlKindName(String kind) {
-        if (kind == null) {
-            return "Lifecycle";
+    private static String sysmlActivityName(String activityId) {
+        StringBuilder name = new StringBuilder("Lifecycle ");
+        boolean capitalize = true;
+        for (int index = 0; index < activityId.length(); index++) {
+            char character = activityId.charAt(index);
+            if (character == '-' || character == '_') {
+                name.append(' ');
+                capitalize = true;
+            } else {
+                name.append(
+                    capitalize
+                        ? Character.toUpperCase(character)
+                        : character
+                );
+                capitalize = false;
+            }
         }
-        return switch (kind) {
-            case "STAKEHOLDER_NEED",
-                 "CONCERN",
-                 "CHANGE_REQUEST" -> "Lifecycle Stakeholder";
-            case "CONOPS",
-                 "VALIDATION_SCENARIO",
-                 "BEHAVIOR",
-                 "ENTRYPOINT" -> "Lifecycle Behavior";
-            case "REQUIREMENT",
-                 "CONSTRAINT" -> "Lifecycle Requirements";
-            case "TEST_SUITE",
-                 "TEST_CASE",
-                 "VERIFICATION_PLAN",
-                 "VERIFICATION_EVIDENCE" ->
-                "Lifecycle Verification";
-            case "BASELINE",
-                 "RELEASE" -> "Lifecycle Release";
-            default -> "Lifecycle Architecture";
-        };
+        return name.toString();
     }
 
     private static String renderSysmlPackage(
@@ -468,8 +992,18 @@ public final class LifecycleStore {
             return "";
         }
         String prefix = " ".repeat(spaces);
-        return prefix +
-            value.replace("\n", "\n" + prefix).trim();
+        String[] lines = value.strip().split("\n", -1);
+        StringBuilder indented = new StringBuilder();
+        for (int index = 0; index < lines.length; index++) {
+            if (index > 0) {
+                indented.append('\n');
+            }
+            if (!lines[index].isBlank()) {
+                indented.append(prefix);
+            }
+            indented.append(lines[index]);
+        }
+        return indented.toString();
     }
 
     private static String safeFileName(String value) {

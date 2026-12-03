@@ -129,6 +129,8 @@ public final class LifecycleEcoreMetamodel {
         string(entity, "releaseRef");
         string(entity, "changeRequestRef");
         string(entity, "statement");
+        string(entity, "constraintExpression");
+        string(entity, "constraintVariables");
         string(entity, "signature");
         string(entity, "language");
         string(entity, "functionName");
@@ -173,6 +175,8 @@ public final class LifecycleEcoreMetamodel {
         string(operation, "releaseRef");
         string(operation, "changeRequestRef");
         string(operation, "statement");
+        string(operation, "constraintExpression");
+        string(operation, "constraintVariables");
         string(operation, "signature");
         string(operation, "language");
         string(operation, "functionName");

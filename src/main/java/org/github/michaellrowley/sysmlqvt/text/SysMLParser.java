@@ -17,11 +17,14 @@ public final class SysMLParser {
 
     private static final Pattern PROPERTY =
         Pattern.compile(
-            "(?ms)^\\s*([A-Za-z_]\\w*)\\s*=\\s*" +
+            "(?ms)^\\s*(?:attribute\\s+)?([A-Za-z_]\\w*)\\s*" +
+                "(?::\\s*[A-Za-z_]\\w*)?\\s*=\\s*" +
                 "(\\[(?:[^\\]\"]|\"(?:\\\\.|[^\"\\\\])*\")*\\]|" +
                 "\"(?:\\\\.|[^\"\\\\])*\"|[^;\\r\\n]+)\\s*;",
             Pattern.MULTILINE
         );
+    private static final Pattern FORMAL_CONSTRAINT =
+        Pattern.compile("\\brequire\\s+constraint\\s*\\{");
 
     public ParseResult parse(String uri, String text) {
         SysMLModel model = new SysMLModel();
@@ -45,20 +48,28 @@ public final class SysMLParser {
                 "function\\s+call|communication|schedule|" +
                 "allocation(?:\\s+def)?|deployment(?:\\s+def)?|" +
                 "verification\\s+plan|test\\s+component|test\\s+scenario|evidence)" +
-                "\\s+([A-Za-z][A-Za-z0-9_.-]*)([^\\r\\n]*)",
+                "\\s+(?:<\\s*'((?:\\\\.|[^'\\\\])*)'\\s*>\\s*)?" +
+                "([A-Za-z_][A-Za-z0-9_.-]*)([^\\r\\n]*)",
             Pattern.CASE_INSENSITIVE
         );
         Matcher matcher = declarationLine.matcher(cleaned);
         int searchIndex = 0;
         while (matcher.find(searchIndex)) {
             String keyword = matcher.group(1);
-            String id = matcher.group(2);
-            String rest = matcher.group(3);
-            Declaration declaration = declaration(keyword + " " + id + rest);
-            if (declaration == null) {
+            String taggedId = matcher.group(2);
+            String name = matcher.group(3);
+            String rest = matcher.group(4);
+            Declaration namedDeclaration =
+                declaration(keyword + " " + name + rest);
+            if (namedDeclaration == null) {
                 searchIndex = matcher.end();
                 continue;
             }
+            String id = taggedId == null
+                ? namedDeclaration.id()
+                : unescapeIdentityTag(taggedId);
+            Declaration declaration =
+                new Declaration(namedDeclaration.kind(), id);
             Map<String, Object> properties = new LinkedHashMap<>();
             if (rest.contains("{")) {
                 int blockStart = cleaned.indexOf('{', matcher.start());
@@ -100,23 +111,23 @@ public final class SysMLParser {
 
     private Declaration declaration(String line) {
         Pattern[] patterns = {
-            Pattern.compile("^stakeholder\\s+need\\s+([A-Za-z][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^requirement(?:\\s+def)?\\s+([A-Za-z][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^part(?:\\s+def)?\\s+([A-Za-z][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^interface(?:\\s+def)?\\s+([A-Za-z][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^port(?:\\s+def)?\\s+([A-Za-z][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^connection(?:\\s+def)?\\s+([A-Za-z][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^behavior(?:\\s+def)?\\s+([A-Za-z][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^function\\s+call\\s+([A-Za-z][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^communication\\s+([A-Za-z][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^schedule\\s+([A-Za-z][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^implementation(?:\\s+def)?\\s+([A-Za-z][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^allocation(?:\\s+def)?\\s+([A-Za-z][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^deployment(?:\\s+def)?\\s+([A-Za-z][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^verification\\s+plan\\s+([A-Za-z][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^test\\s+component\\s+([A-Za-z][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^test\\s+scenario\\s+([A-Za-z][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^evidence\\s+([A-Za-z][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE)
+            Pattern.compile("^stakeholder\\s+need\\s+([A-Za-z_][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("^requirement(?:\\s+def)?\\s+([A-Za-z_][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("^part(?:\\s+def)?\\s+([A-Za-z_][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("^interface(?:\\s+def)?\\s+([A-Za-z_][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("^port(?:\\s+def)?\\s+([A-Za-z_][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("^connection(?:\\s+def)?\\s+([A-Za-z_][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("^behavior(?:\\s+def)?\\s+([A-Za-z_][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("^function\\s+call\\s+([A-Za-z_][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("^communication\\s+([A-Za-z_][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("^schedule\\s+([A-Za-z_][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("^implementation(?:\\s+def)?\\s+([A-Za-z_][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("^allocation(?:\\s+def)?\\s+([A-Za-z_][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("^deployment(?:\\s+def)?\\s+([A-Za-z_][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("^verification\\s+plan\\s+([A-Za-z_][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("^test\\s+component\\s+([A-Za-z_][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("^test\\s+scenario\\s+([A-Za-z_][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("^evidence\\s+([A-Za-z_][A-Za-z0-9_.-]*)", Pattern.CASE_INSENSITIVE)
         };
         ArtifactKind[] kinds = {
             ArtifactKind.STAKEHOLDER_NEED,
@@ -147,6 +158,18 @@ public final class SysMLParser {
         return null;
     }
 
+    private String unescapeIdentityTag(String value) {
+        StringBuilder unescaped = new StringBuilder();
+        for (int index = 0; index < value.length(); index++) {
+            char character = value.charAt(index);
+            if (character == '\\' && index + 1 < value.length()) {
+                character = value.charAt(++index);
+            }
+            unescaped.append(character);
+        }
+        return unescaped.toString();
+    }
+
     private Map<String, Object> parseInlineProperties(String line) {
         Map<String, Object> properties = new LinkedHashMap<>();
         int equals = line.indexOf('=');
@@ -165,6 +188,9 @@ public final class SysMLParser {
             String key = matcher.group(1);
             String raw = matcher.group(2).trim();
             properties.put(key, parseValue(raw));
+        }
+        if (FORMAL_CONSTRAINT.matcher(block).find()) {
+            properties.put("formalConstraint", Boolean.TRUE);
         }
         return properties;
     }
@@ -280,7 +306,8 @@ public final class SysMLParser {
             ));
         }
         if (declaration.kind() == ArtifactKind.REQUIREMENT
-            && !properties.containsKey("statement")) {
+            && !properties.containsKey("statement")
+            && !properties.containsKey("formalConstraint")) {
             diagnostics.add(new SysMLDiagnostic(
                 line,
                 0,

@@ -301,6 +301,10 @@ public final class LifecycleQvtEngine {
             ref(operation.property("change_request")));
         set(request, "statement",
             operation.property("statement"));
+        set(request, "constraintExpression",
+            operation.property("constraint"));
+        set(request, "constraintVariables",
+            operation.property("constraint_variables"));
         set(request, "signature",
             operation.property("signature"));
         set(request, "language",

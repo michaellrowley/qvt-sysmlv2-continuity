@@ -129,12 +129,6 @@ java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar qvto \
   --input examples/battery_lifecycle.qvto \
   --workspace target/lifecycle-battery
 
-# Optional compatibility path for older .crud-script files
-java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar script \
-  --input examples/battery_lifecycle.crud-script \
-  --workspace target/lifecycle-battery \
-  --dry-run
-
 java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar relations \
   --workspace target/lifecycle-battery
 ```
@@ -156,10 +150,21 @@ SysML v2 and C++ are generated from lifecycle models:
 - `src/main/resources/templates/sysml/package.sysml.template`
 - the semantic state-machine model and constrained C++20 emitter
 
+SysML definitions are grouped into one `definitions.sysml` file per lifecycle
+activity folder; `lifecycle.xmi` stores the complete typed model.
+Definitions use their lifecycle names and carry lifecycle IDs in SysML identity
+tags. Cross-package references are emitted as named SysML dependencies with the
+necessary package imports, rather than as string-valued `*Ref` attributes.
+Superseded and deleted revisions remain in `lifecycle.xmi` but are omitted from
+the current generated SysML snapshot.
+
 Generated files are toolchain-validated:
 
 - SysML v2 is checked with the bundled Pilot SysML interactive profiler.
 - C++ is checked with Clang `-std=c++20 -fsyntax-only`.
+
+The `validate` command loads all activity packages together so cross-package
+imports and dependency endpoints resolve in the same SysML model.
 
 The C++ emitter accepts typed inputs, output states, ordered guards and a
 required initial state. Each generated machine object retains its current state
@@ -167,6 +172,11 @@ between calls; a call with no matching transition keeps the current state.
 Transitions name their source and target state, and unsupported expressions or
 incomplete machines fail generation. Arbitrary C++ source is not embedded in
 the lifecycle model.
+
+Requirements may provide a `constraint` Boolean expression and
+`constraint_variables` declarations such as `temperatureC:Real`. These
+generate typed SysML requirement attributes and a `require constraint` clause;
+natural-language statements are never translated into inferred equations.
 
 ## Build
 

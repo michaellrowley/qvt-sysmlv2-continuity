@@ -5,7 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PilotSysMLValidatorTest {
@@ -18,7 +20,17 @@ class PilotSysMLValidatorTest {
         );
     }
 
-    private static String validate(Path file) throws Exception {
+    private record ValidationResult(int exitCode, String output) {
+        private boolean successful() {
+            return exitCode == 0
+                && !output.contains("ERROR:")
+                && !output.contains("missing EOF")
+                && !output.contains("Couldn't resolve")
+                && !output.contains("Exception in thread");
+        }
+    }
+
+    private static ValidationResult validate(Path file) throws Exception {
         Path jar = Path.of(
             "lib/org.omg.sysml.interactive-0.64.0-SNAPSHOT-all.jar"
         ).toAbsolutePath();
@@ -30,28 +42,62 @@ class PilotSysMLValidatorTest {
             "Pilot library directory missing: " + library
         );
 
-        Process process = new ProcessBuilder(
-            "java",
-            "-Djava.awt.headless=true",
-            "-cp",
-            jar.toString(),
-            "org.omg.sysml.interactive.profiler.SysMLInteractiveParsingProfiler",
-            library.toString(),
-            file.toString()
-        ).redirectErrorStream(true).start();
+        try (PilotSysMLLibraryView libraryView =
+                 PilotSysMLLibraryView.create(library)) {
+            Process process = new ProcessBuilder(
+                "java",
+                "-Djava.awt.headless=true",
+                "-cp",
+                jar.toString(),
+                "org.omg.sysml.interactive.profiler.SysMLInteractiveParsingProfiler",
+                libraryView.path().toAbsolutePath().toString(),
+                file.toAbsolutePath().toString()
+            ).redirectErrorStream(true).start();
 
-        StringBuilder output = new StringBuilder();
-        try (BufferedReader reader =
-                 new BufferedReader(
-                     new InputStreamReader(process.getInputStream())
-                 )) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                output.append(line).append('\n');
+            StringBuilder output = new StringBuilder();
+            try (BufferedReader reader =
+                     new BufferedReader(
+                         new InputStreamReader(process.getInputStream())
+                     )) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    output.append(line).append('\n');
+                }
             }
+            return new ValidationResult(
+                process.waitFor(),
+                output.toString()
+            );
         }
-        process.waitFor();
-        return output.toString();
+    }
+
+    private static ValidationResult validateGeneratedOutput(Path output)
+        throws Exception {
+        List<Path> files;
+        try (var paths = Files.walk(output)) {
+            files = paths
+                .filter(path ->
+                    path.getFileName().toString().endsWith(".sysml"))
+                .sorted()
+                .toList();
+        }
+        assertFalse(files.isEmpty(), "No generated SysML files in " + output);
+
+        StringBuilder combinedModel = new StringBuilder();
+        for (Path file : files) {
+            combinedModel.append(Files.readString(file)).append("\n\n");
+        }
+
+        Path combined = Files.createTempFile(
+            "generated-lifecycle-model",
+            ".sysml"
+        );
+        try {
+            Files.writeString(combined, combinedModel);
+            return validate(combined);
+        } finally {
+            Files.deleteIfExists(combined);
+        }
     }
 
     @Test
@@ -69,12 +115,10 @@ package 'Lifecycle Behavior' {
 }
 """
         );
-        String output = validate(official);
+        ValidationResult result = validate(official);
         assertTrue(
-            !output.contains("ERROR:")
-                && !output.contains("missing EOF")
-                && !output.contains("Couldn't resolve"),
-            "Pilot should accept template-backed SysML:\n" + output
+            result.successful(),
+            "Pilot should accept template-backed SysML:\n" + result.output()
         );
     }
 
@@ -85,13 +129,75 @@ package 'Lifecycle Behavior' {
             invalid,
             "package battery;\nstakeholder need N-BATT-THERMAL;\n"
         );
-        String output = validate(invalid);
+        ValidationResult result = validate(invalid);
 
         assertTrue(
-            output.contains("ERROR:")
-                || output.contains("Syntax")
-                || output.contains("missing EOF"),
-            "Pilot should reject the custom stakeholder dialect:\n" + output
+            !result.successful(),
+            "Pilot should reject the custom stakeholder dialect:\n"
+                + result.output()
+        );
+    }
+
+    @Test
+    void pilotAcceptsGroupedGeneratedRequirementsAndTraceability()
+        throws Exception {
+        Path output = Path.of(
+            "examples/battery_lifecycle_output"
+        ).toAbsolutePath();
+        String requirements = Files.readString(
+            output.resolve("system-requirements/definitions.sysml")
+        );
+        assertTrue(requirements.contains(
+            "requirement def <'REQ-TEMP-RANGE'>"));
+        assertTrue(requirements.contains(
+            "dependency REQ_TEMP_RANGE_conopsRef_CONOPS_BMS_THERMAL"));
+        assertTrue(requirements.contains(
+            "private import 'Lifecycle System Architecture'::*;"));
+        assertFalse(requirements.contains("attribute conopsRef : String"));
+
+        ValidationResult result = validateGeneratedOutput(output);
+
+        assertTrue(
+            result.successful(),
+            "Pilot should accept the generated cross-package model:\n"
+                + result.output()
+        );
+    }
+
+    @Test
+    void pilotAcceptsIdTaggedCrossPackageDependencies() throws Exception {
+        Path model = Files.createTempFile(
+            "id-tagged-cross-package-dependency",
+            ".sysml"
+        );
+        Files.writeString(
+            model,
+            """
+package 'Lifecycle Architecture' {
+    part def <'SUB-THERMAL'> ThermalSubsystem;
+    state def <'SM-HEATER'> HeaterMachine {
+        state IDLE;
+    }
+}
+
+package 'Lifecycle Requirements' {
+    private import 'Lifecycle Architecture'::*;
+
+    requirement def <'REQ-TEMP-RANGE'> TemperatureRequirement {
+        require constraint { true }
+    }
+
+    dependency architectureTrace
+        from TemperatureRequirement to ThermalSubsystem;
+}
+"""
+        );
+        ValidationResult result = validate(model);
+
+        assertTrue(
+            result.successful(),
+            "Pilot should accept ID tags and cross-package dependencies:\n"
+                + result.output()
         );
     }
 }
