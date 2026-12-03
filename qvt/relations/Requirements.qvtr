@@ -4,6 +4,23 @@ transformation RequirementsTraceability(
   lifecycle:lifecycleMM
 )
 {
+  top relation RequirementToStakeholderNeed
+  {
+    requirementId : String;
+
+    domain lifecycle requirement : LifecycleEntity
+    {
+      id = requirementId,
+      kind = 'REQUIREMENT',
+      stakeholderNeedRefs = stakeholderNeed
+    };
+    domain lifecycle stakeholderNeed : LifecycleEntity
+    {
+      kind = 'STAKEHOLDER_NEED',
+      status = 'active'
+    };
+  }
+
   top relation RequirementToDomainOrSubsystem
   {
     requirementId : String;

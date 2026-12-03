@@ -92,8 +92,8 @@ public final class LifecycleStore {
                 new LinkedHashMap<>();
             Map<String, String> declarationNamesById =
                 new LinkedHashMap<>();
-            Map<String, Set<String>> usedDefinitionNamesByActivity =
-                new LinkedHashMap<>();
+            // Cross-activity dependencies use unqualified imported names.
+            Set<String> usedDefinitionNames = new HashSet<>();
             List<EObject> currentEntities = new ArrayList<>();
             Set<Path> legacyDirectories = new HashSet<>();
             for (EObject entity : entities) {
@@ -133,10 +133,7 @@ public final class LifecycleStore {
                 String declarationName = uniqueDefinitionName(
                     string(entity, "name"),
                     id,
-                    usedDefinitionNamesByActivity.computeIfAbsent(
-                        activityId,
-                        ignored -> new HashSet<>()
-                    )
+                    usedDefinitionNames
                 );
                 declarationNamesById.put(id, declarationName);
                 currentEntities.add(entity);

@@ -397,6 +397,8 @@ validate
         assertTrue(
             stakeholderNeeds.contains("StakeholderNeedToConcern"));
         assertTrue(
+            requirements.contains("RequirementToStakeholderNeed"));
+        assertTrue(
             requirements.contains("RequirementToDomainOrSubsystem"));
         assertTrue(
             implementation.contains("CppImplementationToEntrypoint"));
@@ -540,6 +542,26 @@ validate
             store.workspace(),
             "REQ-TEMP-RANGE"
         );
+        EObject sensorFaultRequirement = activeEntity(
+            store.workspace(),
+            "REQ-SENSOR-FAULT"
+        );
+        EObject safetyNeed = activeEntity(
+            store.workspace(),
+            "NEED-BMS-SAFETY"
+        );
+        EObject sensorNeed = activeEntity(
+            store.workspace(),
+            "NEED-BMS-SENSOR-FAULT"
+        );
+        assertSame(
+            safetyNeed,
+            eobjects(temperatureRequirement, "stakeholderNeedRefs").get(0)
+        );
+        assertSame(
+            sensorNeed,
+            eobjects(sensorFaultRequirement, "stakeholderNeedRefs").get(0)
+        );
         assertSame(
             subsystem,
             eobjects(behavior, "subsystemRefs").get(0)
@@ -600,7 +622,7 @@ validate
                 + "Battery_temperature_range"));
         assertTrue(requirements.contains(
             "requirement def <'REQ-SENSOR-FAULT'> "
-                + "Sensor_fault_safe_off"));
+                + "Sensor_fault_safe_off_REQ_SENSOR_FAULT"));
         assertFalse(requirements.contains("attribute id : String"));
         assertFalse(requirements.contains("attribute name : String"));
         assertTrue(requirements.contains(
@@ -614,7 +636,21 @@ validate
         assertTrue(requirements.contains(
             "private import 'Lifecycle Concept Of Operations'::*;"));
         assertTrue(requirements.contains(
+            "private import 'Lifecycle Stakeholder Needs'::*;"));
+        assertTrue(requirements.contains(
             "dependency REQ_TEMP_RANGE_conopsRef_CONOPS_BMS_THERMAL"));
+        assertTrue(requirements.contains(
+            "dependency REQ_TEMP_RANGE_stakeholderNeedRefs_"
+                + "NEED_BMS_SAFETY"));
+        assertTrue(requirements.contains(
+            "from Battery_temperature_range "
+                + "to Battery_safe_operating_range;"));
+        assertTrue(requirements.contains(
+            "dependency REQ_SENSOR_FAULT_stakeholderNeedRefs_"
+                + "NEED_BMS_SENSOR_FAULT"));
+        assertTrue(requirements.contains(
+            "from Sensor_fault_safe_off_REQ_SENSOR_FAULT "
+                + "to Sensor_fault_safe_off;"));
         assertTrue(requirements.contains(
             "from Battery_temperature_range to "));
         assertTrue(requirements.contains(
@@ -679,6 +715,21 @@ validate
         assertEquals("HOLD", entityString(persistedInitialState, "name"));
         assertTrue(eobjects(persistedMachine, "states")
             .contains(persistedInitialState));
+        EObject persistedTemperatureRequirement = activeEntity(
+            reloaded.workspace(),
+            "REQ-TEMP-RANGE"
+        );
+        EObject persistedSafetyNeed = activeEntity(
+            reloaded.workspace(),
+            "NEED-BMS-SAFETY"
+        );
+        assertSame(
+            persistedSafetyNeed,
+            eobjects(
+                persistedTemperatureRequirement,
+                "stakeholderNeedRefs"
+            ).get(0)
+        );
     }
 
     @Test

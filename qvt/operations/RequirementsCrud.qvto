@@ -11,6 +11,7 @@ mapping LifecycleRequest::createRequirement() : Requirement {
   constraintExpression := self.constraintExpression;
   constraintVariables := self.constraintVariables;
   conopsRef := self.conopsRef;
+  stakeholderNeedRefs := self.stakeholderNeedRefs;
   domainRef := self.domainRef;
   if self.subsystemRef <> null then {
     subsystemRefs += self.subsystemRef;
@@ -38,6 +39,7 @@ mapping LifecycleEntity::readRequirementEntity() : LifecycleEntity {
   constraintExpression := self.constraintExpression;
   constraintVariables := self.constraintVariables;
   conopsRef := self.conopsRef;
+  stakeholderNeedRefs := self.stakeholderNeedRefs;
   domainRef := self.domainRef;
   subsystemRefs += self.subsystemRefs;
   requirementRef := self.requirementRef;
@@ -68,6 +70,10 @@ mapping Requirement::updateRequirementEntity(
     if txn.conopsRef = null
     then self.conopsRef
     else txn.conopsRef endif;
+  stakeholderNeedRefs :=
+    if txn.stakeholderNeedRefs->isEmpty()
+    then self.stakeholderNeedRefs
+    else txn.stakeholderNeedRefs endif;
   domainRef :=
     if txn.domainRef = null
     then self.domainRef
@@ -94,6 +100,7 @@ mapping Requirement::deleteRequirementEntity() : Requirement {
   constraintExpression := self.constraintExpression;
   constraintVariables := self.constraintVariables;
   conopsRef := self.conopsRef;
+  stakeholderNeedRefs := self.stakeholderNeedRefs;
   domainRef := self.domainRef;
   subsystemRefs += self.subsystemRefs;
   requirementRef := self.requirementRef;

@@ -92,7 +92,8 @@ and `DELETE` operations:
 - release and validation
 
 The stage-specific `qvt/relations/*.qvtr` files assert traceability such as
-requirement-to-domain/subsystem and implementation-to-entrypoint relations.
+requirement-to-stakeholder-need/domain/subsystem and
+implementation-to-entrypoint relations.
 The `relations` command runs QVT-R explicitly; it is not run automatically by
 `qvto`, `script`, or `crud`.
 

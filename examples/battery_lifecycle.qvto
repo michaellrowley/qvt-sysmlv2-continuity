@@ -230,6 +230,7 @@ main() {
       conops.entity,
       domain.entity,
       subsystem.entity);
+  temperatureRequirement.stakeholderNeedRefs += safetyNeed.entity;
   workspace.operations += temperatureRequirement;
   var sensorFaultRequirement : LifecycleOperation :=
     workspace.map createRequirement(
@@ -241,6 +242,7 @@ main() {
       conops.entity,
       domain.entity,
       subsystem.entity);
+  sensorFaultRequirement.stakeholderNeedRefs += sensorNeed.entity;
   workspace.operations += sensorFaultRequirement;
 
   var behavior : LifecycleOperation :=
