@@ -88,6 +88,12 @@ public final class LifecycleStore {
                 new LinkedHashMap<>();
             Map<String, Map<String, String>> outputTypesByActivity =
                 new LinkedHashMap<>();
+            Map<String, Map<String, String>> roleNamesByActivity =
+                new LinkedHashMap<>();
+            Map<String, List<String>> roleDefinitionsByActivity =
+                new LinkedHashMap<>();
+            Map<String, List<String>> roleAnnotationsByActivity =
+                new LinkedHashMap<>();
             Map<String, EObject> currentEntitiesById =
                 new LinkedHashMap<>();
             Map<String, String> declarationNamesById =
@@ -137,6 +143,41 @@ public final class LifecycleStore {
                 );
                 declarationNamesById.put(id, declarationName);
                 currentEntities.add(entity);
+                String lifecycleRole = lifecycleRole(kind);
+                if (lifecycleRole != null) {
+                    Map<String, String> roleNames =
+                        roleNamesByActivity.computeIfAbsent(
+                            activityId,
+                            ignored -> new LinkedHashMap<>()
+                        );
+                    String roleName = roleNames.computeIfAbsent(
+                        lifecycleRole,
+                        role -> uniqueSysmlIdentifier(
+                            "Lifecycle" + role + "Role",
+                            usedDefinitionNames
+                        )
+                    );
+                    List<String> roleDefinitions =
+                        roleDefinitionsByActivity.computeIfAbsent(
+                            activityId,
+                            ignored -> new ArrayList<>()
+                        );
+                    if (!roleDefinitions.contains(
+                        "metadata def " + roleName + ";")) {
+                        roleDefinitions.add(
+                            "metadata def " + roleName + ";"
+                        );
+                    }
+                    roleAnnotationsByActivity
+                        .computeIfAbsent(
+                            activityId,
+                            ignored -> new ArrayList<>()
+                        )
+                        .add(
+                            "metadata " + roleName + " about "
+                                + declarationName + ";"
+                        );
+                }
                 if ("StateMachine".equals(entity.eClass().getName())) {
                     String outputType = stateMachineOutputTypeName(entity);
                     String outputTypeDefinition =
@@ -268,7 +309,17 @@ public final class LifecycleStore {
                 if (outputTypes != null) {
                     packageDeclarations.addAll(outputTypes.values());
                 }
+                List<String> roleDefinitions =
+                    roleDefinitionsByActivity.get(activity.getKey());
+                if (roleDefinitions != null) {
+                    packageDeclarations.addAll(roleDefinitions);
+                }
                 packageDeclarations.addAll(activity.getValue());
+                List<String> roleAnnotations =
+                    roleAnnotationsByActivity.get(activity.getKey());
+                if (roleAnnotations != null) {
+                    packageDeclarations.addAll(roleAnnotations);
+                }
                 List<String> dependencies =
                     dependenciesByActivity.get(activity.getKey());
                 if (dependencies != null) {
@@ -885,6 +936,15 @@ public final class LifecycleStore {
             case "VERIFICATION_EVIDENCE",
                  "BASELINE", "RELEASE" -> "metadata def";
             default -> "part def";
+        };
+    }
+
+    private static String lifecycleRole(String kind) {
+        return switch (kind == null ? "" : kind) {
+            case "CONCERN" -> "Concern";
+            case "STAKEHOLDER_NEED" -> "StakeholderNeed";
+            case "CHANGE_REQUEST" -> "ChangeRequest";
+            default -> null;
         };
     }
 

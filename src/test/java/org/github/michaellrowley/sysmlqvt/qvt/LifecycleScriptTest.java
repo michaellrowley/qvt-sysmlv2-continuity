@@ -36,6 +36,71 @@ class LifecycleScriptTest {
     }
 
     @Test
+    void emitsExplicitSysmlMetadataRolesForConcernLifecycleKinds()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("lifecycle-roles"));
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CONCERN",
+                        "CONCERN-ROLE",
+                        null,
+                        "ConcernRole",
+                        java.util.Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "STAKEHOLDER_NEED",
+                        "NEED-ROLE",
+                        null,
+                        "NeedRole",
+                        java.util.Map.of(),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CHANGE_REQUEST",
+                        "CHANGE-ROLE",
+                        null,
+                        "ChangeRole",
+                        java.util.Map.of(),
+                        3
+                    )
+                )
+            );
+
+        assertTrue(result.successful(), result.diagnostic());
+        String stakeholderNeeds = Files.readString(
+            tempDir.resolve(
+                "lifecycle-roles/stakeholder-needs/definitions.sysml"
+            )
+        );
+        assertTrue(stakeholderNeeds.contains(
+            "metadata def LifecycleConcernRole;"));
+        assertTrue(stakeholderNeeds.contains(
+            "metadata LifecycleConcernRole about ConcernRole;"));
+        assertTrue(stakeholderNeeds.contains(
+            "metadata def LifecycleStakeholderNeedRole;"));
+        assertTrue(stakeholderNeeds.contains(
+            "metadata LifecycleStakeholderNeedRole about NeedRole;"));
+
+        String changeRequests = Files.readString(
+            tempDir.resolve(
+                "lifecycle-roles/operations-maintenance/definitions.sysml"
+            )
+        );
+        assertTrue(changeRequests.contains(
+            "metadata def LifecycleChangeRequestRole;"));
+        assertTrue(changeRequests.contains(
+            "metadata LifecycleChangeRequestRole about ChangeRole;"));
+    }
+
+    @Test
     void parsesSemanticStateMachine() {
         LifecycleScript script =
             new LifecycleScriptParser().parse("""
