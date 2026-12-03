@@ -13,12 +13,12 @@ mapping StateMachineState::copyStateMachineState() : StateMachineState {
 
 mapping StateMachineTransition::copyStateMachineTransition()
   : StateMachineTransition {
-  sourceState := self.sourceState;
-  targetState := self.targetState;
+  sourceState := self.sourceState.map copyStateMachineState();
+  targetState := self.targetState.map copyStateMachineState();
   guard := self.guard;
 }
 
-mapping LifecycleOperation::implementStateMachine() : StateMachine {
+mapping LifecycleRequest::implementStateMachine() : StateMachine {
   id := self.id;
   kind := 'CPP_IMPLEMENTATION';
   activityId := 'software-implementation';
@@ -26,11 +26,10 @@ mapping LifecycleOperation::implementStateMachine() : StateMachine {
   language := self.language;
   functionName := self.functionName;
   outputType := self.outputType;
-  initialState := self.entity.oclAsType(StateMachine).initialState;
-  fallbackState := self.fallbackState;
-  inputParameters := self.inputParameters;
-  outputStates := self.outputStates;
-  transitionRules := self.transitionRules;
+  initialState := self.entity.oclAsType(StateMachine)
+    .initialState.map copyStateMachineState();
+  fallbackState := self.entity.oclAsType(StateMachine)
+    .fallbackState.map copyStateMachineState();
   inputs += self.entity.oclAsType(StateMachine).inputs
     ->map copyStateMachineInput();
   states += self.entity.oclAsType(StateMachine).states
@@ -41,7 +40,7 @@ mapping LifecycleOperation::implementStateMachine() : StateMachine {
   revision := 1;
 }
 
-mapping LifecycleOperation::createBuildTarget() : LifecycleEntity {
+mapping LifecycleRequest::createBuildTarget() : LifecycleEntity {
   id := self.id;
   kind := 'BUILD_TARGET';
   activityId := 'software-implementation';
@@ -62,17 +61,12 @@ mapping LifecycleEntity::readImplementationEntity() : LifecycleEntity {
   language := self.language;
   functionName := self.functionName;
   outputType := self.outputType;
-  initialState := self.initialState;
-  fallbackState := self.fallbackState;
-  inputParameters := self.inputParameters;
-  outputStates := self.outputStates;
-  transitionRules := self.transitionRules;
   status := self.status;
   revision := self.revision;
 }
 
 mapping LifecycleEntity::updateImplementationEntity(
-  txn : LifecycleOperation
+  txn : LifecycleRequest
 ) : LifecycleEntity {
   id := self.id;
   kind := self.kind;
@@ -102,28 +96,12 @@ mapping LifecycleEntity::updateImplementationEntity(
     if txn.outputType = null
     then self.outputType
     else txn.outputType endif;
-  fallbackState :=
-    if txn.fallbackState = null
-    then self.fallbackState
-    else txn.fallbackState endif;
-  inputParameters :=
-    if txn.inputParameters->isEmpty()
-    then self.inputParameters
-    else txn.inputParameters endif;
-  outputStates :=
-    if txn.outputStates->isEmpty()
-    then self.outputStates
-    else txn.outputStates endif;
-  transitionRules :=
-    if txn.transitionRules->isEmpty()
-    then self.transitionRules
-    else txn.transitionRules endif;
   status := 'active';
   revision := self.revision + 1;
 }
 
 mapping StateMachine::updateStateMachineEntity(
-  txn : LifecycleOperation
+  txn : LifecycleRequest
 ) : StateMachine {
   id := self.id;
   kind := self.kind;
@@ -147,8 +125,16 @@ mapping StateMachine::updateStateMachineEntity(
     else txn.outputType endif;
   initialState :=
     if txn.entity = null
-    then self.initialState
-    else txn.entity.oclAsType(StateMachine).initialState endif;
+      or txn.entity.oclAsType(StateMachine).initialState = null
+    then self.initialState.map copyStateMachineState()
+    else txn.entity.oclAsType(StateMachine)
+      .initialState.map copyStateMachineState() endif;
+  fallbackState :=
+    if txn.entity = null
+      or txn.entity.oclAsType(StateMachine).fallbackState = null
+    then self.fallbackState.map copyStateMachineState()
+    else txn.entity.oclAsType(StateMachine)
+      .fallbackState.map copyStateMachineState() endif;
   inputs += (if txn.entity = null
       or txn.entity.oclAsType(StateMachine).inputs->isEmpty()
     then self.inputs->map copyStateMachineInput()
@@ -177,7 +163,8 @@ mapping StateMachine::deleteStateMachineEntity() : StateMachine {
   language := self.language;
   functionName := self.functionName;
   outputType := self.outputType;
-  initialState := self.initialState;
+  initialState := self.initialState.map copyStateMachineState();
+  fallbackState := self.fallbackState.map copyStateMachineState();
   inputs += self.inputs->map copyStateMachineInput();
   states += self.states->map copyStateMachineState();
   transitions += self.transitions->map copyStateMachineTransition();
@@ -196,11 +183,6 @@ mapping LifecycleEntity::deleteImplementationEntity() : LifecycleEntity {
   language := self.language;
   functionName := self.functionName;
   outputType := self.outputType;
-  initialState := self.initialState;
-  fallbackState := self.fallbackState;
-  inputParameters := self.inputParameters;
-  outputStates := self.outputStates;
-  transitionRules := self.transitionRules;
   status := 'deleted';
   revision := self.revision + 1;
 }
@@ -208,7 +190,7 @@ mapping LifecycleEntity::deleteImplementationEntity() : LifecycleEntity {
 main() {
   var workspace : LifecycleWorkspace :=
     lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
-  var txn : LifecycleOperation :=
+  var txn : LifecycleRequest :=
     workspace.operations->asSequence()->first();
   workspace.result.success := false;
   workspace.result.diagnostic := '';
@@ -222,12 +204,7 @@ main() {
     artifact.language := txn.language;
     artifact.functionName := txn.functionName;
     artifact.outputType := txn.outputType;
-    artifact.initialState := txn.initialState;
     artifact.stateMachine := machine;
-    artifact.fallbackState := txn.fallbackState;
-    artifact.inputParameters := txn.inputParameters;
-    artifact.outputStates := txn.outputStates;
-    artifact.transitionRules := txn.transitionRules;
     workspace.cppArtifacts += artifact;
     workspace.result.success := true;
   } endif;
@@ -245,7 +222,7 @@ main() {
     )->forEach(entity) {
       var read : LifecycleEntity :=
         entity.map readImplementationEntity();
-      workspace.result.resultEntityRefs += read.id;
+      workspace.result.resultEntityRefs += entity;
     };
     workspace.result.success := true;
   } endif;

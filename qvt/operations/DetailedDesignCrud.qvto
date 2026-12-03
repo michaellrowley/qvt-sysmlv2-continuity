@@ -2,7 +2,7 @@ modeltype LIFECYCLE uses lifecycle('urn:qvt:lifecycle');
 
 transformation DetailedDesignCrud(inout lifecycle : LIFECYCLE);
 
-mapping LifecycleOperation::createBehavior() : LifecycleEntity {
+mapping LifecycleRequest::createBehavior() : LifecycleEntity {
   id := self.id;
   kind := 'BEHAVIOR';
   activityId := 'subsystem-detailed-design';
@@ -12,7 +12,7 @@ mapping LifecycleOperation::createBehavior() : LifecycleEntity {
   revision := 1;
 }
 
-mapping LifecycleOperation::createEntrypoint() : LifecycleEntity {
+mapping LifecycleRequest::createEntrypoint() : LifecycleEntity {
   id := self.id;
   kind := 'ENTRYPOINT';
   activityId := 'software-detailed-design';
@@ -24,7 +24,7 @@ mapping LifecycleOperation::createEntrypoint() : LifecycleEntity {
   revision := 1;
 }
 
-mapping LifecycleOperation::createDataType() : LifecycleEntity {
+mapping LifecycleRequest::createDataType() : LifecycleEntity {
   id := self.id;
   kind := 'DATA_TYPE';
   activityId := 'subsystem-detailed-design';
@@ -46,7 +46,7 @@ mapping LifecycleEntity::readDesignEntity() : LifecycleEntity {
 }
 
 mapping LifecycleEntity::updateDesignEntity(
-  txn : LifecycleOperation
+  txn : LifecycleRequest
 ) : LifecycleEntity {
   id := self.id;
   kind := self.kind;
@@ -83,7 +83,7 @@ mapping LifecycleEntity::deleteDesignEntity() : LifecycleEntity {
 main() {
   var workspace : LifecycleWorkspace :=
     lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
-  var txn : LifecycleOperation :=
+  var txn : LifecycleRequest :=
     workspace.operations->asSequence()->first();
   workspace.result.success := false;
   workspace.result.diagnostic := '';
@@ -109,7 +109,7 @@ main() {
     )->forEach(entity) {
       var read : LifecycleEntity :=
         entity.map readDesignEntity();
-      workspace.result.resultEntityRefs += read.id;
+      workspace.result.resultEntityRefs += entity;
     };
     workspace.result.success := true;
   } endif;

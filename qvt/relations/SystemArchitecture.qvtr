@@ -7,30 +7,32 @@ transformation SystemArchitectureTraceability(
   top relation DomainToConops
   {
     domainId : String;
-    conopsRef : String;
 
     domain lifecycle domain : LifecycleEntity
     {
       id = domainId,
       kind = 'DOMAIN',
-      conopsRef = conopsRef
+      conopsRef = conops
+    };
+    domain lifecycle conops : LifecycleEntity
+    {
+      kind = 'CONOPS',
+      status = 'active'
     };
   }
 
   top relation SubsystemToDomain
   {
     subsystemId : String;
-    domainRef : String;
 
     domain lifecycle subsystem : LifecycleEntity
     {
       id = subsystemId,
       kind = 'SUBSYSTEM',
-      domainRef = domainRef
+      domainRef = domain
     };
     domain lifecycle domain : LifecycleEntity
     {
-      id = domainRef,
       kind = 'DOMAIN',
       status = 'active'
     };

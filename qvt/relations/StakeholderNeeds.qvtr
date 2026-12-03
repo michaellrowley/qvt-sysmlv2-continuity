@@ -7,17 +7,15 @@ transformation StakeholderNeedsTraceability(
   top relation StakeholderNeedToConcern
   {
     needId : String;
-    concernRef : String;
 
     domain lifecycle need : LifecycleEntity
     {
       id = needId,
       kind = 'STAKEHOLDER_NEED',
-      concernRef = concernRef
+      concernRef = concern
     };
     domain lifecycle concern : LifecycleEntity
     {
-      id = concernRef,
       kind = 'CONCERN',
       status = 'active'
     };
@@ -26,13 +24,17 @@ transformation StakeholderNeedsTraceability(
   top relation ChangeRequestLineage
   {
     changeId : String;
-    concernRef : String;
 
     domain lifecycle change : LifecycleEntity
     {
       id = changeId,
       kind = 'CHANGE_REQUEST',
-      concernRef = concernRef
+      concernRef = concern
+    };
+    domain lifecycle concern : LifecycleEntity
+    {
+      kind = 'CONCERN',
+      status = 'active'
     };
   }
 }

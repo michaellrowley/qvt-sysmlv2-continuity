@@ -7,30 +7,32 @@ transformation RequirementsTraceability(
   top relation RequirementToDomainOrSubsystem
   {
     requirementId : String;
-    domainRef : String;
 
     domain lifecycle requirement : LifecycleEntity
     {
       id = requirementId,
       kind = 'REQUIREMENT',
-      domainRef = domainRef
+      domainRef = domain
+    };
+    domain lifecycle domain : LifecycleEntity
+    {
+      kind = 'DOMAIN',
+      status = 'active'
     };
   }
 
   top relation ConstraintToRequirement
   {
     constraintId : String;
-    requirementRef : String;
 
     domain lifecycle constraint : LifecycleEntity
     {
       id = constraintId,
       kind = 'CONSTRAINT',
-      requirementRef = requirementRef
+      requirementRef = requirement
     };
     domain lifecycle requirement : LifecycleEntity
     {
-      id = requirementRef,
       kind = 'REQUIREMENT',
       status = 'active'
     };

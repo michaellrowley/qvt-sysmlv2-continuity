@@ -3,12 +3,14 @@ package org.github.michaellrowley.sysmlqvt.qvt;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EAttribute;
+import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -189,24 +191,26 @@ public final class LifecycleStore {
                 String sourceId = string(entity, "id");
                 String sourceActivityId = activityId(entity);
                 String sourceName = declarationNamesById.get(sourceId);
-                for (EAttribute attribute
-                    : entity.eClass().getEAllAttributes()) {
-                    if (!isReferenceAttribute(attribute)) {
+                for (EReference reference
+                    : entity.eClass().getEAllReferences()) {
+                    if (!isLifecycleRelationshipReference(reference)) {
                         continue;
                     }
-                    for (String targetId
-                        : referenceValues(entity, attribute)) {
-                        if (targetId.isBlank()) {
+                    for (EObject target : referenceValues(entity, reference)) {
+                        String targetId = string(target, "id");
+                        if (targetId == null || targetId.isBlank()) {
                             continue;
                         }
-                        EObject target =
+                        EObject currentTarget =
                             currentEntitiesById.get(targetId);
                         String targetName =
                             declarationNamesById.get(targetId);
-                        if (target == null || targetName == null) {
+                        if (currentTarget != target
+                            || targetName == null
+                            || !isCurrentEntity(string(target, "status"))) {
                             throw new IllegalStateException(
                                 "Cannot render SysML dependency "
-                                    + sourceId + "." + attribute.getName()
+                                    + sourceId + "." + reference.getName()
                                     + " -> " + targetId
                                     + ": target is missing or inactive"
                             );
@@ -232,7 +236,7 @@ public final class LifecycleStore {
                         }
 
                         String dependencyName = uniqueSysmlIdentifier(
-                            sourceId + "_" + attribute.getName()
+                            sourceId + "_" + reference.getName()
                                 + "_" + targetId,
                             usedSysmlNames
                         );
@@ -292,7 +296,7 @@ public final class LifecycleStore {
                 }
                 String id = string(entity, "id");
                 if (id == null || id.isBlank()
-                    || "deleted".equals(string(entity, "status"))) {
+                    || !isCurrentEntity(string(entity, "status"))) {
                     continue;
                 }
                 writeStateMachineCpp(entity, id);
@@ -305,42 +309,14 @@ public final class LifecycleStore {
                     continue;
                 }
                 EObject stateMachine = reference(artifact, "stateMachine");
-                if (stateMachine != null) {
-                    if (generatedMachines.add(id)) {
-                        writeStateMachineCpp(stateMachine, id);
-                    }
-                    continue;
-                }
-                if (generatedMachines.contains(id)) {
-                    continue;
-                }
-                String language =
-                    string(artifact, "language");
-                Path directory =
-                    root.resolve("software-implementation")
-                        .resolve("cpp_implementation");
-                Files.createDirectories(directory);
-                CppStateMachineEmitter.GeneratedFiles generated =
-                    new CppStateMachineEmitter().generate(
-                        language,
-                        safeFileName(id) + ".hpp",
-                        string(artifact, "outputType"),
-                        string(artifact, "initialState"),
-                        string(artifact, "functionName"),
-                        stringList(artifact, "inputParameters"),
-                        stringList(artifact, "outputStates"),
-                        stringList(artifact, "transitionRules")
+                if (stateMachine == null) {
+                    throw new IllegalStateException(
+                        "C++ artifact has no state machine: " + id
                     );
-                Files.writeString(
-                    directory.resolve(safeFileName(id) + ".hpp"),
-                    generated.header(),
-                    StandardCharsets.UTF_8
-                );
-                Files.writeString(
-                    directory.resolve(safeFileName(id) + ".cpp"),
-                    generated.source(),
-                    StandardCharsets.UTF_8
-                );
+                }
+                if (generatedMachines.add(id)) {
+                    writeStateMachineCpp(stateMachine, id);
+                }
             }
         } catch (IOException exception) {
             throw new IllegalStateException(
@@ -361,8 +337,8 @@ public final class LifecycleStore {
             .toList();
         List<String> transitions =
             list(machine, "transitions").stream()
-                .map(transition -> string(transition, "sourceState")
-                    + " -> " + string(transition, "targetState")
+                .map(transition -> referenceName(transition, "sourceState")
+                    + " -> " + referenceName(transition, "targetState")
                     + " when " + string(transition, "guard"))
                 .toList();
         Path directory =
@@ -374,7 +350,7 @@ public final class LifecycleStore {
                 string(machine, "language"),
                 safeFileName(id) + ".hpp",
                 string(machine, "outputType"),
-                string(machine, "initialState"),
+                referenceName(machine, "initialState"),
                 string(machine, "functionName"),
                 inputs,
                 states,
@@ -398,16 +374,25 @@ public final class LifecycleStore {
             return null;
         }
         try {
-            Resource resource = resourceSet.getResource(
-                URI.createFileURI(index.toAbsolutePath().toString()),
-                true
+            Resource resource = resourceSet.createResource(
+                URI.createFileURI(index.toAbsolutePath().toString())
             );
-            if (resource == null
-                || resource.getContents().isEmpty()) {
+            if (resource == null) {
+                throw new IllegalStateException(
+                    "No XMI resource factory for lifecycle model " + index
+                );
+            }
+            resource.load(
+                new ByteArrayInputStream(
+                    LifecycleXmiMigration.migrate(Files.readAllBytes(index))
+                ),
+                null
+            );
+            if (resource.getContents().isEmpty()) {
                 return null;
             }
             return resource.getContents().get(0);
-        } catch (RuntimeException exception) {
+        } catch (IOException | RuntimeException exception) {
             throw new IllegalStateException(
                 "Unable to load lifecycle model " + index,
                 exception
@@ -478,16 +463,12 @@ public final class LifecycleStore {
         return value instanceof EObject target ? target : null;
     }
 
-    @SuppressWarnings("unchecked")
-    private static List<String> stringList(
+    private static String referenceName(
         EObject owner,
         String featureName
     ) {
-        return List.copyOf(
-            (org.eclipse.emf.common.util.EList<String>) owner.eGet(
-                owner.eClass().getEStructuralFeature(featureName)
-            )
-        );
+        EObject target = reference(owner, featureName);
+        return target == null ? null : string(target, "name");
     }
 
     private static void set(
@@ -524,13 +505,7 @@ public final class LifecycleStore {
                 "constraintVariables"
             ));
         if ("StateMachine".equals(entity.eClass().getName())) {
-            excludedAttributes.addAll(List.of(
-                "initialState",
-                "inputParameters",
-                "outputStates",
-                "outputType",
-                "transitionRules"
-            ));
+            excludedAttributes.add("outputType");
         }
         appendAttributes(entity, body, excludedAttributes);
         appendAttribute(
@@ -558,7 +533,6 @@ public final class LifecycleStore {
     ) {
         for (EAttribute attribute : entity.eClass().getEAllAttributes()) {
             if (excludedAttributes.contains(attribute.getName())
-                || isReferenceAttribute(attribute)
                 || !entity.eIsSet(attribute)) {
                 continue;
             }
@@ -594,30 +568,32 @@ public final class LifecycleStore {
         }
     }
 
-    private static boolean isReferenceAttribute(EAttribute attribute) {
-        String name = attribute.getName();
-        return "parentId".equals(name)
+    private static boolean isLifecycleRelationshipReference(
+        EReference reference
+    ) {
+        String name = reference.getName();
+        return "parentRef".equals(name)
             || name.endsWith("Ref")
             || name.endsWith("Refs");
     }
 
-    private static List<String> referenceValues(
+    private static List<EObject> referenceValues(
         EObject entity,
-        EAttribute attribute
+        EReference reference
     ) {
-        Object value = entity.eGet(attribute);
+        Object value = entity.eGet(reference);
         if (value instanceof Iterable<?> values) {
-            List<String> references = new ArrayList<>();
+            List<EObject> references = new ArrayList<>();
             for (Object item : values) {
-                if (item != null) {
-                    references.add(String.valueOf(item));
+                if (item instanceof EObject target) {
+                    references.add(target);
                 }
             }
             return references;
         }
-        return value == null
-            ? List.of()
-            : List.of(String.valueOf(value));
+        return value instanceof EObject target
+            ? List.of(target)
+            : List.of();
     }
 
     private static boolean isCurrentEntity(String status) {
@@ -828,7 +804,7 @@ public final class LifecycleStore {
                 .append(";\n");
         }
 
-        String initialState = string(entity, "initialState");
+        String initialState = referenceName(entity, "initialState");
         if (initialState != null && !initialState.isBlank()) {
             body.append("    entry; then ")
                 .append(sysmlIdentifier(initialState))
@@ -838,7 +814,9 @@ public final class LifecycleStore {
         for (EObject transition : list(entity, "transitions")) {
             body.append("    transition first ")
                 .append(
-                    sysmlIdentifier(string(transition, "sourceState"))
+                    sysmlIdentifier(
+                        referenceName(transition, "sourceState")
+                    )
                 );
             String guard = string(transition, "guard");
             if (guard != null && !guard.isBlank()) {
@@ -846,7 +824,9 @@ public final class LifecycleStore {
             }
             body.append(" then ")
                 .append(
-                    sysmlIdentifier(string(transition, "targetState"))
+                    sysmlIdentifier(
+                        referenceName(transition, "targetState")
+                    )
                 )
                 .append(";\n");
         }

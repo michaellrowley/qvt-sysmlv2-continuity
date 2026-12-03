@@ -2,11 +2,11 @@ modeltype LIFECYCLE uses lifecycle('urn:qvt:lifecycle');
 
 transformation SystemArchitectureCrud(inout lifecycle : LIFECYCLE);
 
-mapping LifecycleOperation::createArchitectureEntity() : LifecycleEntity {
+mapping LifecycleRequest::createArchitectureEntity() : LifecycleEntity {
   id := self.id;
   kind := self.kind;
   activityId := 'system-architecture';
-  parentId := self.parentId;
+  parentRef := self.parentRef;
   name := self.name;
   domainRef := self.domainRef;
   conopsRef := self.conopsRef;
@@ -19,7 +19,7 @@ mapping LifecycleEntity::readArchitectureEntity() : LifecycleEntity {
   id := self.id;
   kind := self.kind;
   activityId := self.activityId;
-  parentId := self.parentId;
+  parentRef := self.parentRef;
   name := self.name;
   domainRef := self.domainRef;
   conopsRef := self.conopsRef;
@@ -29,15 +29,15 @@ mapping LifecycleEntity::readArchitectureEntity() : LifecycleEntity {
 }
 
 mapping LifecycleEntity::updateArchitectureEntity(
-  txn : LifecycleOperation
+  txn : LifecycleRequest
 ) : LifecycleEntity {
   id := self.id;
   kind := self.kind;
   activityId := self.activityId;
-  parentId :=
-    if txn.parentId = null
-    then self.parentId
-    else txn.parentId endif;
+  parentRef :=
+    if txn.parentRef = null
+    then self.parentRef
+    else txn.parentRef endif;
   name := if txn.name = null then self.name else txn.name endif;
   domainRef :=
     if txn.domainRef = null
@@ -59,7 +59,7 @@ mapping LifecycleEntity::deleteArchitectureEntity() : LifecycleEntity {
   id := self.id;
   kind := self.kind;
   activityId := self.activityId;
-  parentId := self.parentId;
+  parentRef := self.parentRef;
   name := self.name;
   domainRef := self.domainRef;
   conopsRef := self.conopsRef;
@@ -71,7 +71,7 @@ mapping LifecycleEntity::deleteArchitectureEntity() : LifecycleEntity {
 main() {
   var workspace : LifecycleWorkspace :=
     lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
-  var txn : LifecycleOperation :=
+  var txn : LifecycleRequest :=
     workspace.operations->asSequence()->first();
   workspace.result.success := false;
   workspace.result.diagnostic := '';
@@ -89,7 +89,7 @@ main() {
     )->forEach(entity) {
       var read : LifecycleEntity :=
         entity.map readArchitectureEntity();
-      workspace.result.resultEntityRefs += read.id;
+      workspace.result.resultEntityRefs += entity;
     };
     workspace.result.success := true;
   } endif;

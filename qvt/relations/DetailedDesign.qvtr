@@ -7,28 +7,40 @@ transformation DetailedDesignTraceability(
   top relation BehaviorToRequirement
   {
     behaviorId : String;
-    requirementRef : String;
 
     domain lifecycle behavior : LifecycleEntity
     {
       id = behaviorId,
       kind = 'BEHAVIOR',
-      requirementRef = requirementRef
+      requirementRef = requirement
+    };
+    domain lifecycle requirement : LifecycleEntity
+    {
+      kind = 'REQUIREMENT',
+      status = 'active'
     };
   }
 
   top relation EntrypointToBehaviorAndRequirement
   {
     entrypointId : String;
-    behaviorRef : String;
-    requirementRef : String;
 
     domain lifecycle entrypoint : LifecycleEntity
     {
       id = entrypointId,
       kind = 'ENTRYPOINT',
-      behaviorRef = behaviorRef,
-      requirementRef = requirementRef
+      behaviorRef = behavior,
+      requirementRef = requirement
+    };
+    domain lifecycle behavior : LifecycleEntity
+    {
+      kind = 'BEHAVIOR',
+      status = 'active'
+    };
+    domain lifecycle requirement : LifecycleEntity
+    {
+      kind = 'REQUIREMENT',
+      status = 'active'
     };
   }
 }

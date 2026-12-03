@@ -12,6 +12,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LifecycleScriptTest {
@@ -496,7 +497,33 @@ validate
                 "StateMachine".equals(entity.eClass().getName()))
             .findFirst()
             .orElseThrow();
-        assertTrue("HOLD".equals(entityString(machine, "initialState")));
+        EObject initialState = entityReference(machine, "initialState");
+        assertTrue(initialState != null);
+        assertEquals("HOLD", entityString(initialState, "name"));
+        List<EObject> states = eobjects(machine, "states");
+        assertTrue(states.contains(initialState));
+        for (EObject transition : eobjects(machine, "transitions")) {
+            assertTrue(states.contains(
+                entityReference(transition, "sourceState")
+            ));
+            assertTrue(states.contains(
+                entityReference(transition, "targetState")
+            ));
+        }
+        EObject entrypoint = activeEntity(
+            store.workspace(),
+            "ENTRY-GENERATE-HEATER-COMMAND"
+        );
+        assertSame(entrypoint, entityReference(machine, "entrypointRef"));
+        EObject artifact = eobjects(store.workspace(), "cppArtifacts").stream()
+            .filter(candidate ->
+                "SM-GEN-HEATER-COMMAND".equals(
+                    entityString(candidate, "id")
+                ))
+            .findFirst()
+            .orElseThrow();
+        assertSame(machine, entityReference(artifact, "stateMachine"));
+        assertSame(entrypoint, entityReference(artifact, "entrypointRef"));
         assertEquals(4, eobjects(machine, "states").size());
         assertEquals(2, eobjects(machine, "inputs").size());
         assertEquals(13, eobjects(machine, "transitions").size());
@@ -588,6 +615,245 @@ validate
         assertTrue(stakeholderNeeds.contains(
             "concern def <'NEED-BMS-SAFETY'> "
                 + "Battery_safe_operating_range"));
+
+        LifecycleStore reloaded = new LifecycleStore(workspacePath);
+        EObject persistedMachine = eobjects(
+            reloaded.workspace(),
+            "entities"
+        ).stream()
+            .filter(entity ->
+                "StateMachine".equals(entity.eClass().getName()))
+            .findFirst()
+            .orElseThrow();
+        EObject persistedInitialState =
+            entityReference(persistedMachine, "initialState");
+        assertEquals("HOLD", entityString(persistedInitialState, "name"));
+        assertTrue(eobjects(persistedMachine, "states")
+            .contains(persistedInitialState));
+    }
+
+    @Test
+    void resolvesBoundaryIdsIntoDirectReferencesAndRebindsRevisions() {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("direct-references"));
+        LifecycleQvtEngine engine = new LifecycleQvtEngine();
+        LifecycleOperation need = new LifecycleOperation(
+            "CREATE",
+            "STAKEHOLDER_NEED",
+            "NEED-DIRECT",
+            null,
+            "Direct reference need",
+            java.util.Map.of("concern", "CONCERN-DIRECT"),
+            1
+        );
+        LifecycleQvtEngine.Result created = engine.execute(
+            store,
+            List.of(
+                operation("CREATE", "CONCERN", "CONCERN-DIRECT"),
+                need
+            )
+        );
+        assertTrue(created.successful(), created.diagnostic());
+
+        EObject previousConcern =
+            activeEntity(store.workspace(), "CONCERN-DIRECT");
+        EObject activeNeed = activeEntity(store.workspace(), "NEED-DIRECT");
+        assertSame(
+            previousConcern,
+            entityReference(activeNeed, "concernRef")
+        );
+
+        LifecycleQvtEngine.Result updated = engine.execute(
+            store,
+            List.of(operation("UPDATE", "CONCERN", "CONCERN-DIRECT"))
+        );
+        assertTrue(updated.successful(), updated.diagnostic());
+        EObject currentConcern =
+            activeEntity(store.workspace(), "CONCERN-DIRECT");
+        activeNeed = activeEntity(store.workspace(), "NEED-DIRECT");
+        assertTrue(previousConcern != currentConcern);
+        assertSame(currentConcern, entityReference(activeNeed, "concernRef"));
+
+        LifecycleQvtEngine.Result requested = engine.execute(
+            store,
+            List.of(operation("REQUEST", "STAKEHOLDER_NEED", "NEED-DIRECT"))
+        );
+        assertTrue(requested.successful(), requested.diagnostic());
+        assertEquals(List.of("NEED-DIRECT"), requested.resultEntityRefs());
+        EObject result = (EObject) store.workspace().eGet(
+            store.workspace().eClass().getEStructuralFeature("result")
+        );
+        assertSame(
+            activeNeed,
+            eobjects(result, "resultEntityRefs").get(0)
+        );
+    }
+
+    @Test
+    void rejectsUnknownBoundaryReferenceIds() {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("unknown-reference"));
+        LifecycleOperation invalid = new LifecycleOperation(
+            "CREATE",
+            "STAKEHOLDER_NEED",
+            "NEED-UNKNOWN",
+            null,
+            "Need with missing concern",
+            java.util.Map.of("concern", "CONCERN-MISSING"),
+            1
+        );
+
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(store, List.of(invalid));
+
+        assertFalse(result.successful());
+        assertTrue(result.diagnostic().contains("CONCERN-MISSING"));
+        assertTrue(eobjects(store.workspace(), "entities").isEmpty());
+        assertFalse(Files.exists(
+            tempDir.resolve("unknown-reference/lifecycle.xmi")
+        ));
+    }
+
+    @Test
+    void migratesLegacyStringReferencesWhenLoadingWorkspace()
+        throws Exception {
+        Path workspacePath = tempDir.resolve("legacy-workspace");
+        Files.createDirectories(workspacePath);
+        Files.writeString(
+            workspacePath.resolve("lifecycle.xmi"),
+            """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <lifecycle:LifecycleWorkspace
+                    xmi:version="2.0"
+                    xmlns:xmi="http://www.omg.org/XMI"
+                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                    xmlns:lifecycle="urn:qvt:lifecycle">
+                  <entities id="CONCERN-LEGACY" kind="CONCERN"
+                      name="Legacy concern" status="active" revision="1"/>
+                  <entities id="DOMAIN-LEGACY" kind="DOMAIN"
+                      name="Legacy domain" status="active" revision="1"/>
+                  <entities id="SUBSYSTEM-LEGACY" kind="SUBSYSTEM"
+                      name="Legacy subsystem" status="active" revision="1"
+                      parentId="DOMAIN-LEGACY"/>
+                  <entities id="NEED-LEGACY" kind="STAKEHOLDER_NEED"
+                      name="Legacy need" status="active" revision="1"
+                      concernRef="CONCERN-LEGACY"/>
+                  <entities id="CONOPS-LEGACY" kind="CONOPS"
+                      name="Legacy CONOPS" status="active" revision="1">
+                    <stakeholderNeedRefs>NEED-LEGACY</stakeholderNeedRefs>
+                  </entities>
+                  <entities xsi:type="lifecycle:StateMachine"
+                      id="SM-LEGACY" kind="CPP_IMPLEMENTATION"
+                      name="Legacy state machine" status="active"
+                      revision="1" initialState="OFF">
+                    <inputParameters>value:Real</inputParameters>
+                    <outputStates>OFF</outputStates>
+                    <outputStates>ON</outputStates>
+                    <transitionRules>OFF -&gt; ON when value &gt; 0.0</transitionRules>
+                  </entities>
+                  <operations operator="CREATE" kind="STAKEHOLDER_NEED"
+                      id="NEED-LEGACY" parentId="DOMAIN-LEGACY"
+                      concernRef="CONCERN-LEGACY"/>
+                  <traces id="TRACE-LEGACY" kind="test"
+                      sourceRef="NEED-LEGACY"
+                      targetRef="CONCERN-LEGACY" status="active"/>
+                  <cppArtifacts id="SM-LEGACY"
+                      entrypointRef="CONCERN-LEGACY"
+                      stateMachine="//@entities.5"/>
+                  <result success="true" diagnostic="">
+                    <resultEntityRefs>NEED-LEGACY</resultEntityRefs>
+                  </result>
+                </lifecycle:LifecycleWorkspace>
+                """
+        );
+
+        LifecycleStore store = new LifecycleStore(workspacePath);
+        EObject concern = activeEntity(store.workspace(), "CONCERN-LEGACY");
+        EObject need = activeEntity(store.workspace(), "NEED-LEGACY");
+        EObject subsystem =
+            activeEntity(store.workspace(), "SUBSYSTEM-LEGACY");
+        EObject conops = activeEntity(store.workspace(), "CONOPS-LEGACY");
+        EObject machine = activeEntity(store.workspace(), "SM-LEGACY");
+        EObject operation =
+            eobjects(store.workspace(), "operations").get(0);
+        EObject trace = eobjects(store.workspace(), "traces").get(0);
+        EObject artifact =
+            eobjects(store.workspace(), "cppArtifacts").get(0);
+        EObject result = (EObject) store.workspace().eGet(
+            store.workspace().eClass().getEStructuralFeature("result")
+        );
+
+        assertSame(concern, entityReference(need, "concernRef"));
+        assertSame(
+            activeEntity(store.workspace(), "DOMAIN-LEGACY"),
+            entityReference(subsystem, "parentRef")
+        );
+        assertSame(
+            need,
+            eobjects(conops, "stakeholderNeedRefs").get(0)
+        );
+        EObject initialState = entityReference(machine, "initialState");
+        assertEquals("OFF", entityString(initialState, "name"));
+        EObject input = eobjects(machine, "inputs").get(0);
+        assertEquals("value", entityString(input, "name"));
+        assertEquals("Real", entityString(input, "type"));
+        EObject transition = eobjects(machine, "transitions").get(0);
+        assertSame(initialState, entityReference(transition, "sourceState"));
+        assertSame(
+            eobjects(machine, "states").get(1),
+            entityReference(transition, "targetState")
+        );
+        assertSame(
+            activeEntity(store.workspace(), "DOMAIN-LEGACY"),
+            entityReference(operation, "parentRef")
+        );
+        assertSame(concern, entityReference(operation, "concernRef"));
+        assertSame(need, entityReference(trace, "sourceRef"));
+        assertSame(concern, entityReference(trace, "targetRef"));
+        assertSame(concern, entityReference(artifact, "entrypointRef"));
+        assertSame(machine, entityReference(artifact, "stateMachine"));
+        assertSame(need, eobjects(result, "resultEntityRefs").get(0));
+
+        store.save();
+        LifecycleStore reloaded = new LifecycleStore(workspacePath);
+        EObject reloadedNeed =
+            activeEntity(reloaded.workspace(), "NEED-LEGACY");
+        EObject reloadedConcern =
+            activeEntity(reloaded.workspace(), "CONCERN-LEGACY");
+        assertSame(
+            reloadedConcern,
+            entityReference(reloadedNeed, "concernRef")
+        );
+    }
+
+    @Test
+    void loadsCheckedInBatteryLifecycleOutputWithDirectReferences() {
+        LifecycleStore store =
+            new LifecycleStore(Path.of("examples/battery_lifecycle_output"));
+        EObject concern = activeEntity(
+            store.workspace(),
+            "CONCERN-BMS-SAFETY"
+        );
+        EObject need = activeEntity(
+            store.workspace(),
+            "NEED-BMS-SAFETY"
+        );
+        EObject machine = activeEntity(
+            store.workspace(),
+            "SM-GEN-HEATER-COMMAND"
+        );
+        EObject artifact =
+            eobjects(store.workspace(), "cppArtifacts").get(0);
+
+        assertSame(concern, entityReference(need, "concernRef"));
+        assertEquals(
+            "HOLD",
+            entityString(
+                entityReference(machine, "initialState"),
+                "name"
+            )
+        );
+        assertSame(machine, entityReference(artifact, "stateMachine"));
     }
 
     @Test
@@ -809,5 +1075,24 @@ int main() {
             object.eClass().getEStructuralFeature(feature)
         );
         return value == null ? null : value.toString();
+    }
+
+    private static EObject entityReference(
+        EObject object,
+        String feature
+    ) {
+        Object value = object.eGet(
+            object.eClass().getEStructuralFeature(feature)
+        );
+        return value instanceof EObject target ? target : null;
+    }
+
+    private static EObject activeEntity(EObject workspace, String id) {
+        return eobjects(workspace, "entities").stream()
+            .filter(entity -> id.equals(entityString(entity, "id")))
+            .filter(entity ->
+                "active".equalsIgnoreCase(entityString(entity, "status")))
+            .findFirst()
+            .orElseThrow();
     }
 }

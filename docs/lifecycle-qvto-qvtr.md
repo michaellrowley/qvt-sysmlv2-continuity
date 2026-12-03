@@ -19,6 +19,18 @@ relations command
   -> traceability assertions
 ```
 
+`LifecycleOperation` keeps `*Id` values at the authoring boundary. The Java
+dispatcher resolves those IDs once to active lifecycle elements before it
+creates a `LifecycleRequest`; persisted lifecycle links, query results, and
+state-machine links are direct EReferences. State-machine transitions and
+entry/fallback states therefore point to their `StateMachineState` objects,
+not state-name strings.
+
+When loading older `lifecycle.xmi` files, legacy ID-valued links and
+state-name endpoints are migrated to direct references in memory. Saving the
+workspace writes the current reference-based format; unknown or inactive
+legacy targets are rejected.
+
 ## Authoring with QVT-O
 
 Run an authoring transformation with:

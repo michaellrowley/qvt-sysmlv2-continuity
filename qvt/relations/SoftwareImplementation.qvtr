@@ -7,26 +7,34 @@ transformation SoftwareImplementationTraceability(
   top relation CppImplementationToEntrypoint
   {
     implementationId : String;
-    entrypointRef : String;
 
     domain lifecycle implementation : LifecycleEntity
     {
       id = implementationId,
       kind = 'CPP_IMPLEMENTATION',
-      entrypointRef = entrypointRef
+      entrypointRef = entrypoint
+    };
+    domain lifecycle entrypoint : LifecycleEntity
+    {
+      kind = 'ENTRYPOINT',
+      status = 'active'
     };
   }
 
   top relation BuildTargetToCppImplementation
   {
     buildId : String;
-    cppImplementationRef : String;
 
     domain lifecycle build : LifecycleEntity
     {
       id = buildId,
       kind = 'BUILD_TARGET',
-      cppImplementationRef = cppImplementationRef
+      cppImplementationRef = cppImplementation
+    };
+    domain lifecycle cppImplementation : LifecycleEntity
+    {
+      kind = 'CPP_IMPLEMENTATION',
+      status = 'active'
     };
   }
 }
