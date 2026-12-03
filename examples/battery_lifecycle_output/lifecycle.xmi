@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="ASCII"?>
+<lifecycle:LifecycleWorkspace xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:lifecycle="urn:qvt:lifecycle">
+  <entities id="CONCERN-BMS-SAFETY" kind="CONCERN" activityId="stakeholder-needs" name="Battery thermal safety" status="active" revision="1"/>
+  <entities id="NEED-BMS-SAFETY" kind="STAKEHOLDER_NEED" activityId="stakeholder-needs" name="Battery safe operating range" status="active" revision="1" concernRef="CONCERN-BMS-SAFETY"/>
+  <entities id="NEED-BMS-SENSOR-FAULT" kind="STAKEHOLDER_NEED" activityId="stakeholder-needs" name="Sensor fault safe-off" status="active" revision="1" concernRef="CONCERN-BMS-SAFETY"/>
+  <entities id="CONOPS-BMS-THERMAL" kind="CONOPS" activityId="concept-of-operations" name="Battery thermal control operations" status="active" revision="1">
+    <stakeholderNeedRefs>NEED-BMS-SAFETY</stakeholderNeedRefs>
+    <stakeholderNeedRefs>NEED-BMS-SENSOR-FAULT</stakeholderNeedRefs>
+  </entities>
+  <entities id="DOMAIN-BMS" kind="DOMAIN" activityId="system-architecture" name="Battery Management System" status="active" revision="1" conopsRef="CONOPS-BMS-THERMAL"/>
+  <entities id="SUB-THERMAL" kind="SUBSYSTEM" activityId="system-architecture" name="Battery Thermal Control" status="active" revision="1" domainRef="DOMAIN-BMS"/>
+  <entities xsi:type="lifecycle:Requirement" id="REQ-TEMP-RANGE" kind="REQUIREMENT" activityId="system-requirements" name="Battery temperature range" status="active" revision="1" conopsRef="CONOPS-BMS-THERMAL" domainRef="DOMAIN-BMS" statement="Keep battery temperature between 20 C and 30 C."/>
+  <entities xsi:type="lifecycle:Requirement" id="REQ-SENSOR-FAULT" kind="REQUIREMENT" activityId="system-requirements" name="Sensor fault safe-off" status="active" revision="1" conopsRef="CONOPS-BMS-THERMAL" domainRef="DOMAIN-BMS" statement="Enter safe-off when a temperature sensor fault is detected."/>
+  <entities id="BEH-HEATER-CONTROL" kind="BEHAVIOR" activityId="subsystem-detailed-design" name="Heater state behavior" status="active" revision="1" requirementRef="REQ-TEMP-RANGE"/>
+  <entities id="ENTRY-GENERATE-HEATER-COMMAND" kind="ENTRYPOINT" activityId="software-detailed-design" name="generate_heater_command" status="active" revision="1" requirementRef="REQ-TEMP-RANGE" behaviorRef="BEH-HEATER-CONTROL" signature="generate_heater_command(temperatureC: Real, sensorValid: Boolean): HeaterCommand"/>
+  <entities xsi:type="lifecycle:StateMachine" id="SM-GEN-HEATER-COMMAND" kind="CPP_IMPLEMENTATION" activityId="software-implementation" status="active" revision="1" entrypointRef="ENTRY-GENERATE-HEATER-COMMAND" language="c++20" functionName="generate_heater_command" outputType="HeaterCommand" initialState="HOLD">
+    <inputParameters>temperatureC:Real</inputParameters>
+    <inputParameters>sensorValid:Boolean</inputParameters>
+    <outputStates>SAFE_OFF</outputStates>
+    <outputStates>HEAT</outputStates>
+    <outputStates>OFF</outputStates>
+    <outputStates>HOLD</outputStates>
+    <transitionRules>SAFE_OFF -> SAFE_OFF when not sensorValid</transitionRules>
+    <transitionRules>SAFE_OFF -> HEAT when temperatureC &lt; 24.0</transitionRules>
+    <transitionRules>SAFE_OFF -> OFF when temperatureC > 26.0</transitionRules>
+    <transitionRules>SAFE_OFF -> HOLD when temperatureC >= 24.0 and temperatureC &lt;= 26.0</transitionRules>
+    <transitionRules>HEAT -> SAFE_OFF when not sensorValid</transitionRules>
+    <transitionRules>HEAT -> OFF when temperatureC > 26.0</transitionRules>
+    <transitionRules>HEAT -> HOLD when temperatureC >= 24.0 and temperatureC &lt;= 26.0</transitionRules>
+    <transitionRules>OFF -> SAFE_OFF when not sensorValid</transitionRules>
+    <transitionRules>OFF -> HEAT when temperatureC &lt; 24.0</transitionRules>
+    <transitionRules>OFF -> HOLD when temperatureC >= 24.0 and temperatureC &lt;= 26.0</transitionRules>
+    <transitionRules>HOLD -> SAFE_OFF when not sensorValid</transitionRules>
+    <transitionRules>HOLD -> HEAT when temperatureC &lt; 24.0</transitionRules>
+    <transitionRules>HOLD -> OFF when temperatureC > 26.0</transitionRules>
+    <inputs name="temperatureC" type="Real"/>
+    <inputs name="sensorValid" type="Boolean"/>
+    <states name="SAFE_OFF"/>
+    <states name="HEAT"/>
+    <states name="OFF"/>
+    <states name="HOLD"/>
+    <transitions sourceState="SAFE_OFF" targetState="SAFE_OFF" guard="not sensorValid"/>
+    <transitions sourceState="SAFE_OFF" targetState="HEAT" guard="temperatureC &lt; 24.0"/>
+    <transitions sourceState="SAFE_OFF" targetState="OFF" guard="temperatureC > 26.0"/>
+    <transitions sourceState="SAFE_OFF" targetState="HOLD" guard="temperatureC >= 24.0 and temperatureC &lt;= 26.0"/>
+    <transitions sourceState="HEAT" targetState="SAFE_OFF" guard="not sensorValid"/>
+    <transitions sourceState="HEAT" targetState="OFF" guard="temperatureC > 26.0"/>
+    <transitions sourceState="HEAT" targetState="HOLD" guard="temperatureC >= 24.0 and temperatureC &lt;= 26.0"/>
+    <transitions sourceState="OFF" targetState="SAFE_OFF" guard="not sensorValid"/>
+    <transitions sourceState="OFF" targetState="HEAT" guard="temperatureC &lt; 24.0"/>
+    <transitions sourceState="OFF" targetState="HOLD" guard="temperatureC >= 24.0 and temperatureC &lt;= 26.0"/>
+    <transitions sourceState="HOLD" targetState="SAFE_OFF" guard="not sensorValid"/>
+    <transitions sourceState="HOLD" targetState="HEAT" guard="temperatureC &lt; 24.0"/>
+    <transitions sourceState="HOLD" targetState="OFF" guard="temperatureC > 26.0"/>
+  </entities>
+  <entities id="BUILD-BMS-THERMAL" kind="BUILD_TARGET" activityId="software-implementation" name="Battery Thermal C++20 Build" status="active" revision="1" cppImplementationRef="SM-GEN-HEATER-COMMAND"/>
+  <entities id="TS-BMS-THERMAL" kind="TEST_SUITE" activityId="component-verification" name="Battery Thermal Component Tests" status="active" revision="1" requirementRef="REQ-TEMP-RANGE" entrypointRef="ENTRY-GENERATE-HEATER-COMMAND"/>
+  <entities id="TC-LOW-TEMP" kind="TEST_CASE" activityId="component-verification" name="Low temperature requests heat" status="active" revision="1" requirementRef="REQ-TEMP-RANGE" entrypointRef="ENTRY-GENERATE-HEATER-COMMAND" testSuiteRef="TS-BMS-THERMAL" expected="HEAT"/>
+  <entities id="TC-SENSOR-FAULT" kind="TEST_CASE" activityId="component-verification" name="Sensor fault requests safe-off" status="active" revision="1" requirementRef="REQ-SENSOR-FAULT" entrypointRef="ENTRY-GENERATE-HEATER-COMMAND" testSuiteRef="TS-BMS-THERMAL" expected="SAFE_OFF"/>
+  <entities id="VP-BMS-THERMAL" kind="VERIFICATION_PLAN" activityId="system-verification" name="Battery Thermal Verification Plan" status="active" revision="1" requirementRef="REQ-TEMP-RANGE"/>
+  <entities id="VE-BMS-THERMAL" kind="VERIFICATION_EVIDENCE" activityId="system-verification" name="Battery Thermal Verification Evidence" status="active" revision="1" testCaseRef="TC-LOW-TEMP" verificationPlanRef="VP-BMS-THERMAL" result="pass"/>
+  <entities id="VAL-BMS-COLD-START" kind="VALIDATION_SCENARIO" activityId="system-validation" name="Cold-start validation" status="active" revision="1" conopsRef="CONOPS-BMS-THERMAL"/>
+  <entities id="RELEASE-BMS-THERMAL" kind="RELEASE" activityId="release" name="Battery Thermal v1" status="active" revision="1" buildTargetRef="BUILD-BMS-THERMAL"/>
+  <entities id="BASELINE-BMS-THERMAL" kind="BASELINE" activityId="release" name="Battery thermal baseline" status="active" revision="1" conopsRef="CONOPS-BMS-THERMAL" requirementRef="REQ-TEMP-RANGE" releaseRef="RELEASE-BMS-THERMAL"/>
+  <operations operator="CREATE" kind="BASELINE" id="BASELINE-BMS-THERMAL" name="Battery thermal baseline" conopsRef="CONOPS-BMS-THERMAL" requirementRef="REQ-TEMP-RANGE" releaseRef="RELEASE-BMS-THERMAL"/>
+  <cppArtifacts id="SM-GEN-HEATER-COMMAND" entrypointRef="ENTRY-GENERATE-HEATER-COMMAND" language="c++20" functionName="generate_heater_command" outputType="HeaterCommand" initialState="HOLD" stateMachine="//@entities.10">
+    <inputParameters>temperatureC:Real</inputParameters>
+    <inputParameters>sensorValid:Boolean</inputParameters>
+    <outputStates>SAFE_OFF</outputStates>
+    <outputStates>HEAT</outputStates>
+    <outputStates>OFF</outputStates>
+    <outputStates>HOLD</outputStates>
+    <transitionRules>SAFE_OFF -> SAFE_OFF when not sensorValid</transitionRules>
+    <transitionRules>SAFE_OFF -> HEAT when temperatureC &lt; 24.0</transitionRules>
+    <transitionRules>SAFE_OFF -> OFF when temperatureC > 26.0</transitionRules>
+    <transitionRules>SAFE_OFF -> HOLD when temperatureC >= 24.0 and temperatureC &lt;= 26.0</transitionRules>
+    <transitionRules>HEAT -> SAFE_OFF when not sensorValid</transitionRules>
+    <transitionRules>HEAT -> OFF when temperatureC > 26.0</transitionRules>
+    <transitionRules>HEAT -> HOLD when temperatureC >= 24.0 and temperatureC &lt;= 26.0</transitionRules>
+    <transitionRules>OFF -> SAFE_OFF when not sensorValid</transitionRules>
+    <transitionRules>OFF -> HEAT when temperatureC &lt; 24.0</transitionRules>
+    <transitionRules>OFF -> HOLD when temperatureC >= 24.0 and temperatureC &lt;= 26.0</transitionRules>
+    <transitionRules>HOLD -> SAFE_OFF when not sensorValid</transitionRules>
+    <transitionRules>HOLD -> HEAT when temperatureC &lt; 24.0</transitionRules>
+    <transitionRules>HOLD -> OFF when temperatureC > 26.0</transitionRules>
+  </cppArtifacts>
+  <result success="true" diagnostic=""/>
+</lifecycle:LifecycleWorkspace>
