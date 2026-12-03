@@ -1,16 +1,24 @@
 package org.github.michaellrowley.sysmlqvt.text;
 
+import org.github.michaellrowley.sysmlqvt.qvt.LifecycleOperation;
+import org.github.michaellrowley.sysmlqvt.qvt.LifecycleQvtEngine;
+import org.github.michaellrowley.sysmlqvt.qvt.LifecycleStore;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PilotSysMLValidatorTest {
+    @TempDir
+    Path tempDir;
+
     private static Path pilotLibrary() {
         return Path.of(
             System.getProperty(
@@ -160,6 +168,63 @@ package 'Lifecycle Behavior' {
         assertTrue(
             result.successful(),
             "Pilot should accept the generated cross-package model:\n"
+                + result.output()
+        );
+    }
+
+    @Test
+    void pilotAcceptsNativeArchitectureDefinitionsAndRootPartUsages()
+        throws Exception {
+        Path output = tempDir.resolve("native-architecture");
+        LifecycleStore store = new LifecycleStore(output);
+        LifecycleQvtEngine.Result generated =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-PILOT",
+                        null,
+                        "ThermalDomain",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "SUBSYSTEM",
+                        "SUBSYSTEM-PILOT",
+                        null,
+                        "ThermalSubsystem",
+                        Map.of(),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "ALLOCATION",
+                        "ALLOCATION-PILOT",
+                        null,
+                        "ThermalAllocation",
+                        Map.of(),
+                        3
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DEPLOYMENT",
+                        "DEPLOYMENT-PILOT",
+                        null,
+                        "ThermalDeployment",
+                        Map.of(),
+                        4
+                    )
+                )
+            );
+        assertTrue(generated.successful(), generated.diagnostic());
+
+        ValidationResult result = validateGeneratedOutput(output);
+        assertTrue(
+            result.successful(),
+            "Pilot should accept native architecture output:\n"
                 + result.output()
         );
     }

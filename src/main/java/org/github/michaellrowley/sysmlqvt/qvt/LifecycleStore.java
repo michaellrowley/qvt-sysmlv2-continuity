@@ -86,6 +86,8 @@ public final class LifecycleStore {
             var entities = list(workspace, "entities");
             Map<String, List<String>> declarationsByActivity =
                 new LinkedHashMap<>();
+            Map<String, List<String>> rootPartUsagesByActivity =
+                new LinkedHashMap<>();
             Map<String, Map<String, String>> outputTypesByActivity =
                 new LinkedHashMap<>();
             Map<String, Map<String, String>> roleNamesByActivity =
@@ -143,6 +145,21 @@ public final class LifecycleStore {
                 );
                 declarationNamesById.put(id, declarationName);
                 currentEntities.add(entity);
+                if (isPartDefinitionKind(kind)) {
+                    String usageName = uniqueSysmlIdentifier(
+                        declarationName + "_instance",
+                        usedDefinitionNames
+                    );
+                    rootPartUsagesByActivity
+                        .computeIfAbsent(
+                            activityId,
+                            ignored -> new ArrayList<>()
+                        )
+                        .add(
+                            "part " + usageName + " : "
+                                + declarationName + ";"
+                        );
+                }
                 String lifecycleRole = lifecycleRole(kind);
                 if (lifecycleRole != null) {
                     Map<String, String> roleNames =
@@ -224,7 +241,7 @@ public final class LifecycleStore {
             Map<String, List<String>> dependenciesByActivity =
                 new LinkedHashMap<>();
             Set<String> usedSysmlNames =
-                new HashSet<>(declarationNamesById.values());
+                new HashSet<>(usedDefinitionNames);
             for (EObject entity : currentEntities) {
                 String sourceId = string(entity, "id");
                 String sourceActivityId = activityId(entity);
@@ -315,6 +332,11 @@ public final class LifecycleStore {
                     packageDeclarations.addAll(roleDefinitions);
                 }
                 packageDeclarations.addAll(activity.getValue());
+                List<String> rootPartUsages =
+                    rootPartUsagesByActivity.get(activity.getKey());
+                if (rootPartUsages != null) {
+                    packageDeclarations.addAll(rootPartUsages);
+                }
                 List<String> roleAnnotations =
                     roleAnnotationsByActivity.get(activity.getKey());
                 if (roleAnnotations != null) {
@@ -918,24 +940,42 @@ public final class LifecycleStore {
         if ("StateMachine".equals(entity.eClass().getName())) {
             return "state def";
         }
-        if (kind == null) {
-            return "part def";
+        if (kind == null || kind.isBlank()) {
+            throw new IllegalArgumentException(
+                "Cannot map lifecycle element " + string(entity, "id")
+                    + " to SysML: kind is missing"
+            );
         }
         return switch (kind) {
             case "STAKEHOLDER_NEED", "CONCERN",
                  "CHANGE_REQUEST" -> "concern def";
             case "CONOPS", "BEHAVIOR", "ENTRYPOINT",
-                 "VALIDATION_SCENARIO" -> "action def";
+                 "VALIDATION_SCENARIO", "CPP_IMPLEMENTATION" ->
+                "action def";
             case "REQUIREMENT" -> "requirement def";
             case "CONSTRAINT" -> "constraint def";
             case "INTERFACE" -> "interface def";
             case "PORT" -> "port def";
             case "DATA_TYPE" -> "attribute def";
+            case "DOMAIN", "SUBSYSTEM", "COMPONENT", "MODULE",
+                 "BUILD_TARGET" -> "part def";
+            case "ALLOCATION" -> "allocation def";
             case "TEST_SUITE", "TEST_CASE",
                  "VERIFICATION_PLAN" -> "verification def";
             case "VERIFICATION_EVIDENCE",
-                 "BASELINE", "RELEASE" -> "metadata def";
-            default -> "part def";
+                 "DEPLOYMENT", "BASELINE", "RELEASE" -> "metadata def";
+            default -> throw new IllegalArgumentException(
+                "No explicit SysML definition mapping for lifecycle kind "
+                    + kind + " (id " + string(entity, "id") + ")"
+            );
+        };
+    }
+
+    private static boolean isPartDefinitionKind(String kind) {
+        return switch (kind == null ? "" : kind) {
+            case "DOMAIN", "SUBSYSTEM", "COMPONENT", "MODULE",
+                 "BUILD_TARGET" -> true;
+            default -> false;
         };
     }
 

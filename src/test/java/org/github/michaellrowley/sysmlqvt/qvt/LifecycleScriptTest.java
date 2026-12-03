@@ -10,12 +10,15 @@ import java.nio.file.Path;
 import java.nio.file.Files;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LifecycleScriptTest {
@@ -98,6 +101,161 @@ class LifecycleScriptTest {
             "metadata def LifecycleChangeRequestRole;"));
         assertTrue(changeRequests.contains(
             "metadata LifecycleChangeRequestRole about ChangeRole;"));
+    }
+
+    @Test
+    void mapsEveryAcceptedLifecycleKindAndCreatesRootPartUsages()
+        throws Exception {
+        Map<String, String> expectedKeywords = Map.ofEntries(
+            Map.entry("STAKEHOLDER_NEED", "concern def"),
+            Map.entry("CONCERN", "concern def"),
+            Map.entry("CHANGE_REQUEST", "concern def"),
+            Map.entry("CONOPS", "action def"),
+            Map.entry("VALIDATION_SCENARIO", "action def"),
+            Map.entry("DOMAIN", "part def"),
+            Map.entry("SUBSYSTEM", "part def"),
+            Map.entry("COMPONENT", "part def"),
+            Map.entry("MODULE", "part def"),
+            Map.entry("INTERFACE", "interface def"),
+            Map.entry("PORT", "port def"),
+            Map.entry("ALLOCATION", "allocation def"),
+            Map.entry("REQUIREMENT", "requirement def"),
+            Map.entry("CONSTRAINT", "constraint def"),
+            Map.entry("BEHAVIOR", "action def"),
+            Map.entry("ENTRYPOINT", "action def"),
+            Map.entry("DATA_TYPE", "attribute def"),
+            Map.entry("CPP_IMPLEMENTATION", "state def"),
+            Map.entry("BUILD_TARGET", "part def"),
+            Map.entry("TEST_SUITE", "verification def"),
+            Map.entry("TEST_CASE", "verification def"),
+            Map.entry("VERIFICATION_PLAN", "verification def"),
+            Map.entry("VERIFICATION_EVIDENCE", "metadata def"),
+            Map.entry("DEPLOYMENT", "metadata def"),
+            Map.entry("RELEASE", "metadata def"),
+            Map.entry("BASELINE", "metadata def")
+        );
+        List<LifecycleOperation> operations = new ArrayList<>();
+        int operationIndex = 1;
+        for (String kind : expectedKeywords.keySet()) {
+            String id = kind + "-NATIVE";
+            if ("CPP_IMPLEMENTATION".equals(kind)) {
+                operations.add(new LifecycleOperation(
+                    "IMPLEMENT_STATE_MACHINE",
+                    kind,
+                    id,
+                    null,
+                    id,
+                    Map.of(
+                        "language",
+                        "c++20",
+                        "functionName",
+                        "native_implementation",
+                        "outputType",
+                        "Result",
+                        "inputParameters",
+                        "value:Real",
+                        "initialState",
+                        "OFF",
+                        "outputStates",
+                        "OFF\nON",
+                        "transitionRules",
+                        "OFF -> ON when value > 0"
+                    ),
+                    operationIndex++
+                ));
+            } else {
+                operations.add(new LifecycleOperation(
+                    "CREATE",
+                    kind,
+                    id,
+                    null,
+                    id,
+                    Map.of(),
+                    operationIndex++
+                ));
+            }
+        }
+
+        Path workspace = tempDir.resolve("native-kinds");
+        LifecycleStore store = new LifecycleStore(workspace);
+        LifecycleQvtEngine engine = new LifecycleQvtEngine();
+        for (LifecycleOperation operation : operations) {
+            LifecycleQvtEngine.Result result =
+                engine.execute(store, List.of(operation));
+            assertTrue(
+                result.successful(),
+                operation.kind() + ": " + result.diagnostic()
+            );
+        }
+        StringBuilder generated = new StringBuilder();
+        try (var files = Files.walk(workspace)) {
+            for (Path file : files
+                .filter(path ->
+                    path.getFileName().toString().equals("definitions.sysml")
+                )
+                .toList()) {
+                generated.append(Files.readString(file)).append('\n');
+            }
+        }
+        String generatedText = generated.toString();
+        for (Map.Entry<String, String> expected
+            : expectedKeywords.entrySet()) {
+            String id = expected.getKey() + "-NATIVE";
+            String name = expected.getKey() + "_NATIVE";
+            assertTrue(
+                generatedText.contains(
+                    expected.getValue() + " <'" + id + "'> " + name + " {"
+                ),
+                expected.getKey() + " should map to "
+                    + expected.getValue()
+            );
+        }
+        for (String kind : List.of(
+            "DOMAIN",
+            "SUBSYSTEM",
+            "COMPONENT",
+            "MODULE",
+            "BUILD_TARGET"
+        )) {
+            String name = kind + "_NATIVE";
+            assertTrue(
+                generatedText.contains(
+                    "part " + name + "_instance : " + name + ";"
+                ),
+                kind + " should have a root part usage"
+            );
+        }
+    }
+
+    @Test
+    void rejectsUnknownLifecycleKindsInsteadOfDefaultingToPartDefinitions()
+        throws Exception {
+        Path workspace = tempDir.resolve("unknown-kind");
+        LifecycleStore store = new LifecycleStore(workspace);
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(operation("CREATE", "DOMAIN", "DOMAIN-UNKNOWN"))
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        Path model = workspace.resolve("lifecycle.xmi");
+        String original = Files.readString(model);
+        String invalidKind = original.replace(
+            "kind=\"DOMAIN\"",
+            "kind=\"UNKNOWN_KIND\""
+        );
+        assertFalse(original.equals(invalidKind));
+        Files.writeString(model, invalidKind);
+
+        IllegalArgumentException exception = assertThrows(
+            IllegalArgumentException.class,
+            () -> new LifecycleStore(workspace).writeDerivedFiles(List.of())
+        );
+        assertTrue(exception.getMessage().contains(
+            "No explicit SysML definition mapping for lifecycle kind "
+                + "UNKNOWN_KIND"
+        ));
     }
 
     @Test
