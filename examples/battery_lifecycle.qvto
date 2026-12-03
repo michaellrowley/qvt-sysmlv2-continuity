@@ -11,6 +11,13 @@ mapping LifecycleWorkspace::createEntity(
   kind := entityKind;
   id := entityId;
   name := entityName;
+  entity := object LifecycleEntity {
+    id := entityId;
+    kind := entityKind;
+    name := entityName;
+    status := 'active';
+    revision := 1;
+  };
 }
 
 mapping LifecycleWorkspace::createRequirement(
@@ -19,9 +26,9 @@ mapping LifecycleWorkspace::createRequirement(
   reqStatement : String,
   reqConstraint : String,
   reqConstraintVariables : String,
-  refConops : String,
-  refDomain : String,
-  refSubsystem : String
+  refConops : LifecycleEntity,
+  refDomain : LifecycleEntity,
+  refSubsystem : LifecycleEntity
 ) : LifecycleOperation {
   operator := 'CREATE';
   kind := 'REQUIREMENT';
@@ -30,9 +37,16 @@ mapping LifecycleWorkspace::createRequirement(
   statement := reqStatement;
   constraintExpression := reqConstraint;
   constraintVariables := reqConstraintVariables;
-  conopsId := refConops;
-  domainId := refDomain;
-  subsystemId := refSubsystem;
+  conopsRef := refConops;
+  domainRef := refDomain;
+  subsystemRef := refSubsystem;
+  entity := object Requirement {
+    id := reqId;
+    kind := 'REQUIREMENT';
+    name := reqName;
+    status := 'active';
+    revision := 1;
+  };
 }
 
 mapping LifecycleWorkspace::updateRequirement(
@@ -67,7 +81,7 @@ mapping LifecycleWorkspace::deleteRequirement(reqId : String)
 
 mapping LifecycleWorkspace::createStateMachine(
   machineId : String,
-  entryRef : String,
+  entryRef : LifecycleEntity,
   targetLanguage : String,
   entryFunction : String,
   resultType : String,
@@ -76,7 +90,7 @@ mapping LifecycleWorkspace::createStateMachine(
   operator := 'IMPLEMENT_STATE_MACHINE';
   kind := 'CPP_IMPLEMENTATION';
   id := machineId;
-  entrypointId := entryRef;
+  entrypointRef := entryRef;
   language := targetLanguage;
   functionName := entryFunction;
   outputType := resultType;
@@ -93,7 +107,7 @@ mapping LifecycleWorkspace::createStateMachine(
 
 mapping LifecycleWorkspace::updateStateMachine(
   machineId : String,
-  entryRef : String,
+  entryRef : LifecycleEntity,
   targetLanguage : String,
   entryFunction : String,
   resultType : String,
@@ -102,7 +116,7 @@ mapping LifecycleWorkspace::updateStateMachine(
   operator := 'UPDATE';
   kind := 'CPP_IMPLEMENTATION';
   id := machineId;
-  entrypointId := entryRef;
+  entrypointRef := entryRef;
   language := targetLanguage;
   functionName := entryFunction;
   outputType := resultType;
@@ -159,14 +173,18 @@ main() {
   var workspace : LifecycleWorkspace :=
     lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
 
-  workspace.operations += workspace.map createEntity(
-    'CONCERN', 'CONCERN-BMS-SAFETY', 'Battery thermal safety');
+  var concern : LifecycleOperation :=
+    workspace.map createEntity(
+      'CONCERN',
+      'CONCERN-BMS-SAFETY',
+      'Battery thermal safety');
+  workspace.operations += concern;
   var safetyNeed : LifecycleOperation :=
     workspace.map createEntity(
       'STAKEHOLDER_NEED',
       'NEED-BMS-SAFETY',
       'Battery safe operating range');
-  safetyNeed.concernId := 'CONCERN-BMS-SAFETY';
+  safetyNeed.concernRef := concern.entity;
   workspace.operations += safetyNeed;
 
   var sensorNeed : LifecycleOperation :=
@@ -174,7 +192,7 @@ main() {
       'STAKEHOLDER_NEED',
       'NEED-BMS-SENSOR-FAULT',
       'Sensor fault safe-off');
-  sensorNeed.concernId := 'CONCERN-BMS-SAFETY';
+  sensorNeed.concernRef := concern.entity;
   workspace.operations += sensorNeed;
 
   var conops : LifecycleOperation :=
@@ -182,8 +200,8 @@ main() {
       'CONOPS',
       'CONOPS-BMS-THERMAL',
       'Battery thermal control operations');
-  conops.stakeholderNeedIds += 'NEED-BMS-SAFETY';
-  conops.stakeholderNeedIds += 'NEED-BMS-SENSOR-FAULT';
+  conops.stakeholderNeedRefs += safetyNeed.entity;
+  conops.stakeholderNeedRefs += sensorNeed.entity;
   workspace.operations += conops;
 
   var domain : LifecycleOperation :=
@@ -191,7 +209,7 @@ main() {
       'DOMAIN',
       'DOMAIN-BMS',
       'Battery Management System');
-  domain.conopsId := 'CONOPS-BMS-THERMAL';
+  domain.conopsRef := conops.entity;
   workspace.operations += domain;
 
   var subsystem : LifecycleOperation :=
@@ -199,35 +217,41 @@ main() {
       'SUBSYSTEM',
       'SUB-THERMAL',
       'Battery Thermal Control');
-  subsystem.domainId := 'DOMAIN-BMS';
+  subsystem.domainRef := domain.entity;
   workspace.operations += subsystem;
 
-  workspace.operations += workspace.map createRequirement(
-    'REQ-TEMP-RANGE',
-    'Battery temperature range',
-    'Keep battery temperature between 20 C and 30 C.',
-    'temperatureC >= 20.0 and temperatureC <= 30.0',
-    'temperatureC:Real',
-    'CONOPS-BMS-THERMAL',
-    'DOMAIN-BMS',
-    'SUB-THERMAL');
-  workspace.operations += workspace.map createRequirement(
-    'REQ-SENSOR-FAULT',
-    'Sensor fault safe-off',
-    'Enter safe-off when a temperature sensor fault is detected.',
-    'not sensorValid implies heaterCommand == "SAFE_OFF"',
-    'sensorValid:Boolean,heaterCommand:String',
-    'CONOPS-BMS-THERMAL',
-    'DOMAIN-BMS',
-    'SUB-THERMAL');
+  var temperatureRequirement : LifecycleOperation :=
+    workspace.map createRequirement(
+      'REQ-TEMP-RANGE',
+      'Battery temperature range',
+      'Keep battery temperature between 20 C and 30 C.',
+      'temperatureC >= 20.0 and temperatureC <= 30.0',
+      'temperatureC:Real',
+      conops.entity,
+      domain.entity,
+      subsystem.entity);
+  temperatureRequirement.stakeholderNeedRefs += safetyNeed.entity;
+  workspace.operations += temperatureRequirement;
+  var sensorFaultRequirement : LifecycleOperation :=
+    workspace.map createRequirement(
+      'REQ-SENSOR-FAULT',
+      'Sensor fault safe-off',
+      'Enter safe-off when a temperature sensor fault is detected.',
+      'not sensorValid implies heaterCommand == "SAFE_OFF"',
+      'sensorValid:Boolean,heaterCommand:String',
+      conops.entity,
+      domain.entity,
+      subsystem.entity);
+  sensorFaultRequirement.stakeholderNeedRefs += sensorNeed.entity;
+  workspace.operations += sensorFaultRequirement;
 
   var behavior : LifecycleOperation :=
     workspace.map createEntity(
       'BEHAVIOR',
       'BEH-HEATER-CONTROL',
       'Heater state behavior');
-  behavior.subsystemId := 'SUB-THERMAL';
-  behavior.requirementId := 'REQ-TEMP-RANGE';
+  behavior.subsystemRef := subsystem.entity;
+  behavior.requirementRef := temperatureRequirement.entity;
   workspace.operations += behavior;
 
   var entrypoint : LifecycleOperation :=
@@ -235,9 +259,9 @@ main() {
       'ENTRYPOINT',
       'ENTRY-GENERATE-HEATER-COMMAND',
       'generate_heater_command');
-  entrypoint.subsystemId := 'SUB-THERMAL';
-  entrypoint.behaviorId := 'BEH-HEATER-CONTROL';
-  entrypoint.requirementId := 'REQ-TEMP-RANGE';
+  entrypoint.subsystemRef := subsystem.entity;
+  entrypoint.behaviorRef := behavior.entity;
+  entrypoint.requirementRef := temperatureRequirement.entity;
   entrypoint.signature :=
     'generate_heater_command(temperatureC: Real, sensorValid: Boolean): HeaterCommand';
   workspace.operations += entrypoint;
@@ -253,7 +277,7 @@ main() {
   var stateMachineOperation : LifecycleOperation :=
     workspace.map createStateMachine(
       'SM-GEN-HEATER-COMMAND',
-      'ENTRY-GENERATE-HEATER-COMMAND',
+      entrypoint.entity,
       'c++20',
       'generate_heater_command',
       'HeaterCommand',
@@ -304,7 +328,7 @@ main() {
       'BUILD_TARGET',
       'BUILD-BMS-THERMAL',
       'Battery Thermal C++20 Build');
-  buildTarget.cppImplementationId := 'SM-GEN-HEATER-COMMAND';
+  buildTarget.cppImplementationRef := stateMachineOperation.entity;
   workspace.operations += buildTarget;
 
   var testSuite : LifecycleOperation :=
@@ -312,16 +336,16 @@ main() {
       'TEST_SUITE',
       'TS-BMS-THERMAL',
       'Battery Thermal Component Tests');
-  testSuite.requirementId := 'REQ-TEMP-RANGE';
-  testSuite.entrypointId := 'ENTRY-GENERATE-HEATER-COMMAND';
+  testSuite.requirementRef := temperatureRequirement.entity;
+  testSuite.entrypointRef := entrypoint.entity;
   workspace.operations += testSuite;
 
   var lowTempTest : LifecycleOperation :=
     workspace.map createEntity(
       'TEST_CASE', 'TC-LOW-TEMP', 'Low temperature requests heat');
-  lowTempTest.testSuiteId := 'TS-BMS-THERMAL';
-  lowTempTest.requirementId := 'REQ-TEMP-RANGE';
-  lowTempTest.entrypointId := 'ENTRY-GENERATE-HEATER-COMMAND';
+  lowTempTest.testSuiteRef := testSuite.entity;
+  lowTempTest.requirementRef := temperatureRequirement.entity;
+  lowTempTest.entrypointRef := entrypoint.entity;
   lowTempTest.expected := 'HEAT';
   workspace.operations += lowTempTest;
 
@@ -329,9 +353,9 @@ main() {
     workspace.map createEntity(
       'TEST_CASE', 'TC-SENSOR-FAULT',
       'Sensor fault requests safe-off');
-  sensorFaultTest.testSuiteId := 'TS-BMS-THERMAL';
-  sensorFaultTest.requirementId := 'REQ-SENSOR-FAULT';
-  sensorFaultTest.entrypointId := 'ENTRY-GENERATE-HEATER-COMMAND';
+  sensorFaultTest.testSuiteRef := testSuite.entity;
+  sensorFaultTest.requirementRef := sensorFaultRequirement.entity;
+  sensorFaultTest.entrypointRef := entrypoint.entity;
   sensorFaultTest.expected := 'SAFE_OFF';
   workspace.operations += sensorFaultTest;
 
@@ -340,7 +364,7 @@ main() {
       'VERIFICATION_PLAN',
       'VP-BMS-THERMAL',
       'Battery Thermal Verification Plan');
-  verificationPlan.requirementId := 'REQ-TEMP-RANGE';
+  verificationPlan.requirementRef := temperatureRequirement.entity;
   workspace.operations += verificationPlan;
 
   var evidence : LifecycleOperation :=
@@ -348,8 +372,8 @@ main() {
       'VERIFICATION_EVIDENCE',
       'VE-BMS-THERMAL',
       'Battery Thermal Verification Evidence');
-  evidence.verificationPlanId := 'VP-BMS-THERMAL';
-  evidence.testCaseId := 'TC-LOW-TEMP';
+  evidence.verificationPlanRef := verificationPlan.entity;
+  evidence.testCaseRef := lowTempTest.entity;
   evidence.result := 'pass';
   workspace.operations += evidence;
 
@@ -358,20 +382,20 @@ main() {
       'VALIDATION_SCENARIO',
       'VAL-BMS-COLD-START',
       'Cold-start validation');
-  validation.conopsId := 'CONOPS-BMS-THERMAL';
+  validation.conopsRef := conops.entity;
   workspace.operations += validation;
 
   var release : LifecycleOperation :=
     workspace.map createEntity(
       'RELEASE', 'RELEASE-BMS-THERMAL', 'Battery Thermal v1');
-  release.buildTargetId := 'BUILD-BMS-THERMAL';
+  release.buildTargetRef := buildTarget.entity;
   workspace.operations += release;
 
   var baseline : LifecycleOperation :=
     workspace.map createEntity(
       'BASELINE', 'BASELINE-BMS-THERMAL', 'Battery thermal baseline');
-  baseline.conopsId := 'CONOPS-BMS-THERMAL';
-  baseline.requirementId := 'REQ-TEMP-RANGE';
-  baseline.releaseId := 'RELEASE-BMS-THERMAL';
+  baseline.conopsRef := conops.entity;
+  baseline.requirementRef := temperatureRequirement.entity;
+  baseline.releaseRef := release.entity;
   workspace.operations += baseline;
 }

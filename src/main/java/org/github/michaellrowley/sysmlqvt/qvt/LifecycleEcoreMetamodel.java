@@ -146,28 +146,6 @@ public final class LifecycleEcoreMetamodel {
         reference(trace, "targetRef", entity, false, 1);
         string(trace, "status");
 
-        string(operation, "parentId");
-        string(operation, "concernId");
-        string(operation, "conopsId");
-        stringList(operation, "stakeholderNeedIds");
-        string(operation, "domainId");
-        string(operation, "subsystemId");
-        string(operation, "requirementId");
-        string(operation, "behaviorId");
-        string(operation, "entrypointId");
-        string(operation, "cppImplementationId");
-        string(operation, "buildTargetId");
-        string(operation, "testSuiteId");
-        string(operation, "testCaseId");
-        string(operation, "verificationPlanId");
-        string(operation, "verificationEvidenceId");
-        string(operation, "validationScenarioId");
-        string(operation, "allocationId");
-        string(operation, "deploymentId");
-        string(operation, "baselineId");
-        string(operation, "releaseId");
-        string(operation, "changeRequestId");
-
         string(request, "operator");
         string(request, "kind");
         string(request, "id");

@@ -33,6 +33,30 @@ final class LifecycleXmiMigration {
         "http://www.w3.org/2001/XMLSchema-instance";
     private static final Pattern TRANSITION_RULE =
         Pattern.compile("^(.+?)\\s*->\\s*(.+?)\\s+when\\s+(.+)$");
+    private static final Map<String, String> LEGACY_OPERATION_REFERENCES =
+        Map.ofEntries(
+            Map.entry("parentId", "parentRef"),
+            Map.entry("concernId", "concernRef"),
+            Map.entry("conopsId", "conopsRef"),
+            Map.entry("stakeholderNeedIds", "stakeholderNeedRefs"),
+            Map.entry("domainId", "domainRef"),
+            Map.entry("subsystemId", "subsystemRef"),
+            Map.entry("requirementId", "requirementRef"),
+            Map.entry("behaviorId", "behaviorRef"),
+            Map.entry("entrypointId", "entrypointRef"),
+            Map.entry("cppImplementationId", "cppImplementationRef"),
+            Map.entry("buildTargetId", "buildTargetRef"),
+            Map.entry("testSuiteId", "testSuiteRef"),
+            Map.entry("testCaseId", "testCaseRef"),
+            Map.entry("verificationPlanId", "verificationPlanRef"),
+            Map.entry("verificationEvidenceId", "verificationEvidenceRef"),
+            Map.entry("validationScenarioId", "validationScenarioRef"),
+            Map.entry("allocationId", "allocationRef"),
+            Map.entry("deploymentId", "deploymentRef"),
+            Map.entry("baselineId", "baselineRef"),
+            Map.entry("releaseId", "releaseRef"),
+            Map.entry("changeRequestId", "changeRequestRef")
+        );
 
     private LifecycleXmiMigration() {
     }
@@ -58,14 +82,12 @@ final class LifecycleXmiMigration {
                     entityUri(element.getAttribute("parentId"), entityUris)
                 );
                 element.removeAttribute("parentId");
-            } else if ("operations".equals(name)
-                && element.hasAttribute("parentId")
-                && !"LifecycleOperation".equals(typeName(element))) {
-                element.setAttribute(
-                    "parentRef",
-                    entityUri(element.getAttribute("parentId"), entityUris)
+            } else if ("operations".equals(name)) {
+                migrateLegacyOperationReferences(
+                    element,
+                    entityUris,
+                    document
                 );
-                element.removeAttribute("parentId");
             }
 
             convertReferenceAttributes(element, entityUris);
@@ -77,6 +99,82 @@ final class LifecycleXmiMigration {
         }
 
         return serialize(document);
+    }
+
+    private static void migrateLegacyOperationReferences(
+        Element operation,
+        Map<String, String> entityUris,
+        Document document
+    ) {
+        for (Map.Entry<String, String> entry
+            : LEGACY_OPERATION_REFERENCES.entrySet()) {
+            String legacyFeature = entry.getKey();
+            String referenceFeature = entry.getValue();
+            if (operation.hasAttribute(legacyFeature)) {
+                String value = operation.getAttribute(legacyFeature).trim();
+                operation.removeAttribute(legacyFeature);
+                if (!value.isEmpty()) {
+                    if (referenceFeature.endsWith("Refs")) {
+                        appendReferences(
+                            operation,
+                            referenceFeature,
+                            value,
+                            entityUris,
+                            document
+                        );
+                    } else {
+                        operation.setAttribute(
+                            referenceFeature,
+                            entityUri(value, entityUris)
+                        );
+                    }
+                }
+            }
+
+            for (Element legacyChild : children(operation, legacyFeature)) {
+                String value = legacyChild.getAttribute("href").trim();
+                if (value.isEmpty()) {
+                    value = legacyChild.getTextContent().trim();
+                }
+                operation.removeChild(legacyChild);
+                if (!value.isEmpty()) {
+                    if (referenceFeature.endsWith("Refs")) {
+                        appendReferences(
+                            operation,
+                            referenceFeature,
+                            value,
+                            entityUris,
+                            document
+                        );
+                    } else {
+                        operation.setAttribute(
+                            referenceFeature,
+                            entityUri(value, entityUris)
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    private static void appendReferences(
+        Element owner,
+        String featureName,
+        String values,
+        Map<String, String> entityUris,
+        Document document
+    ) {
+        for (String value : values.split("[,\\s]+")) {
+            if (value.isBlank()) {
+                continue;
+            }
+            Element reference = document.createElement(featureName);
+            reference.setAttribute(
+                "href",
+                xmiHref(entityUri(value, entityUris))
+            );
+            owner.appendChild(reference);
+        }
     }
 
     private static Document parse(byte[] xmi) {

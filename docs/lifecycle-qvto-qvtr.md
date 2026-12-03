@@ -19,17 +19,19 @@ relations command
   -> traceability assertions
 ```
 
-`LifecycleOperation` keeps `*Id` values at the authoring boundary. The Java
-dispatcher resolves those IDs once to active lifecycle elements before it
-creates a `LifecycleRequest`; persisted lifecycle links, query results, and
-state-machine links are direct EReferences. State-machine transitions and
-entry/fallback states therefore point to their `StateMachineState` objects,
-not state-name strings.
+QVT authoring operations use the inherited `LifecycleRequest` EReferences for
+cross-entity links; only each operation's own `id` is a string. The dispatcher
+carries those EObject links into the stage-specific request. The text-script
+syntax remains an external ID-based interface, resolved to active lifecycle
+elements when requests are constructed. Persisted lifecycle links, query
+results, and state-machine links are direct EReferences. State-machine
+transitions and entry/fallback states therefore point to their
+`StateMachineState` objects, not state-name strings.
 
-When loading older `lifecycle.xmi` files, legacy ID-valued links and
-state-name endpoints are migrated to direct references in memory. Saving the
-workspace writes the current reference-based format; unknown or inactive
-legacy targets are rejected.
+When loading older `lifecycle.xmi` files, legacy ID-valued entity links,
+operation links, and state-name endpoints are migrated to direct references
+in memory. Saving the workspace writes the current reference-based format;
+unknown or inactive legacy targets are rejected.
 
 ## Authoring with QVT-O
 
@@ -90,7 +92,8 @@ and `DELETE` operations:
 - release and validation
 
 The stage-specific `qvt/relations/*.qvtr` files assert traceability such as
-requirement-to-domain/subsystem and implementation-to-entrypoint relations.
+requirement-to-stakeholder-need/domain/subsystem and
+implementation-to-entrypoint relations.
 The `relations` command runs QVT-R explicitly; it is not run automatically by
 `qvto`, `script`, or `crud`.
 

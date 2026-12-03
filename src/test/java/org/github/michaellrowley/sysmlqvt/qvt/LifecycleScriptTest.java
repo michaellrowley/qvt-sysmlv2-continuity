@@ -2,7 +2,9 @@ package org.github.michaellrowley.sysmlqvt.qvt;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EReference;
 
 import java.nio.file.Path;
 import java.nio.file.Files;
@@ -12,12 +14,26 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LifecycleScriptTest {
     @TempDir
     Path tempDir;
+
+    @Test
+    void qvtOperationsModelLinksAsEObjectReferences() {
+        EClass operation = LifecycleEcoreMetamodel.classFor(
+            LifecycleEcoreMetamodel.packageModel(),
+            "LifecycleOperation"
+        );
+
+        assertNull(operation.getEStructuralFeature("subsystemId"));
+        assertTrue(
+            operation.getEStructuralFeature("subsystemRef") instanceof EReference
+        );
+    }
 
     @Test
     void parsesSemanticStateMachine() {
@@ -381,6 +397,8 @@ validate
         assertTrue(
             stakeholderNeeds.contains("StakeholderNeedToConcern"));
         assertTrue(
+            requirements.contains("RequirementToStakeholderNeed"));
+        assertTrue(
             requirements.contains("RequirementToDomainOrSubsystem"));
         assertTrue(
             implementation.contains("CppImplementationToEntrypoint"));
@@ -515,6 +533,59 @@ validate
             "ENTRY-GENERATE-HEATER-COMMAND"
         );
         assertSame(entrypoint, entityReference(machine, "entrypointRef"));
+        EObject subsystem = activeEntity(store.workspace(), "SUB-THERMAL");
+        EObject behavior = activeEntity(
+            store.workspace(),
+            "BEH-HEATER-CONTROL"
+        );
+        EObject temperatureRequirement = activeEntity(
+            store.workspace(),
+            "REQ-TEMP-RANGE"
+        );
+        EObject sensorFaultRequirement = activeEntity(
+            store.workspace(),
+            "REQ-SENSOR-FAULT"
+        );
+        EObject safetyNeed = activeEntity(
+            store.workspace(),
+            "NEED-BMS-SAFETY"
+        );
+        EObject sensorNeed = activeEntity(
+            store.workspace(),
+            "NEED-BMS-SENSOR-FAULT"
+        );
+        assertSame(
+            safetyNeed,
+            eobjects(temperatureRequirement, "stakeholderNeedRefs").get(0)
+        );
+        assertSame(
+            sensorNeed,
+            eobjects(sensorFaultRequirement, "stakeholderNeedRefs").get(0)
+        );
+        assertSame(
+            subsystem,
+            eobjects(behavior, "subsystemRefs").get(0)
+        );
+        assertSame(
+            temperatureRequirement,
+            entityReference(behavior, "requirementRef")
+        );
+        assertSame(
+            subsystem,
+            eobjects(entrypoint, "subsystemRefs").get(0)
+        );
+        assertSame(
+            behavior,
+            entityReference(entrypoint, "behaviorRef")
+        );
+        assertSame(
+            temperatureRequirement,
+            entityReference(entrypoint, "requirementRef")
+        );
+        assertSame(
+            subsystem,
+            eobjects(temperatureRequirement, "subsystemRefs").get(0)
+        );
         EObject artifact = eobjects(store.workspace(), "cppArtifacts").stream()
             .filter(candidate ->
                 "SM-GEN-HEATER-COMMAND".equals(
@@ -551,7 +622,7 @@ validate
                 + "Battery_temperature_range"));
         assertTrue(requirements.contains(
             "requirement def <'REQ-SENSOR-FAULT'> "
-                + "Sensor_fault_safe_off"));
+                + "Sensor_fault_safe_off_REQ_SENSOR_FAULT"));
         assertFalse(requirements.contains("attribute id : String"));
         assertFalse(requirements.contains("attribute name : String"));
         assertTrue(requirements.contains(
@@ -565,7 +636,21 @@ validate
         assertTrue(requirements.contains(
             "private import 'Lifecycle Concept Of Operations'::*;"));
         assertTrue(requirements.contains(
+            "private import 'Lifecycle Stakeholder Needs'::*;"));
+        assertTrue(requirements.contains(
             "dependency REQ_TEMP_RANGE_conopsRef_CONOPS_BMS_THERMAL"));
+        assertTrue(requirements.contains(
+            "dependency REQ_TEMP_RANGE_stakeholderNeedRefs_"
+                + "NEED_BMS_SAFETY"));
+        assertTrue(requirements.contains(
+            "from Battery_temperature_range "
+                + "to Battery_safe_operating_range;"));
+        assertTrue(requirements.contains(
+            "dependency REQ_SENSOR_FAULT_stakeholderNeedRefs_"
+                + "NEED_BMS_SENSOR_FAULT"));
+        assertTrue(requirements.contains(
+            "from Sensor_fault_safe_off_REQ_SENSOR_FAULT "
+                + "to Sensor_fault_safe_off;"));
         assertTrue(requirements.contains(
             "from Battery_temperature_range to "));
         assertTrue(requirements.contains(
@@ -630,6 +715,21 @@ validate
         assertEquals("HOLD", entityString(persistedInitialState, "name"));
         assertTrue(eobjects(persistedMachine, "states")
             .contains(persistedInitialState));
+        EObject persistedTemperatureRequirement = activeEntity(
+            reloaded.workspace(),
+            "REQ-TEMP-RANGE"
+        );
+        EObject persistedSafetyNeed = activeEntity(
+            reloaded.workspace(),
+            "NEED-BMS-SAFETY"
+        );
+        assertSame(
+            persistedSafetyNeed,
+            eobjects(
+                persistedTemperatureRequirement,
+                "stakeholderNeedRefs"
+            ).get(0)
+        );
     }
 
     @Test
@@ -751,9 +851,11 @@ validate
                     <outputStates>ON</outputStates>
                     <transitionRules>OFF -&gt; ON when value &gt; 0.0</transitionRules>
                   </entities>
-                  <operations operator="CREATE" kind="STAKEHOLDER_NEED"
+                  <operations xsi:type="lifecycle:LifecycleOperation"
+                      operator="CREATE" kind="STAKEHOLDER_NEED"
                       id="NEED-LEGACY" parentId="DOMAIN-LEGACY"
-                      concernRef="CONCERN-LEGACY"/>
+                      concernId="CONCERN-LEGACY"
+                      subsystemId="SUBSYSTEM-LEGACY"/>
                   <traces id="TRACE-LEGACY" kind="test"
                       sourceRef="NEED-LEGACY"
                       targetRef="CONCERN-LEGACY" status="active"/>
@@ -808,6 +910,10 @@ validate
             entityReference(operation, "parentRef")
         );
         assertSame(concern, entityReference(operation, "concernRef"));
+        assertSame(
+            subsystem,
+            entityReference(operation, "subsystemRef")
+        );
         assertSame(need, entityReference(trace, "sourceRef"));
         assertSame(concern, entityReference(trace, "targetRef"));
         assertSame(concern, entityReference(artifact, "entrypointRef"));

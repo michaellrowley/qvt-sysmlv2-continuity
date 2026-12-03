@@ -41,7 +41,7 @@ package 'Lifecycle Component Verification' {
         from Low_temperature_requests_heat to Battery_Thermal_Component_Tests;
 
     dependency TC_SENSOR_FAULT_requirementRef_REQ_SENSOR_FAULT
-        from Sensor_fault_requests_safe_off to Sensor_fault_safe_off;
+        from Sensor_fault_requests_safe_off to Sensor_fault_safe_off_REQ_SENSOR_FAULT;
 
     dependency TC_SENSOR_FAULT_entrypointRef_ENTRY_GENERATE_HEATER_COMMAND
         from Sensor_fault_requests_safe_off to generate_heater_command;

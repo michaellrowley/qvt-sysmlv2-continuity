@@ -23,6 +23,30 @@ import java.util.List;
 import java.util.Map;
 
 public final class LifecycleQvtEngine {
+    private static final Map<String, String> REQUEST_REFERENCE_PROPERTIES =
+        Map.ofEntries(
+            Map.entry("concernRef", "concern"),
+            Map.entry("conopsRef", "conops"),
+            Map.entry("stakeholderNeedRefs", "stakeholder_needs"),
+            Map.entry("domainRef", "domain"),
+            Map.entry("subsystemRef", "subsystem"),
+            Map.entry("requirementRef", "requirement"),
+            Map.entry("behaviorRef", "behavior"),
+            Map.entry("entrypointRef", "entrypoint"),
+            Map.entry("cppImplementationRef", "cpp_implementation"),
+            Map.entry("buildTargetRef", "build_target"),
+            Map.entry("testSuiteRef", "test_suite"),
+            Map.entry("testCaseRef", "test_case"),
+            Map.entry("verificationPlanRef", "verification_plan"),
+            Map.entry("verificationEvidenceRef", "verification_evidence"),
+            Map.entry("validationScenarioRef", "validation_scenario"),
+            Map.entry("allocationRef", "allocation"),
+            Map.entry("deploymentRef", "deployment"),
+            Map.entry("baselineRef", "baseline"),
+            Map.entry("releaseRef", "release"),
+            Map.entry("changeRequestRef", "change_request")
+        );
+
     public record Result(
         boolean successful,
         String diagnostic,
@@ -43,6 +67,20 @@ public final class LifecycleQvtEngine {
         List<LifecycleOperation> operations,
         boolean dryRun
     ) {
+        return execute(
+            store,
+            operations,
+            dryRun,
+            new IdentityHashMap<>()
+        );
+    }
+
+    private Result execute(
+        LifecycleStore store,
+        List<LifecycleOperation> operations,
+        boolean dryRun,
+        Map<EObject, EObject> referenceAliases
+    ) {
         if (operations.size() > 1) {
             List<String> refs = new ArrayList<>();
             for (LifecycleOperation operation : operations) {
@@ -50,7 +88,8 @@ public final class LifecycleQvtEngine {
                     execute(
                         store,
                         List.of(operation),
-                        dryRun
+                        dryRun,
+                        referenceAliases
                     );
                 if (!one.successful()) {
                     return one;
@@ -106,7 +145,11 @@ public final class LifecycleQvtEngine {
         try {
             clear(workspace, "operations");
             list(workspace, "operations").add(
-                createOperationRequest(workspace, operation)
+                createOperationRequest(
+                    workspace,
+                    operation,
+                    referenceAliases
+                )
             );
         } catch (IllegalArgumentException exception) {
             return new Result(
@@ -213,6 +256,13 @@ public final class LifecycleQvtEngine {
             }
 
             rebindRevisionReferences(workspace);
+            if (successful) {
+                registerOperationEntityAlias(
+                    workspace,
+                    operation,
+                    referenceAliases
+                );
+            }
             validateActiveReferences(workspace);
             if (!dryRun) {
                 store.save();
@@ -237,7 +287,8 @@ public final class LifecycleQvtEngine {
 
     private static EObject createOperationRequest(
         EObject workspace,
-        LifecycleOperation operation
+        LifecycleOperation operation,
+        Map<EObject, EObject> referenceAliases
     ) {
         EPackage pkg =
             LifecycleEcoreMetamodel.packageModel();
@@ -252,70 +303,44 @@ public final class LifecycleQvtEngine {
         set(request, "operator", operation.operator());
         set(request, "kind", operation.kind());
         set(request, "id", operation.id());
-        set(request, "parentRef",
-            resolveEntityRef(workspace, operation.parentId()));
         set(request, "name", operation.name());
-        set(request, "concernRef",
-            resolveEntityRef(workspace, operation.property("concern")));
-        set(request, "conopsRef",
-            resolveEntityRef(workspace, operation.property("conops")));
-        setReferenceList(
-            request,
-            "stakeholderNeedRefs",
-            resolveEntityRefs(
-                workspace,
-                operation.property("stakeholder_needs")
-            )
-        );
-        set(request, "domainRef",
-            resolveEntityRef(workspace, operation.property("domain")));
-        set(request, "subsystemRef",
-            resolveEntityRef(workspace, operation.property("subsystem")));
-        set(request, "requirementRef",
-            resolveEntityRef(workspace, operation.property("requirement")));
-        set(request, "behaviorRef",
-            resolveEntityRef(workspace, operation.property("behavior")));
-        set(request, "entrypointRef",
-            resolveEntityRef(workspace, operation.property("entrypoint")));
-        set(request, "cppImplementationRef",
-            resolveEntityRef(
-                workspace,
-                operation.property("cpp_implementation")
-            ));
-        set(request, "buildTargetRef",
-            resolveEntityRef(workspace, operation.property("build_target")));
-        set(request, "testSuiteRef",
-            resolveEntityRef(workspace, operation.property("test_suite")));
-        set(request, "testCaseRef",
-            resolveEntityRef(workspace, operation.property("test_case")));
-        set(request, "verificationPlanRef",
-            resolveEntityRef(
-                workspace,
-                operation.property("verification_plan")
-            ));
-        set(request, "verificationEvidenceRef",
-            resolveEntityRef(
-                workspace,
-                operation.property("verification_evidence")
-            ));
-        set(request, "validationScenarioRef",
-            resolveEntityRef(
-                workspace,
-                operation.property("validation_scenario")
-            ));
-        set(request, "allocationRef",
-            resolveEntityRef(workspace, operation.property("allocation")));
-        set(request, "deploymentRef",
-            resolveEntityRef(workspace, operation.property("deployment")));
-        set(request, "baselineRef",
-            resolveEntityRef(workspace, operation.property("baseline")));
-        set(request, "releaseRef",
-            resolveEntityRef(workspace, operation.property("release")));
-        set(request, "changeRequestRef",
-            resolveEntityRef(
-                workspace,
-                operation.property("change_request")
-            ));
+        for (EReference feature : request.eClass().getEAllReferences()) {
+            if (feature.isContainment()) {
+                continue;
+            }
+            String featureName = feature.getName();
+            String propertyName =
+                REQUEST_REFERENCE_PROPERTIES.get(featureName);
+            if (feature.isMany()) {
+                setReferenceList(
+                    request,
+                    featureName,
+                    resolveRequestReferences(
+                        workspace,
+                        operation,
+                        featureName,
+                        propertyName,
+                        referenceAliases
+                    )
+                );
+            } else {
+                String fallbackId = "parentRef".equals(featureName)
+                    ? operation.parentId()
+                    : null;
+                set(
+                    request,
+                    featureName,
+                    resolveRequestReference(
+                        workspace,
+                        operation,
+                        featureName,
+                        propertyName,
+                        fallbackId,
+                        referenceAliases
+                    )
+                );
+            }
+        }
         set(request, "statement",
             operation.property("statement"));
         set(request, "constraintExpression",
@@ -619,6 +644,115 @@ public final class LifecycleQvtEngine {
             );
         }
         return state;
+    }
+
+    private static EObject resolveRequestReference(
+        EObject workspace,
+        LifecycleOperation operation,
+        String featureName,
+        String propertyName,
+        String fallbackId,
+        Map<EObject, EObject> referenceAliases
+    ) {
+        List<EObject> directReferences = operation.references(featureName);
+        if (directReferences.size() > 1) {
+            throw new IllegalArgumentException(
+                "Expected one direct reference for " + featureName
+            );
+        }
+        if (!directReferences.isEmpty()) {
+            return resolveDirectReference(
+                workspace,
+                directReferences.get(0),
+                referenceAliases
+            );
+        }
+        String referenceId = propertyName == null
+            ? fallbackId
+            : operation.property(propertyName);
+        return resolveEntityRef(workspace, referenceId);
+    }
+
+    private static List<EObject> resolveRequestReferences(
+        EObject workspace,
+        LifecycleOperation operation,
+        String featureName,
+        String propertyName,
+        Map<EObject, EObject> referenceAliases
+    ) {
+        List<EObject> directReferences = operation.references(featureName);
+        if (!directReferences.isEmpty()) {
+            return directReferences.stream()
+                .map(target -> resolveDirectReference(
+                    workspace,
+                    target,
+                    referenceAliases
+                ))
+                .toList();
+        }
+        return resolveEntityRefs(
+            workspace,
+            propertyName == null
+                ? null
+                : operation.property(propertyName)
+        );
+    }
+
+    private static EObject resolveDirectReference(
+        EObject workspace,
+        EObject target,
+        Map<EObject, EObject> referenceAliases
+    ) {
+        EObject alias = referenceAliases.get(target);
+        if (alias != null) {
+            return alias;
+        }
+        for (EObject entity : list(workspace, "entities")) {
+            if (entity == target) {
+                if (isCurrentEntity(entity)) {
+                    return entity;
+                }
+                return resolveEntityRef(workspace, string(entity, "id"));
+            }
+        }
+        if (target.eIsProxy()) {
+            throw new IllegalArgumentException(
+                "Direct lifecycle reference is unresolved"
+            );
+        }
+        String id = string(target, "id");
+        if (id == null || id.isBlank()) {
+            throw new IllegalArgumentException(
+                "Direct lifecycle reference has no active target identity"
+            );
+        }
+        return resolveEntityRef(workspace, id);
+    }
+
+    private static void registerOperationEntityAlias(
+        EObject workspace,
+        LifecycleOperation operation,
+        Map<EObject, EObject> referenceAliases
+    ) {
+        if (!"CREATE".equals(operation.operator())
+            && !"UPDATE".equals(operation.operator())
+            && !"IMPLEMENT_STATE_MACHINE".equals(operation.operator())) {
+            return;
+        }
+        EObject payload = operation.entity();
+        if (payload == null) {
+            return;
+        }
+        String id = string(payload, "id");
+        if (id == null || id.isBlank()) {
+            throw new IllegalArgumentException(
+                "Lifecycle entity payload must have an ID"
+            );
+        }
+        EObject activeEntity = resolveEntityRef(workspace, id);
+        if (payload != activeEntity) {
+            referenceAliases.put(payload, activeEntity);
+        }
     }
 
     private static EObject resolveEntityRef(
