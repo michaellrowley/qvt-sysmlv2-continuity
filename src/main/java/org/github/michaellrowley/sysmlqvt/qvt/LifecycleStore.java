@@ -606,6 +606,10 @@ public final class LifecycleStore {
             "String",
             status == null ? "active" : status
         );
+        if ("CONNECTION".equals(kind)) {
+            body.append("    end source : Ports::Port;\n")
+                .append("    end target : Ports::Port;\n");
+        }
         if ("REQUIREMENT".equals(kind)) {
             appendConstraintClause(entity, body, true);
         }
@@ -985,6 +989,7 @@ public final class LifecycleStore {
             case "CONSTRAINT" -> "constraint def";
             case "INTERFACE" -> "interface def";
             case "PORT" -> "port def";
+            case "CONNECTION" -> "connection def";
             case "DATA_TYPE" -> "attribute def";
             case "DOMAIN", "SUBSYSTEM", "COMPONENT", "MODULE",
                  "BUILD_TARGET" -> "part def";

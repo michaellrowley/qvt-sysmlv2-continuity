@@ -219,6 +219,15 @@ package 'Lifecycle Behavior' {
                     ),
                     new LifecycleOperation(
                         "CREATE",
+                        "CONNECTION",
+                        "CONNECTION-PILOT",
+                        null,
+                        "ThermalConnection",
+                        Map.of(),
+                        5
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
                         "CONSTRAINT",
                         "CONSTRAINT-PILOT",
                         null,
@@ -231,7 +240,7 @@ package 'Lifecycle Behavior' {
                             "constraint_variables",
                             "temperatureC:Real"
                         ),
-                        5
+                        6
                     ),
                     new LifecycleOperation(
                         "CREATE",
@@ -244,7 +253,7 @@ package 'Lifecycle Behavior' {
                             "calculate(temperatureC: Real, "
                                 + "sensorValid: Boolean): Boolean"
                         ),
-                        6
+                        7
                     )
                 )
             );

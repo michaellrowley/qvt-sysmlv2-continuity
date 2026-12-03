@@ -1057,6 +1057,7 @@ public final class LifecycleQvtEngine {
             "MODULE",
             "INTERFACE",
             "PORT",
+            "CONNECTION",
             "ALLOCATION"
         ).contains(kind)) {
             return "SystemArchitectureCrud.qvto";

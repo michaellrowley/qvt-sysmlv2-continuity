@@ -125,6 +125,7 @@ class LifecycleScriptTest {
             Map.entry("ENTRYPOINT", "action def"),
             Map.entry("DATA_TYPE", "attribute def"),
             Map.entry("CPP_IMPLEMENTATION", "state def"),
+            Map.entry("CONNECTION", "connection def"),
             Map.entry("BUILD_TARGET", "part def"),
             Map.entry("TEST_SUITE", "verification def"),
             Map.entry("TEST_CASE", "verification def"),
@@ -225,6 +226,10 @@ class LifecycleScriptTest {
                 kind + " should have a root part usage"
             );
         }
+        assertTrue(generatedText.contains(
+            "end source : Ports::Port;"));
+        assertTrue(generatedText.contains(
+            "end target : Ports::Port;"));
     }
 
     @Test
@@ -256,6 +261,19 @@ class LifecycleScriptTest {
             "No explicit SysML definition mapping for lifecycle kind "
                 + "UNKNOWN_KIND"
         ));
+    }
+
+    @Test
+    void parsesConnectionLifecycleKind() {
+        LifecycleScript script =
+            new LifecycleScriptParser().parse("""
+script "Connection" {
+create connection CONN-TEST
+}
+""");
+        assertTrue(script.diagnostics().isEmpty(),
+            script.diagnostics().toString());
+        assertEquals("CONNECTION", script.operations().get(0).kind());
     }
 
     @Test
