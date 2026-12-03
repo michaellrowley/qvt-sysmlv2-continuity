@@ -2,7 +2,7 @@ modeltype LIFECYCLE uses lifecycle('urn:qvt:lifecycle');
 
 transformation VerificationCrud(inout lifecycle : LIFECYCLE);
 
-mapping LifecycleOperation::createVerificationEntity() : LifecycleEntity {
+mapping LifecycleRequest::createVerificationEntity() : LifecycleEntity {
   id := self.id;
   kind := self.kind;
   activityId :=
@@ -39,7 +39,7 @@ mapping LifecycleEntity::readVerificationEntity() : LifecycleEntity {
 }
 
 mapping LifecycleEntity::updateVerificationEntity(
-  txn : LifecycleOperation
+  txn : LifecycleRequest
 ) : LifecycleEntity {
   id := self.id;
   kind := self.kind;
@@ -96,7 +96,7 @@ mapping LifecycleEntity::deleteVerificationEntity() : LifecycleEntity {
 main() {
   var workspace : LifecycleWorkspace :=
     lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
-  var txn : LifecycleOperation :=
+  var txn : LifecycleRequest :=
     workspace.operations->asSequence()->first();
   workspace.result.success := false;
   workspace.result.diagnostic := '';
@@ -117,7 +117,7 @@ main() {
     )->forEach(entity) {
       var read : LifecycleEntity :=
         entity.map readVerificationEntity();
-      workspace.result.resultEntityRefs += read.id;
+      workspace.result.resultEntityRefs += entity;
     };
     workspace.result.success := true;
   } endif;

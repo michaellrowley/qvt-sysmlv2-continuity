@@ -7,28 +7,40 @@ transformation VerificationReleaseTraceability(
   top relation VerificationEvidenceToPlanAndTest
   {
     evidenceId : String;
-    verificationPlanRef : String;
-    testCaseRef : String;
 
     domain lifecycle evidence : LifecycleEntity
     {
       id = evidenceId,
       kind = 'VERIFICATION_EVIDENCE',
-      verificationPlanRef = verificationPlanRef,
-      testCaseRef = testCaseRef
+      verificationPlanRef = verificationPlan,
+      testCaseRef = testCase
+    };
+    domain lifecycle verificationPlan : LifecycleEntity
+    {
+      kind = 'VERIFICATION_PLAN',
+      status = 'active'
+    };
+    domain lifecycle testCase : LifecycleEntity
+    {
+      kind = 'TEST_CASE',
+      status = 'active'
     };
   }
 
   top relation ReleaseToBuildTarget
   {
     releaseId : String;
-    buildTargetRef : String;
 
     domain lifecycle release : LifecycleEntity
     {
       id = releaseId,
       kind = 'RELEASE',
-      buildTargetRef = buildTargetRef
+      buildTargetRef = buildTarget
+    };
+    domain lifecycle buildTarget : LifecycleEntity
+    {
+      kind = 'BUILD_TARGET',
+      status = 'active'
     };
   }
 }

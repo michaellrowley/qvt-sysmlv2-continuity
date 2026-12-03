@@ -2,7 +2,7 @@ modeltype LIFECYCLE uses lifecycle('urn:qvt:lifecycle');
 
 transformation RequirementsCrud(inout lifecycle : LIFECYCLE);
 
-mapping LifecycleOperation::createRequirement() : Requirement {
+mapping LifecycleRequest::createRequirement() : Requirement {
   id := self.id;
   kind := 'REQUIREMENT';
   activityId := 'system-requirements';
@@ -16,7 +16,7 @@ mapping LifecycleOperation::createRequirement() : Requirement {
   revision := 1;
 }
 
-mapping LifecycleOperation::createConstraint() : LifecycleEntity {
+mapping LifecycleRequest::createConstraint() : LifecycleEntity {
   id := self.id;
   kind := 'CONSTRAINT';
   activityId := 'system-requirements';
@@ -42,7 +42,7 @@ mapping LifecycleEntity::readRequirementEntity() : LifecycleEntity {
 }
 
 mapping Requirement::updateRequirementEntity(
-  txn : LifecycleOperation
+  txn : LifecycleRequest
 ) : Requirement {
   id := self.id;
   kind := self.kind;
@@ -92,7 +92,7 @@ mapping Requirement::deleteRequirementEntity() : Requirement {
 }
 
 mapping LifecycleEntity::updateConstraintEntity(
-  txn : LifecycleOperation
+  txn : LifecycleRequest
 ) : LifecycleEntity {
   id := self.id;
   kind := self.kind;
@@ -119,7 +119,7 @@ mapping LifecycleEntity::deleteConstraintEntity() : LifecycleEntity {
 main() {
   var workspace : LifecycleWorkspace :=
     lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
-  var txn : LifecycleOperation :=
+  var txn : LifecycleRequest :=
     workspace.operations->asSequence()->first();
   workspace.result.success := false;
   workspace.result.diagnostic := '';
@@ -141,7 +141,7 @@ main() {
     )->forEach(entity) {
       var read : LifecycleEntity :=
         entity.map readRequirementEntity();
-      workspace.result.resultEntityRefs += read.id;
+      workspace.result.resultEntityRefs += entity;
     };
     workspace.result.success := true;
   } endif;

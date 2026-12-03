@@ -2,7 +2,7 @@ modeltype LIFECYCLE uses lifecycle('urn:qvt:lifecycle');
 
 transformation StakeholderNeedsCrud(inout lifecycle : LIFECYCLE);
 
-mapping LifecycleOperation::createConcern() : LifecycleEntity {
+mapping LifecycleRequest::createConcern() : LifecycleEntity {
   id := self.id;
   kind := 'CONCERN';
   activityId := 'stakeholder-needs';
@@ -11,7 +11,7 @@ mapping LifecycleOperation::createConcern() : LifecycleEntity {
   revision := 1;
 }
 
-mapping LifecycleOperation::createStakeholderNeed() : LifecycleEntity {
+mapping LifecycleRequest::createStakeholderNeed() : LifecycleEntity {
   id := self.id;
   kind := 'STAKEHOLDER_NEED';
   activityId := 'stakeholder-needs';
@@ -21,7 +21,7 @@ mapping LifecycleOperation::createStakeholderNeed() : LifecycleEntity {
   revision := 1;
 }
 
-mapping LifecycleOperation::createChangeRequest() : LifecycleEntity {
+mapping LifecycleRequest::createChangeRequest() : LifecycleEntity {
   id := self.id;
   kind := 'CHANGE_REQUEST';
   activityId := 'operations-maintenance';
@@ -44,7 +44,7 @@ mapping LifecycleEntity::readStakeholderEntity() : LifecycleEntity {
 }
 
 mapping LifecycleEntity::updateStakeholderEntity(
-  txn : LifecycleOperation
+  txn : LifecycleRequest
 ) : LifecycleEntity {
   id := self.id;
   kind := self.kind;
@@ -76,7 +76,7 @@ mapping LifecycleEntity::deleteStakeholderEntity() : LifecycleEntity {
 main() {
   var workspace : LifecycleWorkspace :=
     lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
-  var txn : LifecycleOperation :=
+  var txn : LifecycleRequest :=
     workspace.operations->asSequence()->first();
   workspace.result.success := false;
   workspace.result.diagnostic := '';
@@ -102,7 +102,7 @@ main() {
     )->forEach(entity) {
       var read : LifecycleEntity :=
         entity.map readStakeholderEntity();
-      workspace.result.resultEntityRefs += read.id;
+      workspace.result.resultEntityRefs += entity;
     };
     workspace.result.success := true;
   } endif;

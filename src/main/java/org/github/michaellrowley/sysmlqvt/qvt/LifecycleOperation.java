@@ -1,5 +1,7 @@
 package org.github.michaellrowley.sysmlqvt.qvt;
 
+import org.eclipse.emf.ecore.EObject;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -10,8 +12,21 @@ public record LifecycleOperation(
     String parentId,
     String name,
     Map<String, String> properties,
-    int line
+    int line,
+    EObject entity
 ) {
+    public LifecycleOperation(
+        String operator,
+        String kind,
+        String id,
+        String parentId,
+        String name,
+        Map<String, String> properties,
+        int line
+    ) {
+        this(operator, kind, id, parentId, name, properties, line, null);
+    }
+
     public LifecycleOperation {
         properties = properties == null
             ? new LinkedHashMap<>()

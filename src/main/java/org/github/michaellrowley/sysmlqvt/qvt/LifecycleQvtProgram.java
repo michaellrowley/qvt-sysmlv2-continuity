@@ -73,32 +73,32 @@ public final class LifecycleQvtProgram {
 
     private static LifecycleOperation toOperation(EObject request) {
         Map<String, String> properties = new LinkedHashMap<>();
-        put(properties, "concern", string(request, "concernRef"));
-        put(properties, "conops", string(request, "conopsRef"));
+        put(properties, "concern", string(request, "concernId"));
+        put(properties, "conops", string(request, "conopsId"));
         put(properties, "stakeholder_needs",
-            String.join(",", strings(request, "stakeholderNeedRefs")));
-        put(properties, "domain", string(request, "domainRef"));
-        put(properties, "subsystem", string(request, "subsystemRef"));
-        put(properties, "requirement", string(request, "requirementRef"));
-        put(properties, "behavior", string(request, "behaviorRef"));
-        put(properties, "entrypoint", string(request, "entrypointRef"));
+            String.join(",", strings(request, "stakeholderNeedIds")));
+        put(properties, "domain", string(request, "domainId"));
+        put(properties, "subsystem", string(request, "subsystemId"));
+        put(properties, "requirement", string(request, "requirementId"));
+        put(properties, "behavior", string(request, "behaviorId"));
+        put(properties, "entrypoint", string(request, "entrypointId"));
         put(properties, "cpp_implementation",
-            string(request, "cppImplementationRef"));
-        put(properties, "build_target", string(request, "buildTargetRef"));
-        put(properties, "test_suite", string(request, "testSuiteRef"));
-        put(properties, "test_case", string(request, "testCaseRef"));
+            string(request, "cppImplementationId"));
+        put(properties, "build_target", string(request, "buildTargetId"));
+        put(properties, "test_suite", string(request, "testSuiteId"));
+        put(properties, "test_case", string(request, "testCaseId"));
         put(properties, "verification_plan",
-            string(request, "verificationPlanRef"));
+            string(request, "verificationPlanId"));
         put(properties, "verification_evidence",
-            string(request, "verificationEvidenceRef"));
+            string(request, "verificationEvidenceId"));
         put(properties, "validation_scenario",
-            string(request, "validationScenarioRef"));
-        put(properties, "allocation", string(request, "allocationRef"));
-        put(properties, "deployment", string(request, "deploymentRef"));
-        put(properties, "baseline", string(request, "baselineRef"));
-        put(properties, "release", string(request, "releaseRef"));
+            string(request, "validationScenarioId"));
+        put(properties, "allocation", string(request, "allocationId"));
+        put(properties, "deployment", string(request, "deploymentId"));
+        put(properties, "baseline", string(request, "baselineId"));
+        put(properties, "release", string(request, "releaseId"));
         put(properties, "change_request",
-            string(request, "changeRequestRef"));
+            string(request, "changeRequestId"));
         put(properties, "statement", string(request, "statement"));
         put(properties, "constraint",
             string(request, "constraintExpression"));
@@ -108,8 +108,6 @@ public final class LifecycleQvtProgram {
         put(properties, "language", string(request, "language"));
         put(properties, "functionName", string(request, "functionName"));
         put(properties, "outputType", string(request, "outputType"));
-        put(properties, "initialState", string(request, "initialState"));
-        put(properties, "fallbackState", string(request, "fallbackState"));
         put(properties, "expected", string(request, "expected"));
         put(properties, "result", string(request, "result"));
 
@@ -124,30 +122,7 @@ public final class LifecycleQvtProgram {
                 string(entity, "functionName"));
             putIfAbsent(properties, "outputType",
                 string(entity, "outputType"));
-            putIfAbsent(properties, "initialState",
-                string(entity, "initialState"));
             putIfAbsent(properties, "language", string(entity, "language"));
-            if ("StateMachine".equals(entity.eClass().getName())) {
-                properties.put("inputParameters",
-                    String.join("\n", list(entity, "inputs").stream()
-                        .map(input -> string(input, "name") + ":"
-                            + string(input, "type"))
-                        .toList()));
-                properties.put("outputStates",
-                    String.join("\n", list(entity, "states").stream()
-                        .map(state -> string(state, "name"))
-                        .toList()));
-                properties.put("transitionRules",
-                    String.join("\n",
-                        list(entity, "transitions").stream()
-                            .map(transition ->
-                                string(transition, "sourceState")
-                                    + " -> "
-                                    + string(transition, "targetState")
-                                    + " when "
-                                    + string(transition, "guard"))
-                            .toList()));
-            }
         }
 
         return new LifecycleOperation(
@@ -157,7 +132,8 @@ public final class LifecycleQvtProgram {
             string(request, "parentId"),
             string(request, "name"),
             properties,
-            integer(request, "line")
+            integer(request, "line"),
+            entity
         );
     }
 

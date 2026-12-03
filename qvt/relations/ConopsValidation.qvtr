@@ -7,30 +7,32 @@ transformation ConopsValidationTraceability(
   top relation ConopsToStakeholderNeeds
   {
     conopsId : String;
-    stakeholderNeedRef : String;
 
     domain lifecycle conops : LifecycleEntity
     {
       id = conopsId,
       kind = 'CONOPS',
-      stakeholderNeedRefs = stakeholderNeedRef
+      stakeholderNeedRefs = stakeholderNeed
+    };
+    domain lifecycle stakeholderNeed : LifecycleEntity
+    {
+      kind = 'STAKEHOLDER_NEED',
+      status = 'active'
     };
   }
 
   top relation ValidationScenarioToConops
   {
     scenarioId : String;
-    conopsRef : String;
 
     domain lifecycle scenario : LifecycleEntity
     {
       id = scenarioId,
       kind = 'VALIDATION_SCENARIO',
-      conopsRef = conopsRef
+      conopsRef = conops
     };
     domain lifecycle conops : LifecycleEntity
     {
-      id = conopsRef,
       kind = 'CONOPS',
       status = 'active'
     };

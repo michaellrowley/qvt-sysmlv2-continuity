@@ -3,6 +3,7 @@ package org.github.michaellrowley.sysmlqvt.qvt;
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.m2m.qvt.oml.BasicModelExtent;
 import org.eclipse.m2m.qvt.oml.ExecutionContextImpl;
@@ -16,7 +17,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class LifecycleQvtEngine {
     public record Result(
@@ -74,16 +78,7 @@ public final class LifecycleQvtEngine {
             operations.get(0);
         if ("IMPLEMENT_STATE_MACHINE".equals(operation.operator())) {
             try {
-                new CppStateMachineEmitter().generate(
-                    operation.property("language"),
-                    "Generated.hpp",
-                    operation.property("outputType"),
-                    operation.property("initialState"),
-                    operation.property("functionName"),
-                    lines(operation.property("inputParameters")),
-                    lines(operation.property("outputStates")),
-                    lines(operation.property("transitionRules"))
-                );
+                validateStateMachine(operation);
             } catch (IllegalArgumentException exception) {
                 return new Result(
                     false,
@@ -108,19 +103,24 @@ public final class LifecycleQvtEngine {
         }
 
         EObject workspace = store.workspace();
-        clear(workspace, "operations");
-        list(workspace, "operations").add(
-            createOperationRequest(workspace, operation)
-        );
+        try {
+            clear(workspace, "operations");
+            list(workspace, "operations").add(
+                createOperationRequest(workspace, operation)
+            );
+        } catch (IllegalArgumentException exception) {
+            return new Result(
+                false,
+                "Invalid lifecycle reference: " + exception.getMessage(),
+                List.of(),
+                List.of()
+            );
+        }
 
         EObject result = only(workspace, "result");
         set(result, "success", false);
         set(result, "diagnostic", "");
-        setStringList(
-            result,
-            "resultEntityRefs",
-            List.of()
-        );
+        setReferenceList(result, "resultEntityRefs", List.of());
         setStringList(
             result,
             "outputPaths",
@@ -203,11 +203,7 @@ public final class LifecycleQvtEngine {
                 );
             String diagnostic =
                 string(result, "diagnostic");
-            List<String> refs =
-                stringList(
-                    result,
-                    "resultEntityRefs"
-                );
+            List<String> refs = referenceIds(result, "resultEntityRefs");
             if (successful
                 && (refs == null || refs.isEmpty())
                 && !"REQUEST".equals(operation.operator())
@@ -216,6 +212,8 @@ public final class LifecycleQvtEngine {
                 refs = List.of(operation.id());
             }
 
+            rebindRevisionReferences(workspace);
+            validateActiveReferences(workspace);
             if (!dryRun) {
                 store.save();
                 store.writeDerivedFiles(refs);
@@ -248,57 +246,76 @@ public final class LifecycleQvtEngine {
                 .create(
                     LifecycleEcoreMetamodel.classFor(
                         pkg,
-                        "LifecycleOperation"
+                        "LifecycleRequest"
                     )
                 );
         set(request, "operator", operation.operator());
         set(request, "kind", operation.kind());
         set(request, "id", operation.id());
-        set(request, "parentId", operation.parentId());
+        set(request, "parentRef",
+            resolveEntityRef(workspace, operation.parentId()));
         set(request, "name", operation.name());
         set(request, "concernRef",
-            ref(operation.property("concern")));
+            resolveEntityRef(workspace, operation.property("concern")));
         set(request, "conopsRef",
-            ref(operation.property("conops")));
-        setStringList(
+            resolveEntityRef(workspace, operation.property("conops")));
+        setReferenceList(
             request,
             "stakeholderNeedRefs",
-            refs(operation.property("stakeholder_needs"))
+            resolveEntityRefs(
+                workspace,
+                operation.property("stakeholder_needs")
+            )
         );
         set(request, "domainRef",
-            ref(operation.property("domain")));
+            resolveEntityRef(workspace, operation.property("domain")));
         set(request, "subsystemRef",
-            ref(operation.property("subsystem")));
+            resolveEntityRef(workspace, operation.property("subsystem")));
         set(request, "requirementRef",
-            ref(operation.property("requirement")));
+            resolveEntityRef(workspace, operation.property("requirement")));
         set(request, "behaviorRef",
-            ref(operation.property("behavior")));
+            resolveEntityRef(workspace, operation.property("behavior")));
         set(request, "entrypointRef",
-            ref(operation.property("entrypoint")));
+            resolveEntityRef(workspace, operation.property("entrypoint")));
         set(request, "cppImplementationRef",
-            ref(operation.property("cpp_implementation")));
+            resolveEntityRef(
+                workspace,
+                operation.property("cpp_implementation")
+            ));
         set(request, "buildTargetRef",
-            ref(operation.property("build_target")));
+            resolveEntityRef(workspace, operation.property("build_target")));
         set(request, "testSuiteRef",
-            ref(operation.property("test_suite")));
+            resolveEntityRef(workspace, operation.property("test_suite")));
         set(request, "testCaseRef",
-            ref(operation.property("test_case")));
+            resolveEntityRef(workspace, operation.property("test_case")));
         set(request, "verificationPlanRef",
-            ref(operation.property("verification_plan")));
+            resolveEntityRef(
+                workspace,
+                operation.property("verification_plan")
+            ));
         set(request, "verificationEvidenceRef",
-            ref(operation.property("verification_evidence")));
+            resolveEntityRef(
+                workspace,
+                operation.property("verification_evidence")
+            ));
         set(request, "validationScenarioRef",
-            ref(operation.property("validation_scenario")));
+            resolveEntityRef(
+                workspace,
+                operation.property("validation_scenario")
+            ));
         set(request, "allocationRef",
-            ref(operation.property("allocation")));
+            resolveEntityRef(workspace, operation.property("allocation")));
         set(request, "deploymentRef",
-            ref(operation.property("deployment")));
+            resolveEntityRef(workspace, operation.property("deployment")));
         set(request, "baselineRef",
-            ref(operation.property("baseline")));
+            resolveEntityRef(workspace, operation.property("baseline")));
         set(request, "releaseRef",
-            ref(operation.property("release")));
+            resolveEntityRef(workspace, operation.property("release")));
         set(request, "changeRequestRef",
-            ref(operation.property("change_request")));
+            resolveEntityRef(
+                workspace,
+                operation.property("change_request")
+            ));
         set(request, "statement",
             operation.property("statement"));
         set(request, "constraintExpression",
@@ -313,35 +330,71 @@ public final class LifecycleQvtEngine {
             operation.property("functionName"));
         set(request, "outputType",
             operation.property("outputType"));
-        set(request, "initialState",
-            operation.property("initialState"));
-        set(request, "fallbackState",
-            operation.property("fallbackState"));
-        setStringList(
-            request,
-            "inputParameters",
-            lines(operation.property("inputParameters"))
-        );
-        setStringList(
-            request,
-            "outputStates",
-            lines(operation.property("outputStates"))
-        );
-        setStringList(
-            request,
-            "transitionRules",
-            lines(operation.property("transitionRules"))
-        );
         set(request, "expected",
             operation.property("expected"));
         set(request, "result",
             operation.property("result"));
         set(request, "line", operation.line());
-        if ("IMPLEMENT_STATE_MACHINE".equals(operation.operator())) {
-            set(request, "entity",
-                createStateMachinePayload(pkg, operation));
+        EObject entity = operation.entity();
+        if (entity == null
+            && ("IMPLEMENT_STATE_MACHINE".equals(operation.operator())
+                || ("UPDATE".equals(operation.operator())
+                    && "CPP_IMPLEMENTATION".equals(operation.kind())))) {
+            entity = createStateMachinePayload(pkg, operation);
+        }
+        if (entity != null) {
+            set(request, "entity", entity);
         }
         return request;
+    }
+
+    private static void validateStateMachine(LifecycleOperation operation) {
+        EObject machine = operation.entity();
+        if (machine == null) {
+            new CppStateMachineEmitter().generate(
+                operation.property("language"),
+                "Generated.hpp",
+                operation.property("outputType"),
+                operation.property("initialState"),
+                operation.property("functionName"),
+                lines(operation.property("inputParameters")),
+                lines(operation.property("outputStates")),
+                lines(operation.property("transitionRules"))
+            );
+            return;
+        }
+        if (!"StateMachine".equals(machine.eClass().getName())) {
+            throw new IllegalArgumentException(
+                "Expected a StateMachine payload"
+            );
+        }
+
+        List<String> inputs = list(machine, "inputs").stream()
+            .map(input -> string(input, "name") + ":"
+                + string(input, "type"))
+            .toList();
+        List<String> states = list(machine, "states").stream()
+            .map(state -> string(state, "name"))
+            .toList();
+        List<String> transitions = list(machine, "transitions").stream()
+            .map(transition -> stateName(reference(transition, "sourceState"))
+                + " -> "
+                + stateName(reference(transition, "targetState"))
+                + " when " + string(transition, "guard"))
+            .toList();
+        new CppStateMachineEmitter().generate(
+            operation.property("language", string(machine, "language")),
+            "Generated.hpp",
+            operation.property("outputType", string(machine, "outputType")),
+            stateName(reference(machine, "initialState")),
+            operation.property(
+                "functionName",
+                string(machine, "functionName")
+            ),
+            inputs,
+            states,
+            transitions
+        );
     }
 
     private static EObject createStateMachinePayload(
@@ -354,14 +407,10 @@ public final class LifecycleQvtEngine {
         set(machine, "id", operation.id());
         set(machine, "kind", "CPP_IMPLEMENTATION");
         set(machine, "activityId", "software-implementation");
-        set(machine, "entrypointRef",
-            ref(operation.property("entrypoint")));
         set(machine, "language", operation.property("language"));
         set(machine, "functionName",
             operation.property("functionName"));
         set(machine, "outputType", operation.property("outputType"));
-        set(machine, "initialState",
-            operation.property("initialState"));
 
         for (String declaration :
             lines(operation.property("inputParameters"))) {
@@ -377,10 +426,11 @@ public final class LifecycleQvtEngine {
                     "StateMachineInput"
                 )
             );
-            set(input, "name", parts[0]);
-            set(input, "type", parts[1]);
+            set(input, "name", parts[0].trim());
+            set(input, "type", parts[1].trim());
             list(machine, "inputs").add(input);
         }
+        Map<String, EObject> statesByName = new HashMap<>();
         for (String name : lines(operation.property("outputStates"))) {
             EObject state = pkg.getEFactoryInstance().create(
                 LifecycleEcoreMetamodel.classFor(
@@ -389,8 +439,17 @@ public final class LifecycleQvtEngine {
                 )
             );
             set(state, "name", name);
+            if (statesByName.putIfAbsent(name, state) != null) {
+                throw new IllegalArgumentException(
+                    "Duplicate state: " + name
+                );
+            }
             list(machine, "states").add(state);
         }
+        set(machine, "initialState",
+            requiredState(statesByName, operation.property("initialState")));
+        set(machine, "fallbackState",
+            requiredState(statesByName, operation.property("fallbackState")));
         java.util.regex.Pattern transitionPattern =
             java.util.regex.Pattern.compile(
                 "([A-Za-z_][A-Za-z_0-9]*)\\s*->\\s*"
@@ -404,14 +463,18 @@ public final class LifecycleQvtEngine {
                     "Invalid transition rule: " + rule
                 );
             }
+            EObject sourceState =
+                requiredState(statesByName, matcher.group(1));
+            EObject targetState =
+                requiredState(statesByName, matcher.group(2));
             EObject transition = pkg.getEFactoryInstance().create(
                 LifecycleEcoreMetamodel.classFor(
                     pkg,
                     "StateMachineTransition"
                 )
             );
-            set(transition, "sourceState", matcher.group(1));
-            set(transition, "targetState", matcher.group(2));
+            set(transition, "sourceState", sourceState);
+            set(transition, "targetState", targetState);
             set(transition, "guard", matcher.group(3));
             list(machine, "transitions").add(transition);
         }
@@ -478,6 +541,25 @@ public final class LifecycleQvtEngine {
         target.addAll(values);
     }
 
+    private static void setReferenceList(
+        EObject object,
+        String featureName,
+        List<EObject> values
+    ) {
+        list(object, featureName).clear();
+        list(object, featureName).addAll(values);
+    }
+
+    private static List<String> referenceIds(
+        EObject object,
+        String featureName
+    ) {
+        return list(object, featureName).stream()
+            .map(entity -> string(entity, "id"))
+            .filter(id -> id != null && !id.isBlank())
+            .toList();
+    }
+
     private static List<String> stringList(
         EObject object,
         String featureName
@@ -504,6 +586,225 @@ public final class LifecycleQvtEngine {
         return value == null
             ? null
             : String.valueOf(value);
+    }
+
+    private static EObject reference(
+        EObject object,
+        String featureName
+    ) {
+        Object value =
+            object.eGet(
+                object.eClass()
+                    .getEStructuralFeature(featureName)
+            );
+        return value instanceof EObject target ? target : null;
+    }
+
+    private static String stateName(EObject state) {
+        return state == null ? "" : string(state, "name");
+    }
+
+    private static EObject requiredState(
+        Map<String, EObject> statesByName,
+        String stateName
+    ) {
+        String name = ref(stateName);
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        EObject state = statesByName.get(name);
+        if (state == null) {
+            throw new IllegalArgumentException(
+                "Unknown state: " + name
+            );
+        }
+        return state;
+    }
+
+    private static EObject resolveEntityRef(
+        EObject workspace,
+        String reference
+    ) {
+        String id = ref(reference);
+        if (id == null || id.isBlank()) {
+            return null;
+        }
+        EObject match = null;
+        for (EObject entity : list(workspace, "entities")) {
+            if (!id.equals(string(entity, "id"))
+                || !isCurrentEntity(entity)) {
+                continue;
+            }
+            if (match != null) {
+                throw new IllegalArgumentException(
+                    "Multiple active lifecycle elements have ID " + id
+                );
+            }
+            match = entity;
+        }
+        if (match == null) {
+            throw new IllegalArgumentException(
+                "Unknown or inactive lifecycle element ID " + id
+            );
+        }
+        return match;
+    }
+
+    private static List<EObject> resolveEntityRefs(
+        EObject workspace,
+        String references
+    ) {
+        return refs(references).stream()
+            .map(id -> resolveEntityRef(workspace, id))
+            .toList();
+    }
+
+    private static boolean isCurrentEntity(EObject entity) {
+        String status = string(entity, "status");
+        return !"deleted".equalsIgnoreCase(status)
+            && !"superseded".equalsIgnoreCase(status);
+    }
+
+    private static void rebindRevisionReferences(EObject workspace) {
+        Map<String, EObject> currentEntities = new HashMap<>();
+        Map<EObject, EObject> replacements = new IdentityHashMap<>();
+        List<EObject> entities = list(workspace, "entities");
+        for (EObject entity : entities) {
+            if (isCurrentEntity(entity)) {
+                String id = string(entity, "id");
+                if (id != null && !id.isBlank()) {
+                    EObject previous = currentEntities.putIfAbsent(id, entity);
+                    if (previous != null) {
+                        throw new IllegalStateException(
+                            "Multiple current lifecycle elements share ID "
+                                + id
+                        );
+                    }
+                }
+            }
+        }
+        for (EObject entity : entities) {
+            if (!"superseded".equalsIgnoreCase(string(entity, "status"))) {
+                continue;
+            }
+            EObject replacement = currentEntities.get(string(entity, "id"));
+            if (replacement != null) {
+                replacements.put(entity, replacement);
+            }
+        }
+
+        for (EObject entity : entities) {
+            if (isCurrentEntity(entity)) {
+                rebindReferences(entity, replacements);
+            }
+        }
+        for (EObject trace : list(workspace, "traces")) {
+            if (isCurrentEntity(trace)) {
+                rebindReferences(trace, replacements);
+            }
+        }
+        for (EObject artifact : list(workspace, "cppArtifacts")) {
+            rebindReferences(artifact, replacements);
+        }
+        for (EObject request : list(workspace, "operations")) {
+            rebindReferences(request, replacements);
+        }
+    }
+
+    private static void rebindReferences(
+        EObject owner,
+        Map<EObject, EObject> replacements
+    ) {
+        for (EReference reference : owner.eClass().getEAllReferences()) {
+            if (reference.isContainment()) {
+                continue;
+            }
+            if (reference.isMany()) {
+                @SuppressWarnings("unchecked")
+                List<EObject> targets =
+                    (List<EObject>) owner.eGet(reference);
+                for (int index = 0; index < targets.size(); index++) {
+                    EObject replacement =
+                        replacements.get(targets.get(index));
+                    if (replacement != null) {
+                        targets.set(index, replacement);
+                    }
+                }
+            } else {
+                EObject target = (EObject) owner.eGet(reference);
+                EObject replacement = replacements.get(target);
+                if (replacement != null) {
+                    owner.eSet(reference, replacement);
+                }
+            }
+        }
+    }
+
+    private static void validateActiveReferences(EObject workspace) {
+        var entityType = LifecycleEcoreMetamodel.classFor(
+            LifecycleEcoreMetamodel.packageModel(),
+            "LifecycleEntity"
+        );
+        for (EObject entity : list(workspace, "entities")) {
+            if (isCurrentEntity(entity)) {
+                validateReferences(entity, entityType);
+            }
+        }
+        for (EObject trace : list(workspace, "traces")) {
+            if (isCurrentEntity(trace)) {
+                validateReferences(trace, entityType);
+            }
+        }
+        for (EObject artifact : list(workspace, "cppArtifacts")) {
+            validateReferences(artifact, entityType);
+        }
+        for (EObject request : list(workspace, "operations")) {
+            validateReferences(request, entityType);
+        }
+    }
+
+    private static void validateReferences(
+        EObject owner,
+        org.eclipse.emf.ecore.EClass entityType
+    ) {
+        for (EReference reference : owner.eClass().getEAllReferences()) {
+            if (reference.isContainment()) {
+                continue;
+            }
+            if (reference.isMany()) {
+                for (Object value : (List<?>) owner.eGet(reference)) {
+                    validateReference(owner, reference, value, entityType);
+                }
+            } else {
+                validateReference(
+                    owner,
+                    reference,
+                    owner.eGet(reference),
+                    entityType
+                );
+            }
+        }
+    }
+
+    private static void validateReference(
+        EObject owner,
+        EReference reference,
+        Object value,
+        org.eclipse.emf.ecore.EClass entityType
+    ) {
+        if (!(value instanceof EObject target)
+            || !entityType.isSuperTypeOf(target.eClass())
+            || (!target.eIsProxy() && isCurrentEntity(target))) {
+            return;
+        }
+        throw new IllegalStateException(
+            "Current lifecycle element "
+                + string(owner, "id")
+                + "." + reference.getName()
+                + (target.eIsProxy()
+                    ? " references an unresolved lifecycle element"
+                    : " references inactive element " + string(target, "id"))
+        );
     }
 
     private static String ref(String value) {
