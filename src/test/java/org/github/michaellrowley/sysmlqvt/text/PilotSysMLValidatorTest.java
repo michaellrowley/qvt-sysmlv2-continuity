@@ -196,7 +196,7 @@ package 'Lifecycle Behavior' {
                         "SUBSYSTEM-PILOT",
                         null,
                         "ThermalSubsystem",
-                        Map.of(),
+                        Map.of("domain", "DOMAIN-PILOT"),
                         2
                     ),
                     new LifecycleOperation(
@@ -309,6 +309,21 @@ package 'Lifecycle Behavior' {
                 )
             );
         assertTrue(generated.successful(), generated.diagnostic());
+
+        String architecture = Files.readString(
+            output.resolve("system-architecture/definitions.sysml")
+        );
+        int domainStart =
+            architecture.indexOf("part def <'DOMAIN-PILOT'> ThermalDomain {");
+        int subsystemStart =
+            architecture.indexOf("part def <'SUBSYSTEM-PILOT'> "
+                + "ThermalSubsystem {");
+        assertTrue(domainStart >= 0 && subsystemStart > domainStart);
+        assertTrue(architecture.substring(domainStart, subsystemStart)
+            .contains(
+                "part ThermalSubsystem_instance : ThermalSubsystem;"));
+        assertFalse(architecture.contains(
+            "dependency SUBSYSTEM-PILOT_domainRef_DOMAIN-PILOT"));
 
         ValidationResult result = validateGeneratedOutput(output);
         assertTrue(

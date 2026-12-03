@@ -1128,6 +1128,122 @@ validate
     }
 
     @Test
+    void rendersPartOwnershipAsNestedUsagesAndDeduplicatesDomainLinks()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("nested-part-ownership"));
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-OWNER",
+                        null,
+                        "Vehicle",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "SUBSYSTEM",
+                        "SUBSYSTEM-CHILD",
+                        null,
+                        "Powertrain",
+                        Map.of("domain", "DOMAIN-OWNER"),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "COMPONENT",
+                        "COMPONENT-CHILD",
+                        "DOMAIN-OWNER",
+                        "DriveUnit",
+                        Map.of(),
+                        3
+                    )
+                )
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        EObject domain = activeEntity(store.workspace(), "DOMAIN-OWNER");
+        EObject subsystem =
+            activeEntity(store.workspace(), "SUBSYSTEM-CHILD");
+        domain.eSet(
+            domain.eClass().getEStructuralFeature("subsystemRefs"),
+            List.of(subsystem)
+        );
+        domain.eSet(
+            domain.eClass().getEStructuralFeature("activityId"),
+            "architecture-domain"
+        );
+        subsystem.eSet(
+            subsystem.eClass().getEStructuralFeature("activityId"),
+            "architecture-subsystem"
+        );
+        EObject component =
+            activeEntity(store.workspace(), "COMPONENT-CHILD");
+        component.eSet(
+            component.eClass().getEStructuralFeature("activityId"),
+            "implementation-detail"
+        );
+        store.save();
+        store.writeDerivedFiles(result.resultEntityRefs());
+
+        String domainDefinition = Files.readString(
+            tempDir.resolve(
+                "nested-part-ownership/architecture-domain/definitions.sysml"
+            )
+        );
+        String subsystemDefinition = Files.readString(
+            tempDir.resolve(
+                "nested-part-ownership/architecture-subsystem/"
+                    + "definitions.sysml"
+            )
+        );
+        String componentDefinition = Files.readString(
+            tempDir.resolve(
+                "nested-part-ownership/implementation-detail/"
+                    + "definitions.sysml"
+            )
+        );
+        assertTrue(domainDefinition.contains(
+            "part def <'DOMAIN-OWNER'> Vehicle {"));
+        assertTrue(subsystemDefinition.contains(
+            "part def <'SUBSYSTEM-CHILD'> Powertrain {"));
+        assertTrue(componentDefinition.contains(
+            "part def <'COMPONENT-CHILD'> DriveUnit {"));
+        String nestedSubsystem =
+            "part Powertrain_instance : Powertrain;";
+        assertTrue(domainDefinition.contains(nestedSubsystem));
+        assertEquals(
+            domainDefinition.indexOf(nestedSubsystem),
+            domainDefinition.lastIndexOf(nestedSubsystem)
+        );
+        assertTrue(domainDefinition.contains(
+            "part DriveUnit_instance : DriveUnit;"));
+        assertTrue(domainDefinition.contains(
+            "part Vehicle_instance : Vehicle;"));
+        assertTrue(subsystemDefinition.contains(
+            "part Powertrain_instance : Powertrain;"));
+        assertTrue(componentDefinition.contains(
+            "part DriveUnit_instance : DriveUnit;"));
+        assertTrue(domainDefinition.contains(
+            "private import 'Lifecycle Architecture Subsystem'::*;"));
+        assertTrue(domainDefinition.contains(
+            "private import 'Lifecycle Implementation Detail'::*;"));
+        String allDefinitions =
+            domainDefinition + subsystemDefinition + componentDefinition;
+        assertFalse(allDefinitions.contains(
+            "dependency SUBSYSTEM-CHILD_domainRef_DOMAIN-OWNER"));
+        assertFalse(allDefinitions.contains(
+            "dependency DOMAIN-OWNER_subsystemRefs_SUBSYSTEM-CHILD"));
+        assertFalse(allDefinitions.contains(
+            "dependency COMPONENT-CHILD_parentRef_DOMAIN-OWNER"));
+    }
+
+    @Test
     void executesBatteryQvtoExampleWithSemanticStateMachine()
         throws Exception {
         Path workspace = tempDir.resolve("battery-example");

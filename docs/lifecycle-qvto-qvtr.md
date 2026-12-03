@@ -81,6 +81,16 @@ type without conflating that type with the C++ enum. For C++ guard evaluation,
 custom state-machine input types resolve through their base types to `Real`
 or `Boolean`; other C++ input representations remain unsupported.
 
+## SysML architecture composition
+
+Part-like lifecycle entities generate `part def` declarations and
+package-level `part` usages. A part-like entity's `parentRef`,
+`SUBSYSTEM.domainRef`, and `DOMAIN.subsystemRefs` additionally generate a
+nested `part` usage inside the owning definition, typed by the child
+definition. Equivalent domain/subsystem links produce only one nested usage.
+When the owner and child are in different activity packages, the owner package
+imports the child definition.
+
 ## Stateful C++ generation
 
 `StateMachine` is a `LifecycleEntity` subtype with typed input, state, and

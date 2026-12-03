@@ -233,6 +233,14 @@ public final class LifecycleStore {
                 }
             }
 
+            Map<String, List<String>> nestedPartUsagesByParentId =
+                nestedPartUsagesByParentId(
+                    currentEntities,
+                    currentEntitiesById,
+                    declarationNamesById,
+                    partUsageNamesById
+                );
+
             Map<String, EObject> dataTypesByName = new LinkedHashMap<>();
             for (EObject entity : currentEntities) {
                 if (!"DATA_TYPE".equals(string(entity, "kind"))) {
@@ -316,6 +324,10 @@ public final class LifecycleStore {
                             string(entity, "status"),
                             declarationNamesById.get(id),
                             subjectType,
+                            nestedPartUsagesByParentId.getOrDefault(
+                                id,
+                                List.of()
+                            ),
                             declarationNamesById,
                             currentEntitiesById
                         )
@@ -423,26 +435,34 @@ public final class LifecycleStore {
                             );
                         }
 
-                        String targetActivityId = activityId(target);
-                        String targetPackageName =
-                            sysmlActivityName(targetActivityId);
-                        if (!sysmlActivityName(sourceActivityId)
-                            .equals(targetPackageName)) {
+                        PartComposition composition =
+                            partComposition(entity, reference, target);
+                        String importActivityId = composition == null
+                            ? sourceActivityId
+                            : activityId(composition.parent());
+                        String importedActivityId = composition == null
+                            ? activityId(target)
+                            : activityId(composition.child());
+                        String importedPackageName =
+                            sysmlActivityName(importedActivityId);
+                        if (!sysmlActivityName(importActivityId)
+                            .equals(importedPackageName)) {
                             importsByActivity
                                 .computeIfAbsent(
-                                    sourceActivityId,
+                                    importActivityId,
                                     ignored -> new LinkedHashSet<>()
                                 )
                                 .add(
                                     "private import '"
                                         + escapeSysmlString(
-                                            targetPackageName
+                                            importedPackageName
                                         )
                                         + "'::*;"
                                 );
                         }
 
-                        if (!"subjectRef".equals(reference.getName())
+                        if (composition == null
+                            && !"subjectRef".equals(reference.getName())
                             && !isSysmlTypeRelationshipReference(reference)) {
                             String dependencyName =
                                 uniqueSysmlIdentifier(
@@ -717,12 +737,81 @@ public final class LifecycleStore {
         );
     }
 
+    private static Map<String, List<String>> nestedPartUsagesByParentId(
+        List<EObject> entities,
+        Map<String, EObject> currentEntitiesById,
+        Map<String, String> declarationNamesById,
+        Map<String, String> partUsageNamesById
+    ) {
+        Map<String, LinkedHashSet<String>> childIdsByParentId =
+            new LinkedHashMap<>();
+        for (EObject source : entities) {
+            for (EReference reference : source.eClass().getEAllReferences()) {
+                if (!isLifecycleRelationshipReference(reference)) {
+                    continue;
+                }
+                for (EObject target : referenceValues(source, reference)) {
+                    PartComposition composition =
+                        partComposition(source, reference, target);
+                    if (composition == null) {
+                        continue;
+                    }
+                    String parentId =
+                        string(composition.parent(), "id");
+                    String childId = string(composition.child(), "id");
+                    if (currentEntitiesById.get(parentId)
+                            != composition.parent()
+                        || currentEntitiesById.get(childId)
+                            != composition.child()) {
+                        continue;
+                    }
+                    if (parentId.equals(childId)) {
+                        throw new IllegalStateException(
+                            "Cannot render self-owned SysML part "
+                                + parentId
+                        );
+                    }
+                    childIdsByParentId
+                        .computeIfAbsent(
+                            parentId,
+                            ignored -> new LinkedHashSet<>()
+                        )
+                        .add(childId);
+                }
+            }
+        }
+
+        Map<String, List<String>> usagesByParentId =
+            new LinkedHashMap<>();
+        for (Map.Entry<String, LinkedHashSet<String>> parent
+            : childIdsByParentId.entrySet()) {
+            List<String> usages = new ArrayList<>();
+            for (String childId : parent.getValue()) {
+                String usageName = partUsageNamesById.get(childId);
+                String definitionName = declarationNamesById.get(childId);
+                if (usageName == null || definitionName == null) {
+                    throw new IllegalStateException(
+                        "Cannot render nested SysML part "
+                            + parent.getKey() + " -> " + childId
+                            + ": target has no part definition"
+                    );
+                }
+                usages.add(
+                    "part " + usageName + " : " + definitionName + ";"
+                );
+            }
+            usagesByParentId.put(parent.getKey(), List.copyOf(usages));
+        }
+        return usagesByParentId;
+    }
+
     private static String entitySysml(
         EObject entity,
         String kind,
         String status,
         String declarationName,
         String subjectType,
+        List<String> nestedPartUsages,
         Map<String, String> declarationNamesById,
         Map<String, EObject> currentEntitiesById
     ) {
@@ -782,6 +871,9 @@ public final class LifecycleStore {
             "String",
             status == null ? "active" : status
         );
+        for (String usage : nestedPartUsages) {
+            body.append("    ").append(usage).append("\n");
+        }
         if ("CONNECTION".equals(kind)) {
             body.append("    end source : Ports::Port;\n")
                 .append("    end target : Ports::Port;\n");
@@ -866,6 +958,56 @@ public final class LifecycleStore {
         return "parentRef".equals(name)
             || name.endsWith("Ref")
             || name.endsWith("Refs");
+    }
+
+    private record PartComposition(EObject parent, EObject child) {
+    }
+
+    private static PartComposition partComposition(
+        EObject source,
+        EReference reference,
+        EObject target
+    ) {
+        String sourceKind = string(source, "kind");
+        String targetKind = string(target, "kind");
+        String featureName = reference.getName();
+        if ("parentRef".equals(featureName)
+            && isPartDefinitionKind(sourceKind)) {
+            if (!isPartDefinitionKind(targetKind)) {
+                throw new IllegalStateException(
+                    "Cannot render SysML composition "
+                        + string(source, "id") + "." + featureName
+                        + " -> " + string(target, "id")
+                        + ": target must be a part definition"
+                );
+            }
+            return new PartComposition(target, source);
+        }
+        if ("SUBSYSTEM".equals(sourceKind)
+            && "domainRef".equals(featureName)) {
+            if (!"DOMAIN".equals(targetKind)) {
+                throw new IllegalStateException(
+                    "Cannot render SysML composition "
+                        + string(source, "id") + "." + featureName
+                        + " -> " + string(target, "id")
+                        + ": target must be a DOMAIN"
+                );
+            }
+            return new PartComposition(target, source);
+        }
+        if ("DOMAIN".equals(sourceKind)
+            && "subsystemRefs".equals(featureName)) {
+            if (!"SUBSYSTEM".equals(targetKind)) {
+                throw new IllegalStateException(
+                    "Cannot render SysML composition "
+                        + string(source, "id") + "." + featureName
+                        + " -> " + string(target, "id")
+                        + ": target must be a SUBSYSTEM"
+                );
+            }
+            return new PartComposition(source, target);
+        }
+        return null;
     }
 
     private static boolean isSysmlTypeRelationshipReference(
