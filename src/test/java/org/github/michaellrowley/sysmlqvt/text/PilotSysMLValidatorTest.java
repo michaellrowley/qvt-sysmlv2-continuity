@@ -254,6 +254,57 @@ package 'Lifecycle Behavior' {
                                 + "sensorValid: Boolean): Boolean"
                         ),
                         7
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "TEST_SUITE",
+                        "SUITE-PILOT",
+                        null,
+                        "Thermal verification suite",
+                        Map.of("subject", "DOMAIN-PILOT"),
+                        8
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "TEST_CASE",
+                        "TEST-PILOT",
+                        null,
+                        "Cold start test",
+                        Map.of(
+                            "expected", "HEAT",
+                            "subject", "DOMAIN-PILOT"
+                        ),
+                        9
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "VERIFICATION_PLAN",
+                        "PLAN-PILOT",
+                        null,
+                        "Thermal verification plan",
+                        Map.of("subject", "DOMAIN-PILOT"),
+                        10
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "VERIFICATION_EVIDENCE",
+                        "EVIDENCE-PILOT",
+                        null,
+                        "Thermal verification evidence",
+                        Map.of(
+                            "result", "pass",
+                            "evidence", "reports/thermal-run.json"
+                        ),
+                        11
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "VALIDATION_SCENARIO",
+                        "VALIDATION-PILOT",
+                        null,
+                        "Cold-start validation",
+                        Map.of("subject", "DOMAIN-PILOT"),
+                        12
                     )
                 )
             );

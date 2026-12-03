@@ -20,6 +20,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -102,6 +103,8 @@ public final class LifecycleStore {
                 new LinkedHashMap<>();
             Map<String, List<String>> rootPartUsagesByActivity =
                 new LinkedHashMap<>();
+            Map<String, List<String>> rootVerificationUsagesByActivity =
+                new LinkedHashMap<>();
             Map<String, Map<String, String>> outputTypesByActivity =
                 new LinkedHashMap<>();
             Map<String, Map<String, String>> roleNamesByActivity =
@@ -113,6 +116,10 @@ public final class LifecycleStore {
             Map<String, EObject> currentEntitiesById =
                 new LinkedHashMap<>();
             Map<String, String> declarationNamesById =
+                new LinkedHashMap<>();
+            Map<String, String> partUsageNamesById =
+                new LinkedHashMap<>();
+            Map<String, String> verificationUsageNamesById =
                 new LinkedHashMap<>();
             // Cross-activity dependencies use unqualified imported names.
             Set<String> usedDefinitionNames = new HashSet<>();
@@ -135,11 +142,10 @@ public final class LifecycleStore {
                 Files.deleteIfExists(legacyDirectory.resolve(
                     safeFileName(id) + ".sysml"
                 ));
-                List<String> declarations =
-                    declarationsByActivity.computeIfAbsent(
-                        activityId,
-                        ignored -> new ArrayList<>()
-                    );
+                declarationsByActivity.computeIfAbsent(
+                    activityId,
+                    ignored -> new ArrayList<>()
+                );
                 if (!isCurrentEntity(status)) {
                     continue;
                 }
@@ -164,6 +170,7 @@ public final class LifecycleStore {
                         declarationName + "_instance",
                         usedDefinitionNames
                     );
+                    partUsageNamesById.put(id, usageName);
                     rootPartUsagesByActivity
                         .computeIfAbsent(
                             activityId,
@@ -173,6 +180,15 @@ public final class LifecycleStore {
                             "part " + usageName + " : "
                                 + declarationName + ";"
                         );
+                }
+                if (isVerificationDefinitionKind(kind)) {
+                    verificationUsageNamesById.put(
+                        id,
+                        uniqueSysmlIdentifier(
+                            declarationName + "_usage",
+                            usedDefinitionNames
+                        )
+                    );
                 }
                 String lifecycleRole = lifecycleRole(kind);
                 if (lifecycleRole != null) {
@@ -234,9 +250,79 @@ public final class LifecycleStore {
                         }
                     }
                 }
-                declarations.add(
-                    entitySysml(entity, kind, status, declarationName)
-                );
+            }
+
+            for (EObject entity : currentEntities) {
+                String id = string(entity, "id");
+                String kind = string(entity, "kind");
+                String subjectType = null;
+                EObject subject = reference(entity, "subjectRef");
+                if (subject != null) {
+                    String subjectId = string(subject, "id");
+                    subjectType = declarationNamesById.get(subjectId);
+                    if (!isVerificationDefinitionKind(kind)) {
+                        throw new IllegalStateException(
+                            "Cannot render SysML subject "
+                                + id + ".subjectRef -> " + subjectId
+                                + ": source is not a verification definition"
+                        );
+                    }
+                    if (subjectType == null
+                        || !isPartDefinitionKind(string(subject, "kind"))) {
+                        throw new IllegalStateException(
+                            "Cannot render SysML subject "
+                                + id + ".subjectRef -> " + subjectId
+                                + ": target must be an active part definition"
+                        );
+                    }
+                }
+                declarationsByActivity
+                    .computeIfAbsent(
+                        activityId(entity),
+                        ignored -> new ArrayList<>()
+                    )
+                    .add(
+                        entitySysml(
+                            entity,
+                            kind,
+                            string(entity, "status"),
+                            declarationNamesById.get(id),
+                            subjectType
+                        )
+                    );
+                if (isVerificationDefinitionKind(kind)) {
+                    String usageName =
+                        verificationUsageNamesById.get(id);
+                    StringBuilder usage =
+                        new StringBuilder("verification ")
+                            .append(usageName)
+                            .append(" : ")
+                            .append(declarationNamesById.get(id));
+                    if (subject != null) {
+                        String subjectUsage =
+                            partUsageNamesById.get(string(subject, "id"));
+                        if (subjectUsage == null) {
+                            throw new IllegalStateException(
+                                "Cannot bind SysML verification subject "
+                                    + id + ".subjectRef -> "
+                                    + string(subject, "id")
+                                    + ": target has no part usage"
+                            );
+                        }
+                        usage.append(" {\n")
+                            .append("    subject underTest = ")
+                            .append(subjectUsage)
+                            .append(";\n}");
+                    } else {
+                        usage.append(';');
+                    }
+                    rootVerificationUsagesByActivity
+                        .computeIfAbsent(
+                            activityId(entity),
+                            ignored -> new ArrayList<>()
+                        )
+                        .add(usage.toString());
+                }
             }
 
             for (Path legacyDirectory : legacyDirectories) {
@@ -304,21 +390,24 @@ public final class LifecycleStore {
                                 );
                         }
 
-                        String dependencyName = uniqueSysmlIdentifier(
-                            sourceId + "_" + reference.getName()
-                                + "_" + targetId,
-                            usedSysmlNames
-                        );
-                        dependenciesByActivity
-                            .computeIfAbsent(
-                                sourceActivityId,
-                                ignored -> new ArrayList<>()
-                            )
-                            .add(
-                                "dependency " + dependencyName
-                                    + "\n    from " + sourceName
-                                    + " to " + targetName + ";"
-                            );
+                        if (!"subjectRef".equals(reference.getName())) {
+                            String dependencyName =
+                                uniqueSysmlIdentifier(
+                                    sourceId + "_" + reference.getName()
+                                        + "_" + targetId,
+                                    usedSysmlNames
+                                );
+                            dependenciesByActivity
+                                .computeIfAbsent(
+                                    sourceActivityId,
+                                    ignored -> new ArrayList<>()
+                                )
+                                .add(
+                                    "dependency " + dependencyName
+                                        + "\n    from " + sourceName
+                                        + " to " + targetName + ";"
+                                );
+                        }
                     }
                 }
             }
@@ -350,6 +439,11 @@ public final class LifecycleStore {
                     rootPartUsagesByActivity.get(activity.getKey());
                 if (rootPartUsages != null) {
                     packageDeclarations.addAll(rootPartUsages);
+                }
+                List<String> rootVerificationUsages =
+                    rootVerificationUsagesByActivity.get(activity.getKey());
+                if (rootVerificationUsages != null) {
+                    packageDeclarations.addAll(rootVerificationUsages);
                 }
                 List<String> roleAnnotations =
                     roleAnnotationsByActivity.get(activity.getKey());
@@ -570,7 +664,8 @@ public final class LifecycleStore {
         EObject entity,
         String kind,
         String status,
-        String declarationName
+        String declarationName,
+        String subjectType
     ) {
         String id = string(entity, "id");
         String name = string(entity, "name");
@@ -588,6 +683,12 @@ public final class LifecycleStore {
                 "constraintExpression",
                 "constraintVariables"
             ));
+        if (isVerificationDefinitionKind(kind)) {
+            excludedAttributes.add("expected");
+        }
+        if ("VERIFICATION_EVIDENCE".equals(kind)) {
+            excludedAttributes.add("result");
+        }
         if ("StateMachine".equals(entity.eClass().getName())) {
             excludedAttributes.add("outputType");
         }
@@ -600,6 +701,7 @@ public final class LifecycleStore {
         if (actionDefinition) {
             appendActionSignature(entity, body);
         }
+        appendVerificationContent(entity, kind, subjectType, body);
         appendAttribute(
             body,
             "status",
@@ -983,7 +1085,7 @@ public final class LifecycleStore {
             case "STAKEHOLDER_NEED", "CONCERN",
                  "CHANGE_REQUEST" -> "concern def";
             case "CONOPS", "BEHAVIOR", "ENTRYPOINT",
-                 "VALIDATION_SCENARIO", "CPP_IMPLEMENTATION" ->
+                 "CPP_IMPLEMENTATION" ->
                 "action def";
             case "REQUIREMENT" -> "requirement def";
             case "CONSTRAINT" -> "constraint def";
@@ -995,7 +1097,8 @@ public final class LifecycleStore {
                  "BUILD_TARGET" -> "part def";
             case "ALLOCATION" -> "allocation def";
             case "TEST_SUITE", "TEST_CASE",
-                 "VERIFICATION_PLAN" -> "verification def";
+                 "VERIFICATION_PLAN", "VALIDATION_SCENARIO" ->
+                "verification def";
             case "VERIFICATION_EVIDENCE",
                  "DEPLOYMENT", "BASELINE", "RELEASE" -> "metadata def";
             default -> throw new IllegalArgumentException(
@@ -1008,9 +1111,63 @@ public final class LifecycleStore {
     private static boolean isActionDefinitionKind(String kind) {
         return switch (kind == null ? "" : kind) {
             case "CONOPS", "BEHAVIOR", "ENTRYPOINT",
-                 "VALIDATION_SCENARIO", "CPP_IMPLEMENTATION" -> true;
+                 "CPP_IMPLEMENTATION" -> true;
             default -> false;
         };
+    }
+
+    private static boolean isVerificationDefinitionKind(String kind) {
+        return switch (kind == null ? "" : kind) {
+            case "TEST_SUITE", "TEST_CASE", "VERIFICATION_PLAN",
+                 "VALIDATION_SCENARIO" -> true;
+            default -> false;
+        };
+    }
+
+    private static void appendVerificationContent(
+        EObject entity,
+        String kind,
+        String subjectType,
+        StringBuilder body
+    ) {
+        if (isVerificationDefinitionKind(kind)) {
+            String expected = string(entity, "expected");
+            if (expected != null && !expected.isBlank()) {
+                appendAttribute(
+                    body,
+                    "expectedOutcome",
+                    "String",
+                    expected
+                );
+            }
+            if (subjectType != null) {
+                body.append("    subject underTest : ")
+                    .append(subjectType)
+                    .append(";\n");
+            }
+        }
+
+        if (!"VERIFICATION_EVIDENCE".equals(kind)) {
+            return;
+        }
+        String result = string(entity, "result");
+        if (result == null || result.isBlank()) {
+            return;
+        }
+        String verdict = result.trim().toLowerCase(Locale.ROOT);
+        if (!List.of("pass", "fail", "inconclusive", "error")
+            .contains(verdict)) {
+            throw new IllegalArgumentException(
+                "Invalid verification verdict for lifecycle element "
+                    + string(entity, "id") + ": " + result
+                    + " (expected pass, fail, inconclusive, or error)"
+            );
+        }
+        body.append("    attribute verdict : ")
+            .append("VerificationCases::VerdictKind = ")
+            .append("VerificationCases::VerdictKind::")
+            .append(verdict)
+            .append(";\n");
     }
 
     private record ActionParameter(

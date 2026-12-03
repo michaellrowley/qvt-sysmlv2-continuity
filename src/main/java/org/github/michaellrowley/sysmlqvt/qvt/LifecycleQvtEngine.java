@@ -31,6 +31,7 @@ public final class LifecycleQvtEngine {
             Map.entry("domainRef", "domain"),
             Map.entry("subsystemRef", "subsystem"),
             Map.entry("requirementRef", "requirement"),
+            Map.entry("subjectRef", "subject"),
             Map.entry("behaviorRef", "behavior"),
             Map.entry("entrypointRef", "entrypoint"),
             Map.entry("cppImplementationRef", "cpp_implementation"),
@@ -359,6 +360,8 @@ public final class LifecycleQvtEngine {
             operation.property("expected"));
         set(request, "result",
             operation.property("result"));
+        set(request, "evidence",
+            operation.property("evidence"));
         set(request, "line", operation.line());
         EObject entity = operation.entity();
         if (entity == null

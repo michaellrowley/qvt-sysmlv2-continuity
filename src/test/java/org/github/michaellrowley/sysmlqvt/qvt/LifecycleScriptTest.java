@@ -111,7 +111,7 @@ class LifecycleScriptTest {
             Map.entry("CONCERN", "concern def"),
             Map.entry("CHANGE_REQUEST", "concern def"),
             Map.entry("CONOPS", "action def"),
-            Map.entry("VALIDATION_SCENARIO", "action def"),
+            Map.entry("VALIDATION_SCENARIO", "verification def"),
             Map.entry("DOMAIN", "part def"),
             Map.entry("SUBSYSTEM", "part def"),
             Map.entry("COMPONENT", "part def"),
@@ -230,6 +230,201 @@ class LifecycleScriptTest {
             "end source : Ports::Port;"));
         assertTrue(generatedText.contains(
             "end target : Ports::Port;"));
+    }
+
+    @Test
+    void emitsStructuredVerificationContent() throws Exception {
+        Path workspace = tempDir.resolve("verification-content");
+        LifecycleStore store = new LifecycleStore(workspace);
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    operation("CREATE", "DOMAIN", "DOMAIN-SUBJECT"),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-BACKUP",
+                        null,
+                        "BackupDomain",
+                        Map.of(),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "TEST_CASE",
+                        "TC-VERIFICATION",
+                        null,
+                        "Thermal response",
+                        Map.of(
+                            "expected", "HEAT",
+                            "subject", "DOMAIN-SUBJECT"
+                        ),
+                        3
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "VERIFICATION_EVIDENCE",
+                        "VE-VERIFICATION",
+                        null,
+                        "Thermal test result",
+                        Map.of(
+                            "result", "PASS",
+                            "evidence", "reports/thermal-run.json"
+                        ),
+                        4
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "VALIDATION_SCENARIO",
+                        "VAL-VERIFICATION",
+                        null,
+                        "Cold-start validation",
+                        Map.of(
+                            "expected", "nominal",
+                            "subject", "DOMAIN-SUBJECT"
+                        ),
+                        5
+                    )
+                )
+            );
+
+        assertTrue(result.successful(), result.diagnostic());
+        LifecycleQvtEngine.Result testCaseUpdate =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(new LifecycleOperation(
+                    "UPDATE",
+                    "TEST_CASE",
+                    "TC-VERIFICATION",
+                    null,
+                    null,
+                    Map.of("subject", "DOMAIN-BACKUP"),
+                    6
+                ))
+            );
+        assertTrue(testCaseUpdate.successful(), testCaseUpdate.diagnostic());
+        LifecycleQvtEngine.Result evidenceUpdate =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(new LifecycleOperation(
+                    "UPDATE",
+                    "VERIFICATION_EVIDENCE",
+                    "VE-VERIFICATION",
+                    null,
+                    null,
+                    Map.of("evidence", "reports/thermal-run-updated.json"),
+                    7
+                ))
+            );
+        assertTrue(evidenceUpdate.successful(), evidenceUpdate.diagnostic());
+        LifecycleQvtEngine.Result validationUpdate =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(new LifecycleOperation(
+                    "UPDATE",
+                    "VALIDATION_SCENARIO",
+                    "VAL-VERIFICATION",
+                    null,
+                    null,
+                    Map.of("subject", "DOMAIN-BACKUP"),
+                    8
+                ))
+            );
+        assertTrue(
+            validationUpdate.successful(),
+            validationUpdate.diagnostic()
+        );
+
+        String componentVerification = Files.readString(
+            workspace.resolve(
+                "component-verification/definitions.sysml"
+            )
+        );
+        assertTrue(componentVerification.contains(
+            "attribute expectedOutcome : String = \"HEAT\";"));
+        assertTrue(componentVerification.contains(
+            "subject underTest : BackupDomain;"));
+        assertTrue(componentVerification.contains(
+            "verification Thermal_response_usage : Thermal_response {"));
+        assertTrue(componentVerification.contains(
+            "subject underTest = BackupDomain_instance;"));
+        assertFalse(componentVerification.contains("dependency "));
+
+        String systemVerification = Files.readString(
+            workspace.resolve("system-verification/definitions.sysml")
+        );
+        assertTrue(systemVerification.contains(
+            "attribute verdict : VerificationCases::VerdictKind = "
+                + "VerificationCases::VerdictKind::pass;"
+        ));
+        assertTrue(systemVerification.contains(
+            "attribute evidence : String = "
+                + "\"reports/thermal-run-updated.json\";"
+        ));
+        assertTrue(systemVerification.contains(
+            "VerificationCases::VerdictKind::pass;"
+        ));
+
+        String validation = Files.readString(
+            workspace.resolve("system-validation/definitions.sysml")
+        );
+        assertTrue(validation.contains(
+            "verification def <'VAL-VERIFICATION'> "
+                + "Cold_start_validation {"
+        ));
+        assertTrue(validation.contains(
+            "subject underTest : BackupDomain;"
+        ));
+        assertTrue(validation.contains(
+            "attribute expectedOutcome : String = \"nominal\";"
+        ));
+        EObject testCase = activeEntity(
+            store.workspace(),
+            "TC-VERIFICATION"
+        );
+        assertSame(
+            activeEntity(store.workspace(), "DOMAIN-BACKUP"),
+            entityReference(testCase, "subjectRef")
+        );
+        assertSame(
+            activeEntity(store.workspace(), "DOMAIN-BACKUP"),
+            entityReference(
+                activeEntity(store.workspace(), "VAL-VERIFICATION"),
+                "subjectRef"
+            )
+        );
+        assertEquals(
+            "reports/thermal-run-updated.json",
+            entityString(
+                activeEntity(store.workspace(), "VE-VERIFICATION"),
+                "evidence"
+            )
+        );
+    }
+
+    @Test
+    void rejectsUnknownVerificationVerdicts() {
+        Path workspace = tempDir.resolve("invalid-verification-verdict");
+        LifecycleStore store = new LifecycleStore(workspace);
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(new LifecycleOperation(
+                    "CREATE",
+                    "VERIFICATION_EVIDENCE",
+                    "VE-INVALID",
+                    null,
+                    "Invalid evidence",
+                    Map.of("result", "unknown"),
+                    1
+                ))
+            );
+
+        assertFalse(result.successful());
+        assertTrue(result.diagnostic().contains(
+            "Invalid verification verdict for lifecycle element VE-INVALID"
+        ));
     }
 
     @Test

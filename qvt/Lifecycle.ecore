@@ -29,6 +29,7 @@
     <eStructuralFeatures xsi:type="ecore:EReference" name="domainRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="subsystemRefs" upperBound="-1" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="requirementRef" eType="#//LifecycleEntity"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="subjectRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="behaviorRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="entrypointRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="cppImplementationRef" eType="#//LifecycleEntity"/>
@@ -52,6 +53,7 @@
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="outputType" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="expected" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="result" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="evidence" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="LifecycleTrace">
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="id" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
@@ -75,6 +77,7 @@
     <eStructuralFeatures xsi:type="ecore:EReference" name="domainRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="subsystemRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="requirementRef" eType="#//LifecycleEntity"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="subjectRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="behaviorRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="entrypointRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="cppImplementationRef" eType="#//LifecycleEntity"/>
@@ -98,6 +101,7 @@
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="outputType" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="expected" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="result" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="evidence" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="line" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="entity" eType="#//LifecycleEntity" containment="true"/>
   </eClassifiers>
