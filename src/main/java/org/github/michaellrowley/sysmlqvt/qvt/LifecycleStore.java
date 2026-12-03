@@ -31,6 +31,20 @@ public final class LifecycleStore {
             "([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*"
                 + "(Real|Integer|Boolean|String)"
         );
+    private static final Pattern ACTION_SIGNATURE =
+        Pattern.compile(
+            "[A-Za-z_][A-Za-z0-9_]*\\s*\\(([^()]*)\\)"
+                + "\\s*(?:(?::|->)\\s*"
+                + "([A-Za-z_][A-Za-z0-9_]*"
+                + "(?:::[A-Za-z_][A-Za-z0-9_]*)*|void))?"
+        );
+    private static final Pattern ACTION_PARAMETER =
+        Pattern.compile(
+            "(?:(in|out|inout)\\s+)?"
+                + "([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*"
+                + "([A-Za-z_][A-Za-z0-9_]*"
+                + "(?:::[A-Za-z_][A-Za-z0-9_]*)*)"
+        );
 
     private final Path root;
     private final ResourceSet resourceSet;
@@ -577,7 +591,15 @@ public final class LifecycleStore {
         if ("StateMachine".equals(entity.eClass().getName())) {
             excludedAttributes.add("outputType");
         }
+        boolean actionDefinition = isActionDefinitionKind(kind)
+            && !"StateMachine".equals(entity.eClass().getName());
+        if (actionDefinition) {
+            excludedAttributes.add("signature");
+        }
         appendAttributes(entity, body, excludedAttributes);
+        if (actionDefinition) {
+            appendActionSignature(entity, body);
+        }
         appendAttribute(
             body,
             "status",
@@ -969,6 +991,121 @@ public final class LifecycleStore {
                     + kind + " (id " + string(entity, "id") + ")"
             );
         };
+    }
+
+    private static boolean isActionDefinitionKind(String kind) {
+        return switch (kind == null ? "" : kind) {
+            case "CONOPS", "BEHAVIOR", "ENTRYPOINT",
+                 "VALIDATION_SCENARIO", "CPP_IMPLEMENTATION" -> true;
+            default -> false;
+        };
+    }
+
+    private record ActionParameter(
+        String direction,
+        String name,
+        String type
+    ) {
+    }
+
+    private static void appendActionSignature(
+        EObject entity,
+        StringBuilder body
+    ) {
+        String signature = string(entity, "signature");
+        if (signature == null || signature.isBlank()) {
+            return;
+        }
+        Matcher signatureMatcher =
+            ACTION_SIGNATURE.matcher(signature.trim());
+        if (!signatureMatcher.matches()) {
+            throw invalidActionSignature(
+                entity,
+                signature,
+                "expected functionName(parameters) with an optional return type"
+            );
+        }
+
+        List<ActionParameter> parameters = new ArrayList<>();
+        Set<String> parameterNames = new HashSet<>();
+        String parameterList = signatureMatcher.group(1).trim();
+        if (!parameterList.isEmpty()) {
+            for (String declaration : parameterList.split(",", -1)) {
+                Matcher parameterMatcher =
+                    ACTION_PARAMETER.matcher(declaration.trim());
+                if (!parameterMatcher.matches()) {
+                    throw invalidActionSignature(
+                        entity,
+                        signature,
+                        "invalid parameter declaration: " + declaration
+                    );
+                }
+                String direction = parameterMatcher.group(1);
+                direction = direction == null ? "in" : direction;
+                String name = parameterMatcher.group(2);
+                String type = parameterMatcher.group(3);
+                if ("void".equalsIgnoreCase(type)) {
+                    throw invalidActionSignature(
+                        entity,
+                        signature,
+                        "parameter " + name + " cannot have type void"
+                    );
+                }
+                if (!parameterNames.add(name)) {
+                    throw invalidActionSignature(
+                        entity,
+                        signature,
+                        "duplicate parameter name: " + name
+                    );
+                }
+                parameters.add(new ActionParameter(direction, name, type));
+            }
+        }
+
+        String returnType = signatureMatcher.group(2);
+        if (returnType != null && !"void".equalsIgnoreCase(returnType)) {
+            boolean hasOutputParameter = parameters.stream()
+                .anyMatch(parameter ->
+                    !"in".equals(parameter.direction())
+                );
+            if (hasOutputParameter) {
+                throw invalidActionSignature(
+                    entity,
+                    signature,
+                    "use either a return type or out parameters, not both"
+                );
+            }
+            if (!parameterNames.add("result")) {
+                throw invalidActionSignature(
+                    entity,
+                    signature,
+                    "return value conflicts with parameter name result"
+                );
+            }
+            parameters.add(new ActionParameter("out", "result", returnType));
+        }
+
+        for (ActionParameter parameter : parameters) {
+            body.append("    ")
+                .append(parameter.direction())
+                .append(" attribute ")
+                .append(parameter.name())
+                .append(" : ")
+                .append(parameter.type())
+                .append(";\n");
+        }
+    }
+
+    private static IllegalArgumentException invalidActionSignature(
+        EObject entity,
+        String signature,
+        String detail
+    ) {
+        return new IllegalArgumentException(
+            "Invalid action signature for lifecycle element "
+                + string(entity, "id") + ": " + detail
+                + " ('" + signature + "')"
+        );
     }
 
     private static boolean isPartDefinitionKind(String kind) {

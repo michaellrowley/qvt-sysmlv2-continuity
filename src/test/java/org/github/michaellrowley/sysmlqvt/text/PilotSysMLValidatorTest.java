@@ -173,7 +173,7 @@ package 'Lifecycle Behavior' {
     }
 
     @Test
-    void pilotAcceptsNativeArchitectureDefinitionsAndRootPartUsages()
+    void pilotAcceptsNativeArchitectureAndActionOutput()
         throws Exception {
         Path output = tempDir.resolve("native-architecture");
         LifecycleStore store = new LifecycleStore(output);
@@ -216,6 +216,19 @@ package 'Lifecycle Behavior' {
                         "ThermalDeployment",
                         Map.of(),
                         4
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "ENTRYPOINT",
+                        "ENTRYPOINT-PILOT",
+                        null,
+                        "calculate",
+                        Map.of(
+                            "signature",
+                            "calculate(temperatureC: Real, "
+                                + "sensorValid: Boolean): Boolean"
+                        ),
+                        5
                     )
                 )
             );
@@ -224,7 +237,7 @@ package 'Lifecycle Behavior' {
         ValidationResult result = validateGeneratedOutput(output);
         assertTrue(
             result.successful(),
-            "Pilot should accept native architecture output:\n"
+            "Pilot should accept native architecture and action output:\n"
                 + result.output()
         );
     }

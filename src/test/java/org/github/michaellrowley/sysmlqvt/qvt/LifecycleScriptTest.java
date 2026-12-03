@@ -259,6 +259,63 @@ class LifecycleScriptTest {
     }
 
     @Test
+    void emitsActionSignatureAsTypedParameters() throws Exception {
+        Path workspace = tempDir.resolve("typed-action-signature");
+        LifecycleStore store = new LifecycleStore(workspace);
+        LifecycleOperation entrypoint = new LifecycleOperation(
+            "CREATE",
+            "ENTRYPOINT",
+            "ENTRY-TYPED",
+            null,
+            "generate_heater_command",
+            Map.of(
+                "signature",
+                "generate_heater_command(temperatureC: Real, "
+                    + "sensorValid: Boolean): HeaterCommand"
+            ),
+            1
+        );
+
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(store, List.of(entrypoint));
+
+        assertTrue(result.successful(), result.diagnostic());
+        String definitions = Files.readString(
+            workspace.resolve("software-detailed-design/definitions.sysml")
+        );
+        assertTrue(definitions.contains(
+            "in attribute temperatureC : Real;"));
+        assertTrue(definitions.contains(
+            "in attribute sensorValid : Boolean;"));
+        assertTrue(definitions.contains(
+            "out attribute result : HeaterCommand;"));
+        assertFalse(definitions.contains("attribute signature : String"));
+    }
+
+    @Test
+    void rejectsMalformedActionSignatures() {
+        Path workspace = tempDir.resolve("malformed-action-signature");
+        LifecycleStore store = new LifecycleStore(workspace);
+        LifecycleOperation entrypoint = new LifecycleOperation(
+            "CREATE",
+            "ENTRYPOINT",
+            "ENTRY-INVALID",
+            null,
+            "run",
+            Map.of("signature", "run(value): Result"),
+            1
+        );
+
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(store, List.of(entrypoint));
+
+        assertFalse(result.successful());
+        assertTrue(result.diagnostic().contains(
+            "Invalid action signature for lifecycle element ENTRY-INVALID"
+        ));
+    }
+
+    @Test
     void parsesSemanticStateMachine() {
         LifecycleScript script =
             new LifecycleScriptParser().parse("""
