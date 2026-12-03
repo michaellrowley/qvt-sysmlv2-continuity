@@ -156,6 +156,9 @@ SysML v2 and C++ are generated from lifecycle models:
 - `src/main/resources/templates/sysml/package.sysml.template`
 - the semantic state-machine model and constrained C++20 emitter
 
+SysML definitions are grouped into one `definitions.sysml` file per lifecycle
+activity folder; `lifecycle.xmi` stores the complete typed model.
+
 Generated files are toolchain-validated:
 
 - SysML v2 is checked with the bundled Pilot SysML interactive profiler.

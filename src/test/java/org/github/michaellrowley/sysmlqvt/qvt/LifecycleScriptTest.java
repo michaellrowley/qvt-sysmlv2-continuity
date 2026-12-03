@@ -384,6 +384,12 @@ validate
     void executesTypedQvtoAuthoringProgram() throws Exception {
         Path workspacePath = tempDir.resolve("qvto-authoring");
         LifecycleStore store = new LifecycleStore(workspacePath);
+        Path legacyRequirement =
+            workspacePath.resolve(
+                "system-requirements/requirement/REQ-TEMP-RANGE.sysml"
+            );
+        Files.createDirectories(legacyRequirement.getParent());
+        Files.writeString(legacyRequirement, "legacy generated output");
         LifecycleQvtEngine.Result result =
             new LifecycleQvtProgram().execute(
                 store,
@@ -418,6 +424,27 @@ validate
             )
         );
         assertTrue(generated.contains("state_ == HeaterCommand::HOLD"));
+
+        String requirements = Files.readString(
+            workspacePath.resolve(
+                "system-requirements/definitions.sysml"
+            )
+        );
+        assertTrue(requirements.contains(
+            "requirement def REQ_TEMP_RANGE"));
+        assertTrue(requirements.contains(
+            "requirement def REQ_SENSOR_FAULT"));
+        assertFalse(Files.exists(legacyRequirement));
+
+        String stakeholderNeeds = Files.readString(
+            workspacePath.resolve(
+                "stakeholder-needs/definitions.sysml"
+            )
+        );
+        assertTrue(stakeholderNeeds.contains(
+            "concern def CONCERN_BMS_SAFETY"));
+        assertTrue(stakeholderNeeds.contains(
+            "concern def NEED_BMS_SAFETY"));
     }
 
     @Test

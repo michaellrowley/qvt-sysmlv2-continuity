@@ -14,7 +14,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public final class LifecycleStore {
@@ -70,7 +72,9 @@ public final class LifecycleStore {
     public void writeDerivedFiles(List<String> resultEntityRefs) {
         try {
             var entities = list(workspace, "entities");
-            List<String> entityDeclarations = new ArrayList<>();
+            Map<String, List<String>> declarationsByActivity =
+                new LinkedHashMap<>();
+            Set<Path> legacyDirectories = new HashSet<>();
             for (EObject entity : entities) {
                 String id = string(entity, "id");
                 if (id == null || id.isBlank()) {
@@ -83,29 +87,49 @@ public final class LifecycleStore {
                 if (activityId == null || activityId.isBlank()) {
                     activityId = "lifecycle";
                 }
-                Path activityDirectory =
+                Path legacyDirectory =
                     root.resolve(activityId)
                         .resolve(kind == null
                             ? "entity"
                             : kind.toLowerCase());
-                Files.createDirectories(activityDirectory);
-                Path sysml = activityDirectory.resolve(
+                legacyDirectories.add(legacyDirectory);
+                Files.deleteIfExists(legacyDirectory.resolve(
                     safeFileName(id) + ".sysml"
-                );
-                String declaration =
-                    entitySysml(entity, kind, status);
+                ));
+                declarationsByActivity
+                    .computeIfAbsent(
+                        activityId,
+                        ignored -> new ArrayList<>()
+                    )
+                    .add(entitySysml(entity, kind, status));
+            }
+
+            for (Path legacyDirectory : legacyDirectories) {
+                if (!Files.isDirectory(legacyDirectory)) {
+                    continue;
+                }
+                try (var contents = Files.list(legacyDirectory)) {
+                    if (contents.findAny().isEmpty()) {
+                        Files.delete(legacyDirectory);
+                    }
+                }
+            }
+
+            for (Map.Entry<String, List<String>> activity
+                : declarationsByActivity.entrySet()) {
+                Path activityDirectory = root.resolve(activity.getKey());
+                Files.createDirectories(activityDirectory);
+                Path sysml =
+                    activityDirectory.resolve("definitions.sysml");
                 String packageText =
                     renderSysmlPackage(
-                        sysmlKindName(kind),
-                        declaration
+                        sysmlActivityName(activity.getKey()),
+                        String.join("\n\n", activity.getValue())
                     );
                 Files.writeString(
                     sysml,
                     packageText,
                     StandardCharsets.UTF_8
-                );
-                entityDeclarations.add(
-                    declaration
                 );
             }
 
@@ -341,23 +365,22 @@ public final class LifecycleStore {
         String doc =
             name == null
                 ? ""
-                : "        doc /* " +
+                : "    doc /* " +
                     name.replace("*/", "* /") +
                     " */\n";
         String metadata =
-            "        // lifecycle status=" +
+            "    // lifecycle status=" +
                 (status == null ? "active" : status) +
                 " revision=" +
                 revision +
                 "\n";
-        return "    " +
-            sysmlKeyword(kind) +
+        return sysmlKeyword(kind) +
             " " +
             declarationName +
             " {\n" +
             doc +
             metadata +
-            "    }";
+            "}";
     }
 
     private static String sysmlKeyword(String kind) {
@@ -382,29 +405,24 @@ public final class LifecycleStore {
         };
     }
 
-    private static String sysmlKindName(String kind) {
-        if (kind == null) {
-            return "Lifecycle";
+    private static String sysmlActivityName(String activityId) {
+        StringBuilder name = new StringBuilder("Lifecycle ");
+        boolean capitalize = true;
+        for (int index = 0; index < activityId.length(); index++) {
+            char character = activityId.charAt(index);
+            if (character == '-' || character == '_') {
+                name.append(' ');
+                capitalize = true;
+            } else {
+                name.append(
+                    capitalize
+                        ? Character.toUpperCase(character)
+                        : character
+                );
+                capitalize = false;
+            }
         }
-        return switch (kind) {
-            case "STAKEHOLDER_NEED",
-                 "CONCERN",
-                 "CHANGE_REQUEST" -> "Lifecycle Stakeholder";
-            case "CONOPS",
-                 "VALIDATION_SCENARIO",
-                 "BEHAVIOR",
-                 "ENTRYPOINT" -> "Lifecycle Behavior";
-            case "REQUIREMENT",
-                 "CONSTRAINT" -> "Lifecycle Requirements";
-            case "TEST_SUITE",
-                 "TEST_CASE",
-                 "VERIFICATION_PLAN",
-                 "VERIFICATION_EVIDENCE" ->
-                "Lifecycle Verification";
-            case "BASELINE",
-                 "RELEASE" -> "Lifecycle Release";
-            default -> "Lifecycle Architecture";
-        };
+        return name.toString();
     }
 
     private static String renderSysmlPackage(
@@ -468,8 +486,18 @@ public final class LifecycleStore {
             return "";
         }
         String prefix = " ".repeat(spaces);
-        return prefix +
-            value.replace("\n", "\n" + prefix).trim();
+        String[] lines = value.strip().split("\n", -1);
+        StringBuilder indented = new StringBuilder();
+        for (int index = 0; index < lines.length; index++) {
+            if (index > 0) {
+                indented.append('\n');
+            }
+            if (!lines[index].isBlank()) {
+                indented.append(prefix);
+            }
+            indented.append(lines[index]);
+        }
+        return indented.toString();
     }
 
     private static String safeFileName(String value) {
