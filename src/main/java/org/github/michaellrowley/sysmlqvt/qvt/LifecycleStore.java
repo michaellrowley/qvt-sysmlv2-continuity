@@ -75,7 +75,7 @@ public final class LifecycleStore {
             resource.save(null);
         } catch (IOException exception) {
             throw new IllegalStateException(
-                "Unable to save lifecycle model",
+                "Unable to save lifecycle model: " + exception,
                 exception
             );
         }

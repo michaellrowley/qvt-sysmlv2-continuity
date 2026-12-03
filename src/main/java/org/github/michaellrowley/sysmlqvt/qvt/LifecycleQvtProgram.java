@@ -2,6 +2,7 @@ package org.github.michaellrowley.sysmlqvt.qvt;
 
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EReference;
 import org.eclipse.m2m.qvt.oml.BasicModelExtent;
 import org.eclipse.m2m.qvt.oml.ExecutionContextImpl;
 import org.eclipse.m2m.qvt.oml.ExecutionDiagnostic;
@@ -73,32 +74,6 @@ public final class LifecycleQvtProgram {
 
     private static LifecycleOperation toOperation(EObject request) {
         Map<String, String> properties = new LinkedHashMap<>();
-        put(properties, "concern", string(request, "concernId"));
-        put(properties, "conops", string(request, "conopsId"));
-        put(properties, "stakeholder_needs",
-            String.join(",", strings(request, "stakeholderNeedIds")));
-        put(properties, "domain", string(request, "domainId"));
-        put(properties, "subsystem", string(request, "subsystemId"));
-        put(properties, "requirement", string(request, "requirementId"));
-        put(properties, "behavior", string(request, "behaviorId"));
-        put(properties, "entrypoint", string(request, "entrypointId"));
-        put(properties, "cpp_implementation",
-            string(request, "cppImplementationId"));
-        put(properties, "build_target", string(request, "buildTargetId"));
-        put(properties, "test_suite", string(request, "testSuiteId"));
-        put(properties, "test_case", string(request, "testCaseId"));
-        put(properties, "verification_plan",
-            string(request, "verificationPlanId"));
-        put(properties, "verification_evidence",
-            string(request, "verificationEvidenceId"));
-        put(properties, "validation_scenario",
-            string(request, "validationScenarioId"));
-        put(properties, "allocation", string(request, "allocationId"));
-        put(properties, "deployment", string(request, "deploymentId"));
-        put(properties, "baseline", string(request, "baselineId"));
-        put(properties, "release", string(request, "releaseId"));
-        put(properties, "change_request",
-            string(request, "changeRequestId"));
         put(properties, "statement", string(request, "statement"));
         put(properties, "constraint",
             string(request, "constraintExpression"));
@@ -129,12 +104,39 @@ public final class LifecycleQvtProgram {
             string(request, "operator"),
             string(request, "kind"),
             string(request, "id"),
-            string(request, "parentId"),
+            null,
             string(request, "name"),
             properties,
             integer(request, "line"),
-            entity
+            entity,
+            references(request)
         );
+    }
+
+    private static Map<String, List<EObject>> references(EObject request) {
+        Map<String, List<EObject>> references = new LinkedHashMap<>();
+        for (EReference feature : request.eClass().getEAllReferences()) {
+            if (feature.isContainment()) {
+                continue;
+            }
+            Object value = request.eGet(feature);
+            List<EObject> targets = new ArrayList<>();
+            if (feature.isMany()) {
+                if (value instanceof Iterable<?> values) {
+                    for (Object target : values) {
+                        if (target instanceof EObject object) {
+                            targets.add(object);
+                        }
+                    }
+                }
+            } else if (value instanceof EObject target) {
+                targets.add(target);
+            }
+            if (!targets.isEmpty()) {
+                references.put(feature.getName(), targets);
+            }
+        }
+        return references;
     }
 
     private static LifecycleQvtEngine.Result failure(String diagnostic) {
@@ -203,10 +205,4 @@ public final class LifecycleQvtProgram {
         );
     }
 
-    @SuppressWarnings("unchecked")
-    private static List<String> strings(EObject object, String featureName) {
-        return List.copyOf((List<String>) object.eGet(
-            object.eClass().getEStructuralFeature(featureName)
-        ));
-    }
 }

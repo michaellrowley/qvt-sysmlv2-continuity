@@ -2,7 +2,9 @@ package org.github.michaellrowley.sysmlqvt.qvt;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EReference;
 
 import java.nio.file.Path;
 import java.nio.file.Files;
@@ -12,12 +14,26 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LifecycleScriptTest {
     @TempDir
     Path tempDir;
+
+    @Test
+    void qvtOperationsModelLinksAsEObjectReferences() {
+        EClass operation = LifecycleEcoreMetamodel.classFor(
+            LifecycleEcoreMetamodel.packageModel(),
+            "LifecycleOperation"
+        );
+
+        assertNull(operation.getEStructuralFeature("subsystemId"));
+        assertTrue(
+            operation.getEStructuralFeature("subsystemRef") instanceof EReference
+        );
+    }
 
     @Test
     void parsesSemanticStateMachine() {
@@ -515,6 +531,39 @@ validate
             "ENTRY-GENERATE-HEATER-COMMAND"
         );
         assertSame(entrypoint, entityReference(machine, "entrypointRef"));
+        EObject subsystem = activeEntity(store.workspace(), "SUB-THERMAL");
+        EObject behavior = activeEntity(
+            store.workspace(),
+            "BEH-HEATER-CONTROL"
+        );
+        EObject temperatureRequirement = activeEntity(
+            store.workspace(),
+            "REQ-TEMP-RANGE"
+        );
+        assertSame(
+            subsystem,
+            eobjects(behavior, "subsystemRefs").get(0)
+        );
+        assertSame(
+            temperatureRequirement,
+            entityReference(behavior, "requirementRef")
+        );
+        assertSame(
+            subsystem,
+            eobjects(entrypoint, "subsystemRefs").get(0)
+        );
+        assertSame(
+            behavior,
+            entityReference(entrypoint, "behaviorRef")
+        );
+        assertSame(
+            temperatureRequirement,
+            entityReference(entrypoint, "requirementRef")
+        );
+        assertSame(
+            subsystem,
+            eobjects(temperatureRequirement, "subsystemRefs").get(0)
+        );
         EObject artifact = eobjects(store.workspace(), "cppArtifacts").stream()
             .filter(candidate ->
                 "SM-GEN-HEATER-COMMAND".equals(
@@ -751,9 +800,11 @@ validate
                     <outputStates>ON</outputStates>
                     <transitionRules>OFF -&gt; ON when value &gt; 0.0</transitionRules>
                   </entities>
-                  <operations operator="CREATE" kind="STAKEHOLDER_NEED"
+                  <operations xsi:type="lifecycle:LifecycleOperation"
+                      operator="CREATE" kind="STAKEHOLDER_NEED"
                       id="NEED-LEGACY" parentId="DOMAIN-LEGACY"
-                      concernRef="CONCERN-LEGACY"/>
+                      concernId="CONCERN-LEGACY"
+                      subsystemId="SUBSYSTEM-LEGACY"/>
                   <traces id="TRACE-LEGACY" kind="test"
                       sourceRef="NEED-LEGACY"
                       targetRef="CONCERN-LEGACY" status="active"/>
@@ -808,6 +859,10 @@ validate
             entityReference(operation, "parentRef")
         );
         assertSame(concern, entityReference(operation, "concernRef"));
+        assertSame(
+            subsystem,
+            entityReference(operation, "subsystemRef")
+        );
         assertSame(need, entityReference(trace, "sourceRef"));
         assertSame(concern, entityReference(trace, "targetRef"));
         assertSame(concern, entityReference(artifact, "entrypointRef"));

@@ -7,6 +7,9 @@ mapping LifecycleRequest::createBehavior() : LifecycleEntity {
   kind := 'BEHAVIOR';
   activityId := 'subsystem-detailed-design';
   name := self.name;
+  if self.subsystemRef <> null then {
+    subsystemRefs += self.subsystemRef;
+  } endif;
   requirementRef := self.requirementRef;
   status := 'active';
   revision := 1;
@@ -17,6 +20,9 @@ mapping LifecycleRequest::createEntrypoint() : LifecycleEntity {
   kind := 'ENTRYPOINT';
   activityId := 'software-detailed-design';
   name := self.name;
+  if self.subsystemRef <> null then {
+    subsystemRefs += self.subsystemRef;
+  } endif;
   behaviorRef := self.behaviorRef;
   requirementRef := self.requirementRef;
   signature := self.signature;
@@ -38,6 +44,7 @@ mapping LifecycleEntity::readDesignEntity() : LifecycleEntity {
   kind := self.kind;
   activityId := self.activityId;
   name := self.name;
+  subsystemRefs += self.subsystemRefs;
   behaviorRef := self.behaviorRef;
   requirementRef := self.requirementRef;
   signature := self.signature;
@@ -52,6 +59,11 @@ mapping LifecycleEntity::updateDesignEntity(
   kind := self.kind;
   activityId := self.activityId;
   name := if txn.name = null then self.name else txn.name endif;
+  if txn.subsystemRef = null then {
+    subsystemRefs += self.subsystemRefs;
+  } else {
+    subsystemRefs += txn.subsystemRef;
+  } endif;
   behaviorRef :=
     if txn.behaviorRef = null
     then self.behaviorRef
@@ -73,6 +85,7 @@ mapping LifecycleEntity::deleteDesignEntity() : LifecycleEntity {
   kind := self.kind;
   activityId := self.activityId;
   name := self.name;
+  subsystemRefs += self.subsystemRefs;
   behaviorRef := self.behaviorRef;
   requirementRef := self.requirementRef;
   signature := self.signature;
