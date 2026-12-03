@@ -57,6 +57,7 @@ package 'Battery Thermal Control' {
 package 'Revisioned Requirements' {
     requirement def <'R-SYSTEM'> RSystemRequirement {
         doc /* Revised requirement. */
+        attribute statement : String = "A formal requirement.";
     }
 }
 """;
@@ -66,6 +67,29 @@ package 'Revisioned Requirements' {
         assertTrue(
             result.diagnostics().stream()
                 .noneMatch(diagnostic -> "error".equals(diagnostic.severity()))
+        );
+    }
+
+    @Test
+    void recognizesFormalRequirementConstraints() {
+        String text = """
+package 'Formal Requirements' {
+    requirement def TemperatureRequirement {
+        attribute temperatureC : Real;
+        require constraint {
+            temperatureC >= 20.0 and temperatureC <= 30.0
+        }
+    }
+}
+""";
+        SysMLParser.ParseResult result =
+            new SysMLParser().parse("file:///formal.sysml", text);
+
+        assertTrue(
+            result.diagnostics().stream()
+                .noneMatch(diagnostic ->
+                    diagnostic.message().contains(
+                        "Requirement should define a statement"))
         );
     }
 }

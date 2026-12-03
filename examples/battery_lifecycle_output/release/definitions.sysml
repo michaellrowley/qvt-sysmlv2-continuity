@@ -3,11 +3,21 @@ package 'Lifecycle Release' {
 
     metadata def RELEASE_BMS_THERMAL {
         doc /* Battery Thermal v1 */
-        // lifecycle status=active revision=1
+        attribute id : String = "RELEASE-BMS-THERMAL";
+        attribute name : String = "Battery Thermal v1";
+        attribute revision : Integer = 1;
+        attribute buildTargetRef : String = "BUILD-BMS-THERMAL";
+        attribute status : String = "active";
     }
 
     metadata def BASELINE_BMS_THERMAL {
         doc /* Battery thermal baseline */
-        // lifecycle status=active revision=1
+        attribute id : String = "BASELINE-BMS-THERMAL";
+        attribute name : String = "Battery thermal baseline";
+        attribute revision : Integer = 1;
+        attribute conopsRef : String = "CONOPS-BMS-THERMAL";
+        attribute requirementRef : String = "REQ-TEMP-RANGE";
+        attribute releaseRef : String = "RELEASE-BMS-THERMAL";
+        attribute status : String = "active";
     }
 }

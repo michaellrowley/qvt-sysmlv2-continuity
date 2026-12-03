@@ -100,6 +100,10 @@ public final class LifecycleQvtProgram {
         put(properties, "change_request",
             string(request, "changeRequestRef"));
         put(properties, "statement", string(request, "statement"));
+        put(properties, "constraint",
+            string(request, "constraintExpression"));
+        put(properties, "constraint_variables",
+            string(request, "constraintVariables"));
         put(properties, "signature", string(request, "signature"));
         put(properties, "language", string(request, "language"));
         put(properties, "functionName", string(request, "functionName"));
@@ -112,6 +116,10 @@ public final class LifecycleQvtProgram {
         EObject entity = reference(request, "entity");
         if (entity != null) {
             putIfAbsent(properties, "statement", string(entity, "statement"));
+            putIfAbsent(properties, "constraint",
+                string(entity, "constraintExpression"));
+            putIfAbsent(properties, "constraint_variables",
+                string(entity, "constraintVariables"));
             putIfAbsent(properties, "functionName",
                 string(entity, "functionName"));
             putIfAbsent(properties, "outputType",

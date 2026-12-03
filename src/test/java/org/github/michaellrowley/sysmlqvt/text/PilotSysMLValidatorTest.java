@@ -121,4 +121,19 @@ package 'Lifecycle Behavior' {
                 + result.output()
         );
     }
+
+    @Test
+    void pilotAcceptsGeneratedStateMachineDefinitions() throws Exception {
+        Path stateMachines = Path.of(
+            "examples/battery_lifecycle_output/"
+                + "software-implementation/definitions.sysml"
+        ).toAbsolutePath();
+        ValidationResult result = validate(stateMachines);
+
+        assertTrue(
+            result.successful(),
+            "Pilot should accept generated state-machine SysML:\n"
+                + result.output()
+        );
+    }
 }

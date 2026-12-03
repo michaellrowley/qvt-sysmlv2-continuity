@@ -17,11 +17,14 @@ public final class SysMLParser {
 
     private static final Pattern PROPERTY =
         Pattern.compile(
-            "(?ms)^\\s*([A-Za-z_]\\w*)\\s*=\\s*" +
+            "(?ms)^\\s*(?:attribute\\s+)?([A-Za-z_]\\w*)\\s*" +
+                "(?::\\s*[A-Za-z_]\\w*)?\\s*=\\s*" +
                 "(\\[(?:[^\\]\"]|\"(?:\\\\.|[^\"\\\\])*\")*\\]|" +
                 "\"(?:\\\\.|[^\"\\\\])*\"|[^;\\r\\n]+)\\s*;",
             Pattern.MULTILINE
         );
+    private static final Pattern FORMAL_CONSTRAINT =
+        Pattern.compile("\\brequire\\s+constraint\\s*\\{");
 
     public ParseResult parse(String uri, String text) {
         SysMLModel model = new SysMLModel();
@@ -166,6 +169,9 @@ public final class SysMLParser {
             String raw = matcher.group(2).trim();
             properties.put(key, parseValue(raw));
         }
+        if (FORMAL_CONSTRAINT.matcher(block).find()) {
+            properties.put("formalConstraint", Boolean.TRUE);
+        }
         return properties;
     }
 
@@ -280,7 +286,8 @@ public final class SysMLParser {
             ));
         }
         if (declaration.kind() == ArtifactKind.REQUIREMENT
-            && !properties.containsKey("statement")) {
+            && !properties.containsKey("statement")
+            && !properties.containsKey("formalConstraint")) {
             diagnostics.add(new SysMLDiagnostic(
                 line,
                 0,

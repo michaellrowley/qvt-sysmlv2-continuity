@@ -17,6 +17,8 @@ mapping LifecycleWorkspace::createRequirement(
   reqId : String,
   reqName : String,
   reqStatement : String,
+  reqConstraint : String,
+  reqConstraintVariables : String,
   refConops : String,
   refDomain : String,
   refSubsystem : String
@@ -26,6 +28,8 @@ mapping LifecycleWorkspace::createRequirement(
   id := reqId;
   name := reqName;
   statement := reqStatement;
+  constraintExpression := reqConstraint;
+  constraintVariables := reqConstraintVariables;
   conopsRef := refConops;
   domainRef := refDomain;
   subsystemRef := refSubsystem;
@@ -34,6 +38,8 @@ mapping LifecycleWorkspace::createRequirement(
     kind := 'REQUIREMENT';
     name := reqName;
     statement := reqStatement;
+    constraintExpression := reqConstraint;
+    constraintVariables := reqConstraintVariables;
     conopsRef := refConops;
     domainRef := refDomain;
     subsystemRef := refSubsystem;
@@ -43,13 +49,17 @@ mapping LifecycleWorkspace::createRequirement(
 mapping LifecycleWorkspace::updateRequirement(
   reqId : String,
   reqName : String,
-  reqStatement : String
+  reqStatement : String,
+  reqConstraint : String,
+  reqConstraintVariables : String
 ) : LifecycleOperation {
   operator := 'UPDATE';
   kind := 'REQUIREMENT';
   id := reqId;
   name := reqName;
   statement := reqStatement;
+  constraintExpression := reqConstraint;
+  constraintVariables := reqConstraintVariables;
 }
 
 mapping LifecycleWorkspace::readRequirement(reqId : String)
@@ -211,6 +221,8 @@ main() {
     'REQ-TEMP-RANGE',
     'Battery temperature range',
     'Keep battery temperature between 20 C and 30 C.',
+    'temperatureC >= 20.0 and temperatureC <= 30.0',
+    'temperatureC:Real',
     'CONOPS-BMS-THERMAL',
     'DOMAIN-BMS',
     'SUB-THERMAL');
@@ -218,6 +230,8 @@ main() {
     'REQ-SENSOR-FAULT',
     'Sensor fault safe-off',
     'Enter safe-off when a temperature sensor fault is detected.',
+    'not sensorValid implies heaterCommand == "SAFE_OFF"',
+    'sensorValid:Boolean,heaterCommand:String',
     'CONOPS-BMS-THERMAL',
     'DOMAIN-BMS',
     'SUB-THERMAL');

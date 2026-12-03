@@ -39,6 +39,8 @@ create requirement REQ-TEMP-RANGE {
     domain = $DOMAIN-BMS
     subsystem = $SUB-THERMAL
     statement = "Keep battery temperature between 20 C and 30 C."
+    constraint = "temperatureC >= 20.0 and temperatureC <= 30.0"
+    constraint_variables = "temperatureC:Real"
 }
 
 create requirement REQ-SENSOR-FAULT {
@@ -47,6 +49,8 @@ create requirement REQ-SENSOR-FAULT {
     domain = $DOMAIN-BMS
     subsystem = $SUB-THERMAL
     statement = "Enter safe-off when a temperature sensor fault is detected."
+    constraint = "not sensorValid implies heaterCommand == \"SAFE_OFF\""
+    constraint_variables = "sensorValid:Boolean,heaterCommand:String"
 }
 
 create behavior BEH-HEATER-CONTROL {

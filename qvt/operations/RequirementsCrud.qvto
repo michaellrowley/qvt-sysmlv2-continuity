@@ -8,6 +8,8 @@ mapping LifecycleOperation::createRequirement() : Requirement {
   activityId := 'system-requirements';
   name := self.name;
   statement := self.statement;
+  constraintExpression := self.constraintExpression;
+  constraintVariables := self.constraintVariables;
   conopsRef := self.conopsRef;
   domainRef := self.domainRef;
   status := 'active';
@@ -30,6 +32,8 @@ mapping LifecycleEntity::readRequirementEntity() : LifecycleEntity {
   activityId := self.activityId;
   name := self.name;
   statement := self.statement;
+  constraintExpression := self.constraintExpression;
+  constraintVariables := self.constraintVariables;
   conopsRef := self.conopsRef;
   domainRef := self.domainRef;
   requirementRef := self.requirementRef;
@@ -48,6 +52,14 @@ mapping Requirement::updateRequirementEntity(
     if txn.statement = null
     then self.statement
     else txn.statement endif;
+  constraintExpression :=
+    if txn.constraintExpression = null
+    then self.constraintExpression
+    else txn.constraintExpression endif;
+  constraintVariables :=
+    if txn.constraintVariables = null
+    then self.constraintVariables
+    else txn.constraintVariables endif;
   conopsRef :=
     if txn.conopsRef = null
     then self.conopsRef
@@ -70,6 +82,8 @@ mapping Requirement::deleteRequirementEntity() : Requirement {
   activityId := self.activityId;
   name := self.name;
   statement := self.statement;
+  constraintExpression := self.constraintExpression;
+  constraintVariables := self.constraintVariables;
   conopsRef := self.conopsRef;
   domainRef := self.domainRef;
   requirementRef := self.requirementRef;

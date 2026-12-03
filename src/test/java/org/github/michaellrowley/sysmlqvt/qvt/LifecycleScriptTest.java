@@ -69,6 +69,11 @@ create domain DOMAIN-BMS {
 create subsystem SUB-BMS {
     domain = $DOMAIN-BMS
 }
+create requirement REQ-FORMAL {
+    statement = "Keep temperature in range."
+    constraint = "temperatureC >= 20.0 and temperatureC <= 30.0"
+    constraint_variables = "temperatureC:Real"
+}
 validate
 }
 """);
@@ -82,6 +87,19 @@ validate
         assertTrue(script.operations().stream()
             .anyMatch(operation ->
                 "VALIDATE".equals(operation.operator())));
+        LifecycleOperation requirement = script.operations().stream()
+            .filter(operation ->
+                "REQ-FORMAL".equals(operation.id()))
+            .findFirst()
+            .orElseThrow();
+        assertEquals(
+            "temperatureC >= 20.0 and temperatureC <= 30.0",
+            requirement.property("constraint")
+        );
+        assertEquals(
+            "temperatureC:Real",
+            requirement.property("constraint_variables")
+        );
     }
 
     @Test
@@ -257,6 +275,63 @@ validate
     }
 
     @Test
+    void preservesFormalRequirementConstraintsAcrossCrud() {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("requirement-constraints"));
+        LifecycleOperation create = new LifecycleOperation(
+            "CREATE",
+            "REQUIREMENT",
+            "REQ-CONSTRAINT",
+            null,
+            "Temperature range",
+            java.util.Map.of(
+                "constraint",
+                "temperatureC >= 20.0 and temperatureC <= 30.0",
+                "constraint_variables",
+                "temperatureC:Real"
+            ),
+            1
+        );
+        LifecycleQvtEngine engine = new LifecycleQvtEngine();
+        LifecycleQvtEngine.Result created =
+            engine.execute(store, List.of(create));
+        assertTrue(created.successful(), created.diagnostic());
+
+        LifecycleQvtEngine.Result updated = engine.execute(
+            store,
+            List.of(new LifecycleOperation(
+                "UPDATE",
+                "REQUIREMENT",
+                "REQ-CONSTRAINT",
+                null,
+                "Updated temperature range",
+                java.util.Map.of(),
+                2
+            ))
+        );
+        assertTrue(updated.successful(), updated.diagnostic());
+
+        EObject activeRequirement = eobjects(store.workspace(), "entities")
+            .stream()
+            .filter(entity ->
+                "Requirement".equals(entity.eClass().getName())
+                    && "REQ-CONSTRAINT".equals(
+                        entityString(entity, "id"))
+                    && "active".equals(
+                        entityString(entity, "status")))
+            .findFirst()
+            .orElseThrow();
+        assertEquals(
+            "temperatureC >= 20.0 and temperatureC <= 30.0",
+            entityString(activeRequirement, "constraintExpression")
+        );
+        assertEquals(
+            "temperatureC:Real",
+            entityString(activeRequirement, "constraintVariables")
+        );
+    }
+
+    @Test
     void qvtrOwnsMissingPrerequisiteTraceability() throws Exception {
         LifecycleStore store =
             new LifecycleStore(tempDir.resolve("orphan"));
@@ -378,6 +453,15 @@ validate
         String cpp = Files.readString(generated);
         assertTrue(cpp.contains("temperatureC < 24.0"));
         assertTrue(cpp.contains("(!sensorValid)"));
+        String requirements = Files.readString(
+            workspace.resolve(
+                "system-requirements/definitions.sysml"
+            )
+        );
+        assertTrue(requirements.contains(
+            "temperatureC >= 20.0 and temperatureC <= 30.0"));
+        assertTrue(requirements.contains(
+            "not sensorValid implies heaterCommand == \"SAFE_OFF\""));
     }
 
     @Test
@@ -434,7 +518,47 @@ validate
             "requirement def REQ_TEMP_RANGE"));
         assertTrue(requirements.contains(
             "requirement def REQ_SENSOR_FAULT"));
+        assertTrue(requirements.contains(
+            "attribute id : String = \"REQ-TEMP-RANGE\";"));
+        assertTrue(requirements.contains(
+            "attribute name : String = \"Battery temperature range\";"));
+        assertTrue(requirements.contains(
+            "attribute statement : String = "
+                + "\"Keep battery temperature between 20 C and 30 C.\";"));
+        assertTrue(requirements.contains(
+            "attribute revision : Integer = 1;"));
+        assertTrue(requirements.contains(
+            "attribute conopsRef : String = "
+                + "\"CONOPS-BMS-THERMAL\";"));
+        assertTrue(requirements.contains(
+            "attribute temperatureC : Real;"));
+        assertTrue(requirements.contains(
+            "attribute heaterCommand : String;"));
+        assertTrue(requirements.contains(
+            "temperatureC >= 20.0 and temperatureC <= 30.0"));
+        assertTrue(requirements.contains(
+            "not sensorValid implies heaterCommand == \"SAFE_OFF\""));
+        assertFalse(requirements.contains("// lifecycle status="));
         assertFalse(Files.exists(legacyRequirement));
+
+        String softwareImplementation = Files.readString(
+            workspacePath.resolve(
+                "software-implementation/definitions.sysml"
+            )
+        );
+        assertTrue(softwareImplementation.contains(
+            "enum def HeaterCommand"));
+        assertTrue(softwareImplementation.contains(
+            "state def SM_GEN_HEATER_COMMAND"));
+        assertTrue(softwareImplementation.contains(
+            "in attribute temperatureC : Real;"));
+        assertTrue(softwareImplementation.contains(
+            "out attribute result : HeaterCommand;"));
+        assertTrue(softwareImplementation.contains(
+            "entry; then HOLD;"));
+        assertTrue(softwareImplementation.contains(
+            "transition first HOLD if temperatureC < 24.0 then HEAT;"));
+        assertTrue(softwareImplementation.contains("state SAFE_OFF;"));
 
         String stakeholderNeeds = Files.readString(
             workspacePath.resolve(
@@ -542,6 +666,7 @@ validate
             sysmlOutput.contains("action def")
                 || sysmlOutput.contains("part def")
                 || sysmlOutput.contains("concern def")
+                || sysmlOutput.contains("state def")
         );
     }
 

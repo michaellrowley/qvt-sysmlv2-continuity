@@ -171,6 +171,11 @@ Transitions name their source and target state, and unsupported expressions or
 incomplete machines fail generation. Arbitrary C++ source is not embedded in
 the lifecycle model.
 
+Requirements may provide a `constraint` Boolean expression and
+`constraint_variables` declarations such as `temperatureC:Real`. These
+generate typed SysML requirement attributes and a `require constraint` clause;
+natural-language statements are never translated into inferred equations.
+
 ## Build
 
 ```bash

@@ -3,6 +3,10 @@ package 'Lifecycle Subsystem Detailed Design' {
 
     action def BEH_HEATER_CONTROL {
         doc /* Heater state behavior */
-        // lifecycle status=active revision=1
+        attribute id : String = "BEH-HEATER-CONTROL";
+        attribute name : String = "Heater state behavior";
+        attribute revision : Integer = 1;
+        attribute requirementRef : String = "REQ-TEMP-RANGE";
+        attribute status : String = "active";
     }
 }
