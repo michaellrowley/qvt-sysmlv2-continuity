@@ -173,7 +173,7 @@ package 'Lifecycle Behavior' {
     }
 
     @Test
-    void pilotAcceptsNativeArchitectureAndActionOutput()
+    void pilotAcceptsNativeDefinitionsAndActionOutput()
         throws Exception {
         Path output = tempDir.resolve("native-architecture");
         LifecycleStore store = new LifecycleStore(output);
@@ -219,6 +219,22 @@ package 'Lifecycle Behavior' {
                     ),
                     new LifecycleOperation(
                         "CREATE",
+                        "CONSTRAINT",
+                        "CONSTRAINT-PILOT",
+                        null,
+                        "TemperatureConstraint",
+                        Map.of(
+                            "statement",
+                            "Temperature must remain below its limit.",
+                            "constraint",
+                            "temperatureC <= 90.0",
+                            "constraint_variables",
+                            "temperatureC:Real"
+                        ),
+                        5
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
                         "ENTRYPOINT",
                         "ENTRYPOINT-PILOT",
                         null,
@@ -228,7 +244,7 @@ package 'Lifecycle Behavior' {
                             "calculate(temperatureC: Real, "
                                 + "sensorValid: Boolean): Boolean"
                         ),
-                        5
+                        6
                     )
                 )
             );
@@ -237,7 +253,7 @@ package 'Lifecycle Behavior' {
         ValidationResult result = validateGeneratedOutput(output);
         assertTrue(
             result.successful(),
-            "Pilot should accept native architecture and action output:\n"
+            "Pilot should accept native definitions and action output:\n"
                 + result.output()
         );
     }

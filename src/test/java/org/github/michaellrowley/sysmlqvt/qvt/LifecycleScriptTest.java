@@ -640,6 +640,106 @@ validate
     }
 
     @Test
+    void preservesNativeConstraintDefinitionsAcrossCrud() throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("constraint-definitions"));
+        LifecycleQvtEngine engine = new LifecycleQvtEngine();
+        LifecycleOperation create = new LifecycleOperation(
+            "CREATE",
+            "CONSTRAINT",
+            "CNST-MAX-TEMP",
+            null,
+            "Maximum temperature constraint",
+            Map.of(
+                "statement",
+                "The system must keep temperature below the limit.",
+                "constraint",
+                "temperatureC <= 90.0",
+                "constraint_variables",
+                "temperatureC:Real"
+            ),
+            1
+        );
+        LifecycleQvtEngine.Result created =
+            engine.execute(store, List.of(create));
+        assertTrue(created.successful(), created.diagnostic());
+
+        LifecycleQvtEngine.Result updated = engine.execute(
+            store,
+            List.of(new LifecycleOperation(
+                "UPDATE",
+                "CONSTRAINT",
+                "CNST-MAX-TEMP",
+                null,
+                "Updated thermal threshold",
+                Map.of(),
+                2
+            ))
+        );
+        assertTrue(updated.successful(), updated.diagnostic());
+
+        EObject activeConstraint = eobjects(store.workspace(), "entities")
+            .stream()
+            .filter(entity ->
+                "CONSTRAINT".equals(entityString(entity, "kind"))
+                    && "CNST-MAX-TEMP".equals(
+                        entityString(entity, "id"))
+                    && "active".equals(
+                        entityString(entity, "status")))
+            .findFirst()
+            .orElseThrow();
+        assertEquals(
+            "temperatureC <= 90.0",
+            entityString(activeConstraint, "constraintExpression")
+        );
+        assertEquals(
+            "temperatureC:Real",
+            entityString(activeConstraint, "constraintVariables")
+        );
+
+        String definitions = Files.readString(
+            tempDir.resolve(
+                "constraint-definitions/system-requirements/"
+                    + "definitions.sysml"
+            )
+        );
+        assertTrue(definitions.contains(
+            "constraint def <'CNST-MAX-TEMP'> Updated_thermal_threshold"));
+        assertTrue(definitions.contains(
+            "doc /* The system must keep temperature below the limit. */"));
+        assertTrue(definitions.contains("attribute temperatureC : Real;"));
+        assertTrue(definitions.contains(
+            "constraint {\n            temperatureC <= 90.0\n        }"
+        ));
+        assertFalse(definitions.contains(
+            "attribute constraintExpression : String"));
+
+        LifecycleQvtEngine.Result deleted = engine.execute(
+            store,
+            List.of(operation("DELETE", "CONSTRAINT", "CNST-MAX-TEMP"))
+        );
+        assertTrue(deleted.successful(), deleted.diagnostic());
+        EObject deletedConstraint = eobjects(store.workspace(), "entities")
+            .stream()
+            .filter(entity ->
+                "CONSTRAINT".equals(entityString(entity, "kind"))
+                    && "CNST-MAX-TEMP".equals(
+                        entityString(entity, "id"))
+                    && "deleted".equals(
+                        entityString(entity, "status")))
+            .findFirst()
+            .orElseThrow();
+        assertEquals(
+            "temperatureC <= 90.0",
+            entityString(deletedConstraint, "constraintExpression")
+        );
+        assertEquals(
+            "temperatureC:Real",
+            entityString(deletedConstraint, "constraintVariables")
+        );
+    }
+
+    @Test
     void qvtrOwnsMissingPrerequisiteTraceability() throws Exception {
         LifecycleStore store =
             new LifecycleStore(tempDir.resolve("orphan"));

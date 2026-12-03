@@ -607,7 +607,10 @@ public final class LifecycleStore {
             status == null ? "active" : status
         );
         if ("REQUIREMENT".equals(kind)) {
-            appendRequirementConstraint(entity, body);
+            appendConstraintClause(entity, body, true);
+        }
+        if ("CONSTRAINT".equals(kind)) {
+            appendConstraintClause(entity, body, false);
         }
         if ("StateMachine".equals(entity.eClass().getName())) {
             appendStateMachineSysml(entity, body);
@@ -738,16 +741,17 @@ public final class LifecycleStore {
         return "<'" + escaped + "'>";
     }
 
-    private static void appendRequirementConstraint(
+    private static void appendConstraintClause(
         EObject entity,
-        StringBuilder body
+        StringBuilder body,
+        boolean requirement
     ) {
         String expression = string(entity, "constraintExpression");
         String variables = string(entity, "constraintVariables");
         if (expression == null || expression.isBlank()) {
             if (variables != null && !variables.isBlank()) {
                 throw new IllegalStateException(
-                    "Requirement constraint variables require an expression: "
+                    "Constraint variables require an expression: "
                         + string(entity, "id")
                 );
             }
@@ -763,26 +767,27 @@ public final class LifecycleStore {
             || normalizedExpression.contains("//")
             || normalizedExpression.contains("/*")) {
             throw new IllegalArgumentException(
-                "Requirement constraint must be a single SysML expression: "
+                "Constraint must be a single SysML expression: "
                     + string(entity, "id")
             );
         }
 
         Set<String> variableNames = new HashSet<>();
         if (variables != null && !variables.isBlank()) {
-            for (String declaration : variables.split(",")) {
+            for (String declaration : variables.split(",", -1)) {
                 Matcher matcher =
                     CONSTRAINT_VARIABLE.matcher(declaration.trim());
                 if (!matcher.matches()) {
                     throw new IllegalArgumentException(
-                        "Invalid typed requirement constraint variable: "
-                            + declaration
+                        "Invalid typed constraint variable for "
+                            + string(entity, "id") + ": " + declaration
                     );
                 }
                 String name = matcher.group(1);
                 if (!variableNames.add(name)) {
                     throw new IllegalArgumentException(
-                        "Duplicate requirement constraint variable: " + name
+                        "Duplicate constraint variable for "
+                            + string(entity, "id") + ": " + name
                     );
                 }
                 body.append("    attribute ")
@@ -793,7 +798,9 @@ public final class LifecycleStore {
             }
         }
 
-        body.append("    require constraint {\n        ")
+        body.append(requirement
+                ? "    require constraint {\n        "
+                : "    constraint {\n        ")
             .append(normalizedExpression)
             .append("\n    }\n");
     }
