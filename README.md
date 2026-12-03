@@ -158,11 +158,19 @@ SysML v2 and C++ are generated from lifecycle models:
 
 SysML definitions are grouped into one `definitions.sysml` file per lifecycle
 activity folder; `lifecycle.xmi` stores the complete typed model.
+Definitions use their lifecycle names and carry lifecycle IDs in SysML identity
+tags. Cross-package references are emitted as named SysML dependencies with the
+necessary package imports, rather than as string-valued `*Ref` attributes.
+Superseded and deleted revisions remain in `lifecycle.xmi` but are omitted from
+the current generated SysML snapshot.
 
 Generated files are toolchain-validated:
 
 - SysML v2 is checked with the bundled Pilot SysML interactive profiler.
 - C++ is checked with Clang `-std=c++20 -fsyntax-only`.
+
+The `validate` command loads all activity packages together so cross-package
+imports and dependency endpoints resolve in the same SysML model.
 
 The C++ emitter accepts typed inputs, output states, ordered guards and a
 required initial state. Each generated machine object retains its current state

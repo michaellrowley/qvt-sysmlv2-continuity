@@ -1,14 +1,14 @@
 package 'Lifecycle System Requirements' {
     private import ScalarValues::*;
 
-    requirement def REQ_TEMP_RANGE {
+    private import 'Lifecycle Concept Of Operations'::*;
+
+    private import 'Lifecycle System Architecture'::*;
+
+    requirement def <'REQ-TEMP-RANGE'> Battery_temperature_range {
         doc /* Battery temperature range */
         doc /* Keep battery temperature between 20 C and 30 C. */
-        attribute id : String = "REQ-TEMP-RANGE";
-        attribute name : String = "Battery temperature range";
         attribute revision : Integer = 1;
-        attribute conopsRef : String = "CONOPS-BMS-THERMAL";
-        attribute domainRef : String = "DOMAIN-BMS";
         attribute statement : String = "Keep battery temperature between 20 C and 30 C.";
         attribute status : String = "active";
         attribute temperatureC : Real;
@@ -17,14 +17,10 @@ package 'Lifecycle System Requirements' {
         }
     }
 
-    requirement def REQ_SENSOR_FAULT {
+    requirement def <'REQ-SENSOR-FAULT'> Sensor_fault_safe_off {
         doc /* Sensor fault safe-off */
         doc /* Enter safe-off when a temperature sensor fault is detected. */
-        attribute id : String = "REQ-SENSOR-FAULT";
-        attribute name : String = "Sensor fault safe-off";
         attribute revision : Integer = 1;
-        attribute conopsRef : String = "CONOPS-BMS-THERMAL";
-        attribute domainRef : String = "DOMAIN-BMS";
         attribute statement : String = "Enter safe-off when a temperature sensor fault is detected.";
         attribute status : String = "active";
         attribute sensorValid : Boolean;
@@ -33,4 +29,16 @@ package 'Lifecycle System Requirements' {
             not sensorValid implies heaterCommand == "SAFE_OFF"
         }
     }
+
+    dependency REQ_TEMP_RANGE_conopsRef_CONOPS_BMS_THERMAL
+        from Battery_temperature_range to Battery_thermal_control_operations;
+
+    dependency REQ_TEMP_RANGE_domainRef_DOMAIN_BMS
+        from Battery_temperature_range to Battery_Management_System;
+
+    dependency REQ_SENSOR_FAULT_conopsRef_CONOPS_BMS_THERMAL
+        from Sensor_fault_safe_off to Battery_thermal_control_operations;
+
+    dependency REQ_SENSOR_FAULT_domainRef_DOMAIN_BMS
+        from Sensor_fault_safe_off to Battery_Management_System;
 }

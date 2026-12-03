@@ -1,29 +1,27 @@
 package 'Lifecycle Stakeholder Needs' {
     private import ScalarValues::*;
 
-    concern def CONCERN_BMS_SAFETY {
+    concern def <'CONCERN-BMS-SAFETY'> Battery_thermal_safety {
         doc /* Battery thermal safety */
-        attribute id : String = "CONCERN-BMS-SAFETY";
-        attribute name : String = "Battery thermal safety";
         attribute revision : Integer = 1;
         attribute status : String = "active";
     }
 
-    concern def NEED_BMS_SAFETY {
+    concern def <'NEED-BMS-SAFETY'> Battery_safe_operating_range {
         doc /* Battery safe operating range */
-        attribute id : String = "NEED-BMS-SAFETY";
-        attribute name : String = "Battery safe operating range";
         attribute revision : Integer = 1;
-        attribute concernRef : String = "CONCERN-BMS-SAFETY";
         attribute status : String = "active";
     }
 
-    concern def NEED_BMS_SENSOR_FAULT {
+    concern def <'NEED-BMS-SENSOR-FAULT'> Sensor_fault_safe_off {
         doc /* Sensor fault safe-off */
-        attribute id : String = "NEED-BMS-SENSOR-FAULT";
-        attribute name : String = "Sensor fault safe-off";
         attribute revision : Integer = 1;
-        attribute concernRef : String = "CONCERN-BMS-SAFETY";
         attribute status : String = "active";
     }
+
+    dependency NEED_BMS_SAFETY_concernRef_CONCERN_BMS_SAFETY
+        from Battery_safe_operating_range to Battery_thermal_safety;
+
+    dependency NEED_BMS_SENSOR_FAULT_concernRef_CONCERN_BMS_SAFETY
+        from Sensor_fault_safe_off to Battery_thermal_safety;
 }

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SysMLParserTest {
@@ -46,6 +47,7 @@ package 'Battery Thermal Control' {
         SysMLParser.ParseResult result =
             new SysMLParser().parse(temp.toUri().toString(), Files.readString(temp));
 
+        assertEquals("BT-1", result.model().get("BT-1").id());
         assertTrue(
             textContainsOfficialElements(Files.readString(temp))
         );
@@ -64,6 +66,7 @@ package 'Revisioned Requirements' {
         SysMLParser.ParseResult result =
             new SysMLParser().parse("file:///test.sysml", text);
 
+        assertEquals("R-SYSTEM", result.model().get("R-SYSTEM").id());
         assertTrue(
             result.diagnostics().stream()
                 .noneMatch(diagnostic -> "error".equals(diagnostic.severity()))

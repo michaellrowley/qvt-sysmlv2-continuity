@@ -5,7 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PilotSysMLValidatorTest {
@@ -69,6 +71,35 @@ class PilotSysMLValidatorTest {
         }
     }
 
+    private static ValidationResult validateGeneratedOutput(Path output)
+        throws Exception {
+        List<Path> files;
+        try (var paths = Files.walk(output)) {
+            files = paths
+                .filter(path ->
+                    path.getFileName().toString().endsWith(".sysml"))
+                .sorted()
+                .toList();
+        }
+        assertFalse(files.isEmpty(), "No generated SysML files in " + output);
+
+        StringBuilder combinedModel = new StringBuilder();
+        for (Path file : files) {
+            combinedModel.append(Files.readString(file)).append("\n\n");
+        }
+
+        Path combined = Files.createTempFile(
+            "generated-lifecycle-model",
+            ".sysml"
+        );
+        try {
+            Files.writeString(combined, combinedModel);
+            return validate(combined);
+        } finally {
+            Files.deleteIfExists(combined);
+        }
+    }
+
     @Test
     void pilotAcceptsTemplateBackedLifecycleOutput() throws Exception {
         Path official = Files.createTempFile("lifecycle-template", ".sysml");
@@ -108,31 +139,64 @@ package 'Lifecycle Behavior' {
     }
 
     @Test
-    void pilotAcceptsGroupedGeneratedRequirements() throws Exception {
-        Path requirements = Path.of(
-            "examples/battery_lifecycle_output/"
-                + "system-requirements/definitions.sysml"
+    void pilotAcceptsGroupedGeneratedRequirementsAndTraceability()
+        throws Exception {
+        Path output = Path.of(
+            "examples/battery_lifecycle_output"
         ).toAbsolutePath();
-        ValidationResult result = validate(requirements);
+        String requirements = Files.readString(
+            output.resolve("system-requirements/definitions.sysml")
+        );
+        assertTrue(requirements.contains(
+            "requirement def <'REQ-TEMP-RANGE'>"));
+        assertTrue(requirements.contains(
+            "dependency REQ_TEMP_RANGE_conopsRef_CONOPS_BMS_THERMAL"));
+        assertTrue(requirements.contains(
+            "private import 'Lifecycle System Architecture'::*;"));
+        assertFalse(requirements.contains("attribute conopsRef : String"));
+
+        ValidationResult result = validateGeneratedOutput(output);
 
         assertTrue(
             result.successful(),
-            "Pilot should accept grouped generated requirements:\n"
+            "Pilot should accept the generated cross-package model:\n"
                 + result.output()
         );
     }
 
     @Test
-    void pilotAcceptsGeneratedStateMachineDefinitions() throws Exception {
-        Path stateMachines = Path.of(
-            "examples/battery_lifecycle_output/"
-                + "software-implementation/definitions.sysml"
-        ).toAbsolutePath();
-        ValidationResult result = validate(stateMachines);
+    void pilotAcceptsIdTaggedCrossPackageDependencies() throws Exception {
+        Path model = Files.createTempFile(
+            "id-tagged-cross-package-dependency",
+            ".sysml"
+        );
+        Files.writeString(
+            model,
+            """
+package 'Lifecycle Architecture' {
+    part def <'SUB-THERMAL'> ThermalSubsystem;
+    state def <'SM-HEATER'> HeaterMachine {
+        state IDLE;
+    }
+}
+
+package 'Lifecycle Requirements' {
+    private import 'Lifecycle Architecture'::*;
+
+    requirement def <'REQ-TEMP-RANGE'> TemperatureRequirement {
+        require constraint { true }
+    }
+
+    dependency architectureTrace
+        from TemperatureRequirement to ThermalSubsystem;
+}
+"""
+        );
+        ValidationResult result = validate(model);
 
         assertTrue(
             result.successful(),
-            "Pilot should accept generated state-machine SysML:\n"
+            "Pilot should accept ID tags and cross-package dependencies:\n"
                 + result.output()
         );
     }

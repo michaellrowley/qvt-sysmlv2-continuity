@@ -165,8 +165,6 @@ validate
                 null,
                 "Semantic implementation",
                 java.util.Map.of(
-                    "entrypoint",
-                    "$ENTRY-TEST",
                     "language",
                     "c++20",
                     "functionName",
@@ -275,7 +273,7 @@ validate
     }
 
     @Test
-    void preservesFormalRequirementConstraintsAcrossCrud() {
+    void preservesFormalRequirementConstraintsAcrossCrud() throws Exception {
         LifecycleStore store =
             new LifecycleStore(tempDir.resolve("requirement-constraints"));
         LifecycleOperation create = new LifecycleOperation(
@@ -328,6 +326,19 @@ validate
         assertEquals(
             "temperatureC:Real",
             entityString(activeRequirement, "constraintVariables")
+        );
+        String definitions = Files.readString(
+            tempDir.resolve(
+                "requirement-constraints/system-requirements/"
+                    + "definitions.sysml"
+            )
+        );
+        String declaration = "requirement def <'REQ-CONSTRAINT'>";
+        assertTrue(definitions.contains(
+            declaration + " Updated_temperature_range"));
+        assertEquals(
+            definitions.indexOf(declaration),
+            definitions.lastIndexOf(declaration)
         );
     }
 
@@ -515,21 +526,27 @@ validate
             )
         );
         assertTrue(requirements.contains(
-            "requirement def REQ_TEMP_RANGE"));
+            "requirement def <'REQ-TEMP-RANGE'> "
+                + "Battery_temperature_range"));
         assertTrue(requirements.contains(
-            "requirement def REQ_SENSOR_FAULT"));
-        assertTrue(requirements.contains(
-            "attribute id : String = \"REQ-TEMP-RANGE\";"));
-        assertTrue(requirements.contains(
-            "attribute name : String = \"Battery temperature range\";"));
+            "requirement def <'REQ-SENSOR-FAULT'> "
+                + "Sensor_fault_safe_off"));
+        assertFalse(requirements.contains("attribute id : String"));
+        assertFalse(requirements.contains("attribute name : String"));
         assertTrue(requirements.contains(
             "attribute statement : String = "
                 + "\"Keep battery temperature between 20 C and 30 C.\";"));
         assertTrue(requirements.contains(
             "attribute revision : Integer = 1;"));
+        assertFalse(requirements.contains("attribute conopsRef : String"));
         assertTrue(requirements.contains(
-            "attribute conopsRef : String = "
-                + "\"CONOPS-BMS-THERMAL\";"));
+            "private import 'Lifecycle System Architecture'::*;"));
+        assertTrue(requirements.contains(
+            "private import 'Lifecycle Concept Of Operations'::*;"));
+        assertTrue(requirements.contains(
+            "dependency REQ_TEMP_RANGE_conopsRef_CONOPS_BMS_THERMAL"));
+        assertTrue(requirements.contains(
+            "from Battery_temperature_range to "));
         assertTrue(requirements.contains(
             "attribute temperatureC : Real;"));
         assertTrue(requirements.contains(
@@ -549,7 +566,13 @@ validate
         assertTrue(softwareImplementation.contains(
             "enum def HeaterCommand"));
         assertTrue(softwareImplementation.contains(
-            "state def SM_GEN_HEATER_COMMAND"));
+            "state def <'SM-GEN-HEATER-COMMAND'> "
+                + "SM_GEN_HEATER_COMMAND"));
+        assertTrue(softwareImplementation.contains(
+            "dependency SM_GEN_HEATER_COMMAND_entrypointRef_"
+                + "ENTRY_GENERATE_HEATER_COMMAND"));
+        assertFalse(
+            softwareImplementation.contains("attribute entrypointRef"));
         assertTrue(softwareImplementation.contains(
             "in attribute temperatureC : Real;"));
         assertTrue(softwareImplementation.contains(
@@ -566,9 +589,11 @@ validate
             )
         );
         assertTrue(stakeholderNeeds.contains(
-            "concern def CONCERN_BMS_SAFETY"));
+            "concern def <'CONCERN-BMS-SAFETY'> "
+                + "Battery_thermal_safety"));
         assertTrue(stakeholderNeeds.contains(
-            "concern def NEED_BMS_SAFETY"));
+            "concern def <'NEED-BMS-SAFETY'> "
+                + "Battery_safe_operating_range"));
     }
 
     @Test
@@ -583,8 +608,6 @@ validate
                 null,
                 "Heater state machine",
                 java.util.Map.of(
-                    "entrypoint",
-                    "$ENTRY-GENERATE-HEATER-COMMAND",
                     "language", "c++20",
                     "functionName", "generate_heater_command",
                     "outputType", "HeaterCommand",

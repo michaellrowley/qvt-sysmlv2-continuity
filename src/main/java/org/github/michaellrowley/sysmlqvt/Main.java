@@ -87,7 +87,22 @@ public final class Main {
         if (!inputFiles.isEmpty()) {
             try (PilotSysMLLibraryView libraryView =
                      PilotSysMLLibraryView.create(Path.of(pilotLibrary))) {
-                for (Path path : inputFiles) {
+                Path combinedModel = Files.createTempFile(
+                    "lifecycle-sysml-validation-",
+                    ".sysml"
+                );
+                try {
+                    StringBuilder combinedSource = new StringBuilder();
+                    for (Path path : inputFiles) {
+                        combinedSource
+                            .append(Files.readString(path))
+                            .append("\n\n");
+                    }
+                    Files.writeString(
+                        combinedModel,
+                        combinedSource.toString(),
+                        StandardCharsets.UTF_8
+                    );
                     ProcessBuilder builder = new ProcessBuilder(
                         "java",
                         "-Djava.awt.headless=true",
@@ -95,7 +110,7 @@ public final class Main {
                         pilotJar.toString(),
                         "org.omg.sysml.interactive.profiler.SysMLInteractiveParsingProfiler",
                         libraryView.path().toAbsolutePath().toString(),
-                        path.toAbsolutePath().toString()
+                        combinedModel.toAbsolutePath().toString()
                     );
                     builder.redirectErrorStream(true);
                     Process process = builder.start();
@@ -119,11 +134,13 @@ public final class Main {
                             || exitCode != 0;
                     if (pilotFailed) {
                         System.err.println(
-                            "Pilot validation failed for " + path +
+                            "Pilot validation failed for " + input +
                                 ":\n" + output
                         );
                         syntaxErrors++;
                     }
+                } finally {
+                    Files.deleteIfExists(combinedModel);
                 }
             }
         }
