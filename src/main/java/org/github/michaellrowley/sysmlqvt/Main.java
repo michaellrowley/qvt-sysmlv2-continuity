@@ -10,6 +10,7 @@ import org.github.michaellrowley.sysmlqvt.qvt.LifecycleQvtrEngine;
 import org.github.michaellrowley.sysmlqvt.qvt.LifecycleScript;
 import org.github.michaellrowley.sysmlqvt.qvt.LifecycleScriptParser;
 import org.github.michaellrowley.sysmlqvt.qvt.LifecycleStore;
+import org.github.michaellrowley.sysmlqvt.text.PilotSysMLLibraryView;
 import org.github.michaellrowley.sysmlqvt.text.SysMLDiagnostic;
 import org.github.michaellrowley.sysmlqvt.text.SysMLParser;
 
@@ -82,41 +83,48 @@ public final class Main {
                 "Pilot interactive jar not found: " + pilotJar
             );
         }
-        for (Path path : sysmlFiles(Path.of(input))) {
-            ProcessBuilder builder = new ProcessBuilder(
-                "java",
-                "-Djava.awt.headless=true",
-                "-cp",
-                pilotJar.toString(),
-                "org.omg.sysml.interactive.profiler.SysMLInteractiveParsingProfiler",
-                pilotLibrary,
-                path.toAbsolutePath().toString()
-            );
-            builder.redirectErrorStream(true);
-            Process process = builder.start();
-            StringBuilder output = new StringBuilder();
-            try (var reader = new java.io.BufferedReader(
-                new java.io.InputStreamReader(
-                    process.getInputStream()
-                )
-            )) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    output.append(line).append('\n');
+        List<Path> inputFiles = sysmlFiles(Path.of(input));
+        if (!inputFiles.isEmpty()) {
+            try (PilotSysMLLibraryView libraryView =
+                     PilotSysMLLibraryView.create(Path.of(pilotLibrary))) {
+                for (Path path : inputFiles) {
+                    ProcessBuilder builder = new ProcessBuilder(
+                        "java",
+                        "-Djava.awt.headless=true",
+                        "-cp",
+                        pilotJar.toString(),
+                        "org.omg.sysml.interactive.profiler.SysMLInteractiveParsingProfiler",
+                        libraryView.path().toAbsolutePath().toString(),
+                        path.toAbsolutePath().toString()
+                    );
+                    builder.redirectErrorStream(true);
+                    Process process = builder.start();
+                    StringBuilder output = new StringBuilder();
+                    try (var reader = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(
+                            process.getInputStream()
+                        )
+                    )) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            output.append(line).append('\n');
+                        }
+                    }
+                    int exitCode = process.waitFor();
+                    boolean pilotFailed =
+                        output.toString().contains("ERROR:")
+                            || output.toString().contains("missing EOF")
+                            || output.toString().contains("Couldn't resolve")
+                            || output.toString().contains("Exception in thread")
+                            || exitCode != 0;
+                    if (pilotFailed) {
+                        System.err.println(
+                            "Pilot validation failed for " + path +
+                                ":\n" + output
+                        );
+                        syntaxErrors++;
+                    }
                 }
-            }
-            int exitCode = process.waitFor();
-            boolean pilotFailed =
-                output.toString().contains("ERROR:")
-                    || output.toString().contains("missing EOF")
-                    || output.toString().contains("Couldn't resolve")
-                    || exitCode != 0;
-            if (pilotFailed) {
-                System.err.println(
-                    "Pilot validation failed for " + path +
-                        ":\n" + output
-                );
-                syntaxErrors++;
             }
         }
 
