@@ -30,7 +30,13 @@ public final class LifecycleStore {
     private static final Pattern CONSTRAINT_VARIABLE =
         Pattern.compile(
             "([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*"
-                + "(Real|Integer|Boolean|String)"
+                + "([A-Za-z_][A-Za-z0-9_]*"
+                + "(?:::[A-Za-z_][A-Za-z0-9_]*)*)"
+        );
+    private static final Pattern SYSML_TYPE_REFERENCE =
+        Pattern.compile(
+            "[A-Za-z_][A-Za-z0-9_]*"
+                + "(?:::[A-Za-z_][A-Za-z0-9_]*)*"
         );
     private static final Pattern ACTION_SIGNATURE =
         Pattern.compile(
@@ -225,29 +231,51 @@ public final class LifecycleStore {
                                 + declarationName + ";"
                         );
                 }
-                if ("StateMachine".equals(entity.eClass().getName())) {
-                    String outputType = stateMachineOutputTypeName(entity);
-                    String outputTypeDefinition =
-                        stateMachineOutputTypeDefinition(entity);
-                    if (outputType != null
-                        && outputTypeDefinition != null) {
-                        Map<String, String> outputTypes =
-                            outputTypesByActivity.computeIfAbsent(
-                                activityId,
-                                ignored -> new LinkedHashMap<>()
-                            );
-                        String previous = outputTypes.putIfAbsent(
-                            outputType,
-                            outputTypeDefinition
+            }
+
+            Map<String, EObject> dataTypesByName = new LinkedHashMap<>();
+            for (EObject entity : currentEntities) {
+                if (!"DATA_TYPE".equals(string(entity, "kind"))) {
+                    continue;
+                }
+                dataTypesByName.put(
+                    declarationNamesById.get(string(entity, "id")),
+                    entity
+                );
+            }
+            for (EObject entity : currentEntities) {
+                if (!"StateMachine".equals(entity.eClass().getName())) {
+                    continue;
+                }
+                String activityId = activityId(entity);
+                String outputType = stateMachineOutputTypeName(
+                    entity,
+                    declarationNamesById,
+                    currentEntitiesById
+                );
+                String outputTypeDefinition =
+                    stateMachineOutputTypeDefinition(
+                        entity,
+                        declarationNamesById,
+                        currentEntitiesById
+                    );
+                if (outputType != null && outputTypeDefinition != null) {
+                    Map<String, String> outputTypes =
+                        outputTypesByActivity.computeIfAbsent(
+                            activityId,
+                            ignored -> new LinkedHashMap<>()
                         );
-                        if (previous != null
-                            && !previous.equals(outputTypeDefinition)) {
-                            throw new IllegalStateException(
-                                "State machines in activity " + activityId
-                                    + " define conflicting output type "
-                                    + outputType
-                            );
-                        }
+                    String previous = outputTypes.putIfAbsent(
+                        outputType,
+                        outputTypeDefinition
+                    );
+                    if (previous != null
+                        && !previous.equals(outputTypeDefinition)) {
+                        throw new IllegalStateException(
+                            "State machines in activity " + activityId
+                                + " define conflicting output type "
+                                + outputType
+                        );
                     }
                 }
             }
@@ -287,7 +315,9 @@ public final class LifecycleStore {
                             kind,
                             string(entity, "status"),
                             declarationNamesById.get(id),
-                            subjectType
+                            subjectType,
+                            declarationNamesById,
+                            currentEntitiesById
                         )
                     );
                 if (isVerificationDefinitionKind(kind)) {
@@ -346,6 +376,28 @@ public final class LifecycleStore {
                 String sourceId = string(entity, "id");
                 String sourceActivityId = activityId(entity);
                 String sourceName = declarationNamesById.get(sourceId);
+                for (String typeName : sysmlTypeReferences(entity)) {
+                    EObject target = dataTypesByName.get(typeName);
+                    if (target == null) {
+                        continue;
+                    }
+                    String targetActivityId = activityId(target);
+                    String targetPackageName =
+                        sysmlActivityName(targetActivityId);
+                    if (!sysmlActivityName(sourceActivityId)
+                        .equals(targetPackageName)) {
+                        importsByActivity
+                            .computeIfAbsent(
+                                sourceActivityId,
+                                ignored -> new LinkedHashSet<>()
+                            )
+                            .add(
+                                "private import '"
+                                    + escapeSysmlString(targetPackageName)
+                                    + "'::*;"
+                            );
+                    }
+                }
                 for (EReference reference
                     : entity.eClass().getEAllReferences()) {
                     if (!isLifecycleRelationshipReference(reference)) {
@@ -390,7 +442,8 @@ public final class LifecycleStore {
                                 );
                         }
 
-                        if (!"subjectRef".equals(reference.getName())) {
+                        if (!"subjectRef".equals(reference.getName())
+                            && !isSysmlTypeRelationshipReference(reference)) {
                             String dependencyName =
                                 uniqueSysmlIdentifier(
                                     sourceId + "_" + reference.getName()
@@ -509,6 +562,10 @@ public final class LifecycleStore {
         List<String> inputs = list(machine, "inputs").stream()
             .map(input -> string(input, "name") + ":"
                 + string(input, "type"))
+            .map(input -> LifecycleQvtEngine.resolveCppInputParameter(
+                workspace,
+                input
+            ))
             .toList();
         List<String> states = list(machine, "states").stream()
             .map(state -> string(state, "name"))
@@ -665,7 +722,9 @@ public final class LifecycleStore {
         String kind,
         String status,
         String declarationName,
-        String subjectType
+        String subjectType,
+        Map<String, String> declarationNamesById,
+        Map<String, EObject> currentEntitiesById
     ) {
         String id = string(entity, "id");
         String name = string(entity, "name");
@@ -681,7 +740,8 @@ public final class LifecycleStore {
                 "activityId",
                 "status",
                 "constraintExpression",
-                "constraintVariables"
+                "constraintVariables",
+                "baseType"
             ));
         if (isVerificationDefinitionKind(kind)) {
             excludedAttributes.add("expected");
@@ -691,6 +751,20 @@ public final class LifecycleStore {
         }
         if ("StateMachine".equals(entity.eClass().getName())) {
             excludedAttributes.add("outputType");
+        } else if (reference(entity, "outputTypeRef") != null) {
+            throw new IllegalStateException(
+                "Cannot render outputTypeRef on non-state-machine "
+                    + string(entity, "id")
+            );
+        }
+        if (!"DATA_TYPE".equals(kind)
+            && ((string(entity, "baseType") != null
+                    && !string(entity, "baseType").isBlank())
+                || reference(entity, "baseTypeRef") != null)) {
+            throw new IllegalStateException(
+                "Cannot render a base type on non-data-type "
+                    + string(entity, "id")
+            );
         }
         boolean actionDefinition = isActionDefinitionKind(kind)
             && !"StateMachine".equals(entity.eClass().getName());
@@ -719,12 +793,28 @@ public final class LifecycleStore {
             appendConstraintClause(entity, body, false);
         }
         if ("StateMachine".equals(entity.eClass().getName())) {
-            appendStateMachineSysml(entity, body);
+            appendStateMachineSysml(
+                entity,
+                body,
+                declarationNamesById,
+                currentEntitiesById
+            );
         }
 
+        String typeSpecialization = "";
+        if ("DATA_TYPE".equals(kind)) {
+            String baseType = dataTypeBaseType(
+                entity,
+                declarationNamesById,
+                currentEntitiesById
+            );
+            if (baseType != null) {
+                typeSpecialization = " :> " + baseType;
+            }
+        }
         return sysmlKeyword(entity, kind) +
             " " + sysmlIdentityTag(id) + " " + declarationName
-                + " {\n" + body + "}";
+                + typeSpecialization + " {\n" + body + "}";
     }
 
     private static void appendAttributes(
@@ -776,6 +866,13 @@ public final class LifecycleStore {
         return "parentRef".equals(name)
             || name.endsWith("Ref")
             || name.endsWith("Refs");
+    }
+
+    private static boolean isSysmlTypeRelationshipReference(
+        EReference reference
+    ) {
+        return "baseTypeRef".equals(reference.getName())
+            || "outputTypeRef".equals(reference.getName());
     }
 
     private static List<EObject> referenceValues(
@@ -986,17 +1083,27 @@ public final class LifecycleStore {
 
     private static void appendStateMachineSysml(
         EObject entity,
-        StringBuilder body
+        StringBuilder body,
+        Map<String, String> declarationNamesById,
+        Map<String, EObject> currentEntitiesById
     ) {
         for (EObject input : list(entity, "inputs")) {
             body.append("    in attribute ")
                 .append(sysmlAttributeName(string(input, "name")))
                 .append(" : ")
-                .append(sysmlIdentifier(string(input, "type")))
+                .append(requireSysmlTypeReference(
+                    string(input, "type"),
+                    "state-machine input",
+                    string(entity, "id")
+                ))
                 .append(";\n");
         }
 
-        String outputType = stateMachineOutputTypeName(entity);
+        String outputType = stateMachineOutputTypeName(
+            entity,
+            declarationNamesById,
+            currentEntitiesById
+        );
         if (outputType != null) {
             body.append("    out attribute result : ")
                 .append(outputType)
@@ -1037,7 +1144,21 @@ public final class LifecycleStore {
         }
     }
 
-    private static String stateMachineOutputTypeName(EObject entity) {
+    private static String stateMachineOutputTypeName(
+        EObject entity,
+        Map<String, String> declarationNamesById,
+        Map<String, EObject> currentEntitiesById
+    ) {
+        EObject outputTypeRef = reference(entity, "outputTypeRef");
+        if (outputTypeRef != null) {
+            return referencedDataTypeName(
+                entity,
+                "outputTypeRef",
+                outputTypeRef,
+                declarationNamesById,
+                currentEntitiesById
+            );
+        }
         String outputType = string(entity, "outputType");
         if (outputType == null || outputType.isBlank()) {
             return null;
@@ -1050,9 +1171,18 @@ public final class LifecycleStore {
     }
 
     private static String stateMachineOutputTypeDefinition(
-        EObject entity
+        EObject entity,
+        Map<String, String> declarationNamesById,
+        Map<String, EObject> currentEntitiesById
     ) {
-        String typeName = stateMachineOutputTypeName(entity);
+        if (reference(entity, "outputTypeRef") != null) {
+            return null;
+        }
+        String typeName = stateMachineOutputTypeName(
+            entity,
+            declarationNamesById,
+            currentEntitiesById
+        );
         if (typeName == null) {
             return null;
         }
@@ -1069,6 +1199,77 @@ public final class LifecycleStore {
                 .append(";\n");
         }
         return definition.append("}").toString();
+    }
+
+    private static String dataTypeBaseType(
+        EObject entity,
+        Map<String, String> declarationNamesById,
+        Map<String, EObject> currentEntitiesById
+    ) {
+        String baseType = string(entity, "baseType");
+        EObject baseTypeRef = reference(entity, "baseTypeRef");
+        if (baseType != null && !baseType.isBlank()
+            && baseTypeRef != null) {
+            throw new IllegalStateException(
+                "Data type " + string(entity, "id")
+                    + " cannot set both baseType and baseTypeRef"
+            );
+        }
+        if (baseTypeRef != null) {
+            return referencedDataTypeName(
+                entity,
+                "baseTypeRef",
+                baseTypeRef,
+                declarationNamesById,
+                currentEntitiesById
+            );
+        }
+        return baseType == null || baseType.isBlank()
+            ? null
+            : requireSysmlTypeReference(
+                baseType,
+                "data-type base type",
+                string(entity, "id")
+            );
+    }
+
+    private static String referencedDataTypeName(
+        EObject source,
+        String referenceName,
+        EObject target,
+        Map<String, String> declarationNamesById,
+        Map<String, EObject> currentEntitiesById
+    ) {
+        String targetId = string(target, "id");
+        String typeName = declarationNamesById.get(targetId);
+        if (!"DATA_TYPE".equals(string(target, "kind"))
+            || targetId == null
+            || currentEntitiesById.get(targetId) != target
+            || typeName == null
+            || !isCurrentEntity(string(target, "status"))) {
+            throw new IllegalStateException(
+                "Cannot render SysML type reference "
+                    + string(source, "id") + "." + referenceName
+                    + " -> " + targetId
+                    + ": target must be an active data type"
+            );
+        }
+        return typeName;
+    }
+
+    private static String requireSysmlTypeReference(
+        String typeName,
+        String feature,
+        String entityId
+    ) {
+        String normalized = typeName == null ? "" : typeName.trim();
+        if (!SYSML_TYPE_REFERENCE.matcher(normalized).matches()) {
+            throw new IllegalArgumentException(
+                "Invalid SysML type for lifecycle element "
+                    + entityId + "." + feature + ": " + typeName
+            );
+        }
+        return normalized;
     }
 
     private static String sysmlKeyword(EObject entity, String kind) {
@@ -1275,6 +1476,75 @@ public final class LifecycleStore {
                 + string(entity, "id") + ": " + detail
                 + " ('" + signature + "')"
         );
+    }
+
+    private static List<String> sysmlTypeReferences(EObject entity) {
+        List<String> types = new ArrayList<>();
+        String kind = string(entity, "kind");
+        if ("DATA_TYPE".equals(kind)) {
+            addTypeReference(types, string(entity, "baseType"));
+        }
+
+        if (isActionDefinitionKind(kind)
+            && !"StateMachine".equals(entity.eClass().getName())) {
+            String signature = string(entity, "signature");
+            if (signature != null && !signature.isBlank()) {
+                Matcher signatureMatcher =
+                    ACTION_SIGNATURE.matcher(signature.trim());
+                if (signatureMatcher.matches()) {
+                    String parameters = signatureMatcher.group(1).trim();
+                    if (!parameters.isEmpty()) {
+                        for (String declaration
+                            : parameters.split(",", -1)) {
+                            Matcher parameterMatcher =
+                                ACTION_PARAMETER.matcher(
+                                    declaration.trim()
+                                );
+                            if (parameterMatcher.matches()) {
+                                addTypeReference(
+                                    types,
+                                    parameterMatcher.group(3)
+                                );
+                            }
+                        }
+                    }
+                    String returnType = signatureMatcher.group(2);
+                    if (returnType != null
+                        && !"void".equalsIgnoreCase(returnType)) {
+                        addTypeReference(types, returnType);
+                    }
+                }
+            }
+        }
+
+        if ("StateMachine".equals(entity.eClass().getName())) {
+            for (EObject input : list(entity, "inputs")) {
+                addTypeReference(types, string(input, "type"));
+            }
+        }
+
+        if ("REQUIREMENT".equals(kind) || "CONSTRAINT".equals(kind)) {
+            String variables = string(entity, "constraintVariables");
+            if (variables != null && !variables.isBlank()) {
+                for (String declaration : variables.split(",", -1)) {
+                    Matcher matcher =
+                        CONSTRAINT_VARIABLE.matcher(declaration.trim());
+                    if (matcher.matches()) {
+                        addTypeReference(types, matcher.group(2));
+                    }
+                }
+            }
+        }
+        return types;
+    }
+
+    private static void addTypeReference(
+        List<String> types,
+        String typeName
+    ) {
+        if (typeName != null && !typeName.isBlank()) {
+            types.add(typeName.trim());
+        }
     }
 
     private static boolean isPartDefinitionKind(String kind) {

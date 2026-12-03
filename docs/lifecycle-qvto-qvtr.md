@@ -63,6 +63,21 @@ State machines are composed through their own typed mappings:
 it to the software-implementation QVT-O operations. Other lifecycle entities
 can be built with the same typed CRUD pattern.
 
+## SysML data types
+
+`DATA_TYPE` entities generate `attribute def` declarations. Use `base_type`
+for a built-in or qualified SysML type, or `base_type_ref` to specialize
+another lifecycle data type; the latter is an entity ID at the script
+boundary and a direct EReference in the persisted model. Do not set both.
+Action signatures, constraint variables, and state-machine inputs can use
+the generated data type name, with cross-activity imports generated as needed.
+
+State-machine `outputType` continues to name the C++ enum. Set
+`output_type_ref` to bind the SysML `result` attribute to a lifecycle data
+type without conflating that type with the C++ enum. For C++ guard evaluation,
+custom state-machine input types resolve through their base types to `Real`
+or `Boolean`; other C++ input representations remain unsupported.
+
 ## Stateful C++ generation
 
 `StateMachine` is a `LifecycleEntity` subtype with typed input, state, and

@@ -27,14 +27,25 @@ class LifecycleScriptTest {
 
     @Test
     void qvtOperationsModelLinksAsEObjectReferences() {
+        var lifecyclePackage = LifecycleEcoreMetamodel.packageModel();
         EClass operation = LifecycleEcoreMetamodel.classFor(
-            LifecycleEcoreMetamodel.packageModel(),
+            lifecyclePackage,
             "LifecycleOperation"
+        );
+        EClass request = LifecycleEcoreMetamodel.classFor(
+            lifecyclePackage,
+            "LifecycleRequest"
         );
 
         assertNull(operation.getEStructuralFeature("subsystemId"));
         assertTrue(
             operation.getEStructuralFeature("subsystemRef") instanceof EReference
+        );
+        assertTrue(
+            request.getEStructuralFeature("baseTypeRef") instanceof EReference
+        );
+        assertTrue(
+            request.getEStructuralFeature("outputTypeRef") instanceof EReference
         );
     }
 
@@ -850,6 +861,72 @@ validate
             definitions.indexOf(declaration),
             definitions.lastIndexOf(declaration)
         );
+    }
+
+    @Test
+    void preservesDataTypeBaseTypesAcrossCrud() throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("data-type-crud"));
+        LifecycleQvtEngine engine = new LifecycleQvtEngine();
+        LifecycleQvtEngine.Result created = engine.execute(
+            store,
+            List.of(new LifecycleOperation(
+                "CREATE",
+                "DATA_TYPE",
+                "TYPE-TEMP",
+                null,
+                "TemperatureC",
+                Map.of("base_type", "Real"),
+                1
+            ))
+        );
+        assertTrue(created.successful(), created.diagnostic());
+
+        LifecycleQvtEngine.Result updated = engine.execute(
+            store,
+            List.of(new LifecycleOperation(
+                "UPDATE",
+                "DATA_TYPE",
+                "TYPE-TEMP",
+                null,
+                "ThermalValue",
+                Map.of(),
+                2
+            ))
+        );
+        assertTrue(updated.successful(), updated.diagnostic());
+
+        EObject activeDataType = eobjects(store.workspace(), "entities")
+            .stream()
+            .filter(entity ->
+                "DATA_TYPE".equals(entityString(entity, "kind"))
+                    && "TYPE-TEMP".equals(entityString(entity, "id"))
+                    && "active".equals(entityString(entity, "status")))
+            .findFirst()
+            .orElseThrow();
+        assertEquals("Real", entityString(activeDataType, "baseType"));
+        assertTrue(Files.readString(
+            tempDir.resolve(
+                "data-type-crud/subsystem-detailed-design/definitions.sysml"
+            )
+        ).contains(
+            "attribute def <'TYPE-TEMP'> ThermalValue :> Real"
+        ));
+
+        LifecycleQvtEngine.Result deleted = engine.execute(
+            store,
+            List.of(operation("DELETE", "DATA_TYPE", "TYPE-TEMP"))
+        );
+        assertTrue(deleted.successful(), deleted.diagnostic());
+        EObject deletedDataType = eobjects(store.workspace(), "entities")
+            .stream()
+            .filter(entity ->
+                "DATA_TYPE".equals(entityString(entity, "kind"))
+                    && "TYPE-TEMP".equals(entityString(entity, "id"))
+                    && "deleted".equals(entityString(entity, "status")))
+            .findFirst()
+            .orElseThrow();
+        assertEquals("Real", entityString(deletedDataType, "baseType"));
     }
 
     @Test

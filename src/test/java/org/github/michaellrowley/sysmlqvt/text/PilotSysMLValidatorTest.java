@@ -319,6 +319,140 @@ package 'Lifecycle Behavior' {
     }
 
     @Test
+    void pilotAcceptsDeclaredTypesAcrossActionsConstraintsAndStateMachines()
+        throws Exception {
+        Path output = tempDir.resolve("typed-lifecycle");
+        LifecycleStore store = new LifecycleStore(output);
+        LifecycleQvtEngine.Result generated =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DATA_TYPE",
+                        "TYPE-NUMERIC-VALUE",
+                        null,
+                        "NumericValue",
+                        Map.of("base_type", "Real"),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DATA_TYPE",
+                        "TYPE-THERMAL-VALUE",
+                        null,
+                        "ThermalValue",
+                        Map.of("base_type_ref", "TYPE-NUMERIC-VALUE"),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "ENTRYPOINT",
+                        "ENTRYPOINT-THERMAL-VALUE",
+                        null,
+                        "setThermalValue",
+                        Map.of(
+                            "signature",
+                            "setThermalValue(target:ThermalValue)"
+                                + ":ThermalValue"
+                        ),
+                        3
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CONSTRAINT",
+                        "CONSTRAINT-THERMAL-VALUE",
+                        null,
+                        "ThermalValueConstraint",
+                        Map.of(
+                            "constraint",
+                            "thermalValue > 0.0",
+                            "constraint_variables",
+                            "thermalValue:ThermalValue"
+                        ),
+                        4
+                    ),
+                    new LifecycleOperation(
+                        "IMPLEMENT_STATE_MACHINE",
+                        "CPP_IMPLEMENTATION",
+                        "STATE-MACHINE-THERMAL-VALUE",
+                        null,
+                        "ThermalStateMachine",
+                        Map.of(
+                            "language", "c++20",
+                            "functionName", "thermal_command",
+                            "outputType", "ThermalCommand",
+                            "output_type_ref", "TYPE-THERMAL-VALUE",
+                            "inputParameters", "target:ThermalValue",
+                            "initialState", "OFF",
+                            "outputStates", "OFF\nON",
+                            "transitionRules",
+                                "OFF -> ON when target > 0.0"
+                        ),
+                        5
+                    )
+                )
+            );
+        assertTrue(generated.successful(), generated.diagnostic());
+
+        String dataTypes = Files.readString(
+            output.resolve(
+                "subsystem-detailed-design/definitions.sysml"
+            )
+        );
+        String entrypoints = Files.readString(
+            output.resolve("software-detailed-design/definitions.sysml")
+        );
+        String requirements = Files.readString(
+            output.resolve("system-requirements/definitions.sysml")
+        );
+        String implementation = Files.readString(
+            output.resolve("software-implementation/definitions.sysml")
+        );
+        Path cppDirectory = output.resolve(
+            "software-implementation/cpp_implementation"
+        );
+        String cppHeader;
+        try (var headers = Files.list(cppDirectory)) {
+            Path header = headers
+                .filter(path ->
+                    path.getFileName().toString().endsWith(".hpp"))
+                .findFirst()
+                .orElseThrow();
+            cppHeader = Files.readString(header);
+        }
+        assertTrue(dataTypes.contains(
+            "attribute def <'TYPE-NUMERIC-VALUE'> NumericValue :> Real"));
+        assertTrue(dataTypes.contains(
+            "attribute def <'TYPE-THERMAL-VALUE'> ThermalValue :> NumericValue"));
+        assertTrue(entrypoints.contains(
+            "private import 'Lifecycle Subsystem Detailed Design'::*;"));
+        assertTrue(entrypoints.contains(
+            "in attribute target : ThermalValue;"));
+        assertTrue(entrypoints.contains(
+            "out attribute result : ThermalValue;"));
+        assertTrue(requirements.contains(
+            "attribute thermalValue : ThermalValue;"));
+        assertTrue(requirements.contains(
+            "private import 'Lifecycle Subsystem Detailed Design'::*;"));
+        assertTrue(implementation.contains(
+            "out attribute result : ThermalValue;"));
+        assertTrue(implementation.contains(
+            "private import 'Lifecycle Subsystem Detailed Design'::*;"));
+        assertFalse(implementation.contains(
+            "enum def ThermalCommand"));
+        assertTrue(cppHeader.contains(
+            "ThermalCommand thermal_command(double target);"));
+
+        ValidationResult result = validateGeneratedOutput(output);
+        assertTrue(
+            result.successful(),
+            "Pilot should accept custom typed lifecycle output:\n"
+                + result.output()
+        );
+    }
+
+    @Test
     void pilotAcceptsIdTaggedCrossPackageDependencies() throws Exception {
         Path model = Files.createTempFile(
             "id-tagged-cross-package-dependency",

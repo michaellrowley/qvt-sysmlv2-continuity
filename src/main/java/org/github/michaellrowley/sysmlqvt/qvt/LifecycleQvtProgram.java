@@ -83,6 +83,7 @@ public final class LifecycleQvtProgram {
         put(properties, "language", string(request, "language"));
         put(properties, "functionName", string(request, "functionName"));
         put(properties, "outputType", string(request, "outputType"));
+        put(properties, "base_type", string(request, "baseType"));
         put(properties, "expected", string(request, "expected"));
         put(properties, "result", string(request, "result"));
         put(properties, "evidence", string(request, "evidence"));
@@ -98,6 +99,8 @@ public final class LifecycleQvtProgram {
                 string(entity, "functionName"));
             putIfAbsent(properties, "outputType",
                 string(entity, "outputType"));
+            putIfAbsent(properties, "base_type",
+                string(entity, "baseType"));
             putIfAbsent(properties, "language", string(entity, "language"));
             putIfAbsent(properties, "evidence",
                 string(entity, "evidence"));

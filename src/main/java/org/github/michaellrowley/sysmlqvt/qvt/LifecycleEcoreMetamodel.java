@@ -117,6 +117,8 @@ public final class LifecycleEcoreMetamodel {
         reference(entity, "subsystemRefs", entity, false);
         reference(entity, "requirementRef", entity, false, 1);
         reference(entity, "subjectRef", entity, false, 1);
+        reference(entity, "baseTypeRef", entity, false, 1);
+        reference(entity, "outputTypeRef", entity, false, 1);
         reference(entity, "behaviorRef", entity, false, 1);
         reference(entity, "entrypointRef", entity, false, 1);
         reference(entity, "cppImplementationRef", entity, false, 1);
@@ -138,6 +140,7 @@ public final class LifecycleEcoreMetamodel {
         string(entity, "language");
         string(entity, "functionName");
         string(entity, "outputType");
+        string(entity, "baseType");
         string(entity, "expected");
         string(entity, "result");
         string(entity, "evidence");
@@ -160,6 +163,8 @@ public final class LifecycleEcoreMetamodel {
         reference(request, "subsystemRef", entity, false, 1);
         reference(request, "requirementRef", entity, false, 1);
         reference(request, "subjectRef", entity, false, 1);
+        reference(request, "baseTypeRef", entity, false, 1);
+        reference(request, "outputTypeRef", entity, false, 1);
         reference(request, "behaviorRef", entity, false, 1);
         reference(request, "entrypointRef", entity, false, 1);
         reference(request, "cppImplementationRef", entity, false, 1);
@@ -181,6 +186,7 @@ public final class LifecycleEcoreMetamodel {
         string(request, "language");
         string(request, "functionName");
         string(request, "outputType");
+        string(request, "baseType");
         string(request, "expected");
         string(request, "result");
         string(request, "evidence");
