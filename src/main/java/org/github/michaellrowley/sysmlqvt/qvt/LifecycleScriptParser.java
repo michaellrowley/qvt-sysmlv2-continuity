@@ -26,8 +26,8 @@ public final class LifecycleScriptParser {
                 continue;
             }
 
-            if (line.startsWith("implement ")) {
-                BlockResult block = parseImplement(lines, lineIndex, line);
+            if (line.startsWith("state_machine ")) {
+                BlockResult block = parseStateMachine(lines, lineIndex, line);
                 operations.add(block.operation());
                 diagnostics.addAll(block.diagnostics());
                 lineIndex = block.nextLine();
@@ -197,7 +197,7 @@ public final class LifecycleScriptParser {
         );
     }
 
-    private BlockResult parseImplement(
+    private BlockResult parseStateMachine(
         String[] lines,
         int startLine,
         String headerLine
@@ -212,11 +212,11 @@ public final class LifecycleScriptParser {
             || !"in".equalsIgnoreCase(parts[4])) {
             diagnostics.add(
                 "Line " + (startLine + 1) +
-                    ": implement syntax is implement CPP_ID for ENTRYPOINT in c++20 {"
+                    ": state machine syntax is state_machine ID for ENTRYPOINT in c++20 {"
             );
             return new BlockResult(
                 new LifecycleOperation(
-                    "IMPLEMENT",
+                    "IMPLEMENT_STATE_MACHINE",
                     "CPP_IMPLEMENTATION",
                     null,
                     null,
@@ -235,42 +235,105 @@ public final class LifecycleScriptParser {
         Map<String, String> properties = new LinkedHashMap<>();
         properties.put("entrypoint", entrypoint);
         properties.put("language", language);
-        StringBuilder source = new StringBuilder();
-        boolean heredoc = false;
-        String heredocEnd = "";
+        List<String> inputs = new ArrayList<>();
+        List<String> states = new ArrayList<>();
+        List<String> transitions = new ArrayList<>();
         int end = startLine + 1;
         for (; end < lines.length; end++) {
-            String line = lines[end];
-            String trimmedLine = line.trim();
-            if (!heredoc && trimmedLine.equals("}")) {
+            String bodyLine = lines[end].trim();
+            if (bodyLine.equals("}")) {
                 break;
             }
-            if (!heredoc) {
-                int equals = line.indexOf('=');
-                if (equals >= 0) {
-                    String key = line.substring(0, equals).trim();
-                    String raw = line.substring(equals + 1).trim();
-                    if (raw.endsWith(";")) {
-                        raw = raw.substring(0, raw.length() - 1).trim();
-                    }
-                    if (raw.startsWith("<<")) {
-                        heredoc = true;
-                        heredocEnd = raw.substring(2).trim();
-                    } else {
-                        properties.put(key, unquote(raw));
-                    }
-                }
-            } else if (trimmedLine.equals(heredocEnd)) {
-                heredoc = false;
-                properties.put("source", source.toString());
-            } else {
-                source.append(line).append('\n');
+            if (bodyLine.isEmpty() || bodyLine.startsWith("//")) {
+                continue;
             }
+            if (bodyLine.startsWith("input ")) {
+                String declaration = bodyLine.substring("input ".length());
+                if (!declaration.matches("[A-Za-z_][A-Za-z_0-9]*\\s*:\\s*(Real|Boolean)")) {
+                    diagnostics.add("Line " + (end + 1)
+                        + ": input syntax is input name : Real|Boolean");
+                } else {
+                    inputs.add(declaration.replaceAll("\\s*:\\s*", ":"));
+                }
+                continue;
+            }
+            if (bodyLine.startsWith("output ")) {
+                String declaration = bodyLine.substring("output ".length());
+                java.util.regex.Matcher output = java.util.regex.Pattern
+                    .compile("[A-Za-z_][A-Za-z_0-9]*")
+                    .matcher(declaration);
+                if (!output.matches()) {
+                    diagnostics.add("Line " + (end + 1)
+                        + ": output syntax is output Type");
+                } else {
+                    properties.put("outputType", declaration.trim());
+                }
+                continue;
+            }
+            if (bodyLine.startsWith("state ")) {
+                String state = bodyLine.substring("state ".length()).trim();
+                if (!state.matches("[A-Za-z_][A-Za-z_0-9]*")) {
+                    diagnostics.add("Line " + (end + 1)
+                        + ": state syntax is state NAME");
+                } else {
+                    states.add(state);
+                }
+                continue;
+            }
+            if (bodyLine.startsWith("transition ")) {
+                transitions.add(bodyLine.substring("transition ".length()));
+                continue;
+            }
+            if (bodyLine.startsWith("initial ")) {
+                properties.put("initialState",
+                    bodyLine.substring("initial ".length()).trim());
+                continue;
+            }
+            if (bodyLine.startsWith("function ")) {
+                properties.put("functionName",
+                    bodyLine.substring("function ".length()).trim());
+                continue;
+            }
+            diagnostics.add("Line " + (end + 1)
+                + ": Unsupported state machine declaration: " + bodyLine);
+        }
+        if (!inputs.isEmpty()) {
+            properties.put("inputParameters", String.join("\n", inputs));
+        }
+        if (!states.isEmpty()) {
+            properties.put("outputStates", String.join("\n", states));
+        }
+        if (!transitions.isEmpty()) {
+            properties.put("transitionRules", String.join("\n", transitions));
+        }
+        if (inputs.isEmpty()) {
+            diagnostics.add("Line " + (startLine + 1)
+                + ": state machine requires at least one input");
+        }
+        if (states.isEmpty()) {
+            diagnostics.add("Line " + (startLine + 1)
+                + ": state machine requires at least one state");
+        }
+        if (transitions.isEmpty()) {
+            diagnostics.add("Line " + (startLine + 1)
+                + ": state machine requires at least one transition");
+        }
+        if (properties.get("outputType") == null) {
+            diagnostics.add("Line " + (startLine + 1)
+                + ": state machine requires an output type");
+        }
+        if (properties.get("functionName") == null) {
+            diagnostics.add("Line " + (startLine + 1)
+                + ": state machine requires a function name");
+        }
+        if (properties.get("initialState") == null) {
+            diagnostics.add("Line " + (startLine + 1)
+                + ": state machine requires an initial state");
         }
 
         return new BlockResult(
             new LifecycleOperation(
-                "IMPLEMENT",
+                "IMPLEMENT_STATE_MACHINE",
                 "CPP_IMPLEMENTATION",
                 id,
                 null,

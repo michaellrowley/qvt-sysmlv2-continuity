@@ -1,0 +1,370 @@
+modeltype LIFECYCLE uses lifecycle('urn:qvt:lifecycle');
+
+transformation BatteryLifecycle(inout lifecycle : LIFECYCLE);
+
+mapping LifecycleWorkspace::createEntity(
+  entityKind : String,
+  entityId : String,
+  entityName : String
+) : LifecycleOperation {
+  operator := 'CREATE';
+  kind := entityKind;
+  id := entityId;
+  name := entityName;
+}
+
+mapping LifecycleWorkspace::createRequirement(
+  reqId : String,
+  reqName : String,
+  reqStatement : String,
+  refConops : String,
+  refDomain : String,
+  refSubsystem : String
+) : LifecycleOperation {
+  operator := 'CREATE';
+  kind := 'REQUIREMENT';
+  id := reqId;
+  name := reqName;
+  statement := reqStatement;
+  conopsRef := refConops;
+  domainRef := refDomain;
+  subsystemRef := refSubsystem;
+  entity := object Requirement {
+    id := reqId;
+    kind := 'REQUIREMENT';
+    name := reqName;
+    statement := reqStatement;
+    conopsRef := refConops;
+    domainRef := refDomain;
+    subsystemRef := refSubsystem;
+  };
+}
+
+mapping LifecycleWorkspace::updateRequirement(
+  reqId : String,
+  reqName : String,
+  reqStatement : String
+) : LifecycleOperation {
+  operator := 'UPDATE';
+  kind := 'REQUIREMENT';
+  id := reqId;
+  name := reqName;
+  statement := reqStatement;
+}
+
+mapping LifecycleWorkspace::readRequirement(reqId : String)
+  : LifecycleOperation {
+  operator := 'REQUEST';
+  kind := 'REQUIREMENT';
+  id := reqId;
+}
+
+mapping LifecycleWorkspace::deleteRequirement(reqId : String)
+  : LifecycleOperation {
+  operator := 'DELETE';
+  kind := 'REQUIREMENT';
+  id := reqId;
+}
+
+mapping LifecycleWorkspace::createStateMachine(
+  machineId : String,
+  entryRef : String,
+  targetLanguage : String,
+  entryFunction : String,
+  resultType : String,
+  startState : String
+) : LifecycleOperation {
+  operator := 'IMPLEMENT_STATE_MACHINE';
+  kind := 'CPP_IMPLEMENTATION';
+  id := machineId;
+  entrypointRef := entryRef;
+  language := targetLanguage;
+  functionName := entryFunction;
+  outputType := resultType;
+  initialState := startState;
+  entity := object StateMachine {
+    id := machineId;
+    kind := 'CPP_IMPLEMENTATION';
+    activityId := 'software-implementation';
+    entrypointRef := entryRef;
+    language := targetLanguage;
+    functionName := entryFunction;
+    outputType := resultType;
+    initialState := startState;
+  };
+}
+
+mapping LifecycleWorkspace::updateStateMachine(
+  machineId : String,
+  entryRef : String,
+  targetLanguage : String,
+  entryFunction : String,
+  resultType : String,
+  startState : String
+) : LifecycleOperation {
+  operator := 'UPDATE';
+  kind := 'CPP_IMPLEMENTATION';
+  id := machineId;
+  entrypointRef := entryRef;
+  language := targetLanguage;
+  functionName := entryFunction;
+  outputType := resultType;
+  initialState := startState;
+  entity := object StateMachine {
+    id := machineId;
+    kind := 'CPP_IMPLEMENTATION';
+    activityId := 'software-implementation';
+    entrypointRef := entryRef;
+    language := targetLanguage;
+    functionName := entryFunction;
+    outputType := resultType;
+    initialState := startState;
+  };
+}
+
+mapping LifecycleWorkspace::readStateMachine(machineId : String)
+  : LifecycleOperation {
+  operator := 'REQUEST';
+  kind := 'CPP_IMPLEMENTATION';
+  id := machineId;
+}
+
+mapping LifecycleWorkspace::deleteStateMachine(machineId : String)
+  : LifecycleOperation {
+  operator := 'DELETE';
+  kind := 'CPP_IMPLEMENTATION';
+  id := machineId;
+}
+
+mapping LifecycleWorkspace::newStateMachineInput(
+  inputId : String,
+  inputDataType : String
+) : StateMachineInput {
+  name := inputId;
+  type := inputDataType;
+}
+
+mapping LifecycleWorkspace::newStateMachineState(
+  stateId : String
+) : StateMachineState {
+  name := stateId;
+}
+
+mapping LifecycleWorkspace::newStateMachineTransition(
+  fromState : String,
+  toState : String,
+  condition : String
+) : StateMachineTransition {
+  sourceState := fromState;
+  targetState := toState;
+  guard := condition;
+}
+
+main() {
+  var workspace : LifecycleWorkspace :=
+    lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
+
+  workspace.operations += workspace.map createEntity(
+    'CONCERN', 'CONCERN-BMS-SAFETY', 'Battery thermal safety');
+  var safetyNeed : LifecycleOperation :=
+    workspace.map createEntity(
+      'STAKEHOLDER_NEED',
+      'NEED-BMS-SAFETY',
+      'Battery safe operating range');
+  safetyNeed.concernRef := 'CONCERN-BMS-SAFETY';
+  workspace.operations += safetyNeed;
+
+  var sensorNeed : LifecycleOperation :=
+    workspace.map createEntity(
+      'STAKEHOLDER_NEED',
+      'NEED-BMS-SENSOR-FAULT',
+      'Sensor fault safe-off');
+  sensorNeed.concernRef := 'CONCERN-BMS-SAFETY';
+  workspace.operations += sensorNeed;
+
+  var conops : LifecycleOperation :=
+    workspace.map createEntity(
+      'CONOPS',
+      'CONOPS-BMS-THERMAL',
+      'Battery thermal control operations');
+  conops.stakeholderNeedRefs += 'NEED-BMS-SAFETY';
+  conops.stakeholderNeedRefs += 'NEED-BMS-SENSOR-FAULT';
+  workspace.operations += conops;
+
+  var domain : LifecycleOperation :=
+    workspace.map createEntity(
+      'DOMAIN',
+      'DOMAIN-BMS',
+      'Battery Management System');
+  domain.conopsRef := 'CONOPS-BMS-THERMAL';
+  workspace.operations += domain;
+
+  var subsystem : LifecycleOperation :=
+    workspace.map createEntity(
+      'SUBSYSTEM',
+      'SUB-THERMAL',
+      'Battery Thermal Control');
+  subsystem.domainRef := 'DOMAIN-BMS';
+  workspace.operations += subsystem;
+
+  workspace.operations += workspace.map createRequirement(
+    'REQ-TEMP-RANGE',
+    'Battery temperature range',
+    'Keep battery temperature between 20 C and 30 C.',
+    'CONOPS-BMS-THERMAL',
+    'DOMAIN-BMS',
+    'SUB-THERMAL');
+  workspace.operations += workspace.map createRequirement(
+    'REQ-SENSOR-FAULT',
+    'Sensor fault safe-off',
+    'Enter safe-off when a temperature sensor fault is detected.',
+    'CONOPS-BMS-THERMAL',
+    'DOMAIN-BMS',
+    'SUB-THERMAL');
+
+  var behavior : LifecycleOperation :=
+    workspace.map createEntity(
+      'BEHAVIOR',
+      'BEH-HEATER-CONTROL',
+      'Heater state behavior');
+  behavior.subsystemRef := 'SUB-THERMAL';
+  behavior.requirementRef := 'REQ-TEMP-RANGE';
+  workspace.operations += behavior;
+
+  var entrypoint : LifecycleOperation :=
+    workspace.map createEntity(
+      'ENTRYPOINT',
+      'ENTRY-GENERATE-HEATER-COMMAND',
+      'generate_heater_command');
+  entrypoint.subsystemRef := 'SUB-THERMAL';
+  entrypoint.behaviorRef := 'BEH-HEATER-CONTROL';
+  entrypoint.requirementRef := 'REQ-TEMP-RANGE';
+  entrypoint.signature :=
+    'generate_heater_command(temperatureC: Real, sensorValid: Boolean): HeaterCommand';
+  workspace.operations += entrypoint;
+
+  var stateMachineOperation : LifecycleOperation :=
+    workspace.map createStateMachine(
+      'SM-GEN-HEATER-COMMAND',
+      'ENTRY-GENERATE-HEATER-COMMAND',
+      'c++20',
+      'generate_heater_command',
+      'HeaterCommand',
+      'HOLD');
+  var machine : StateMachine :=
+    stateMachineOperation.entity.oclAsType(StateMachine);
+  machine.inputs += workspace.map newStateMachineInput(
+    'temperatureC', 'Real');
+  machine.inputs += workspace.map newStateMachineInput(
+    'sensorValid', 'Boolean');
+  machine.states += workspace.map newStateMachineState('SAFE_OFF');
+  machine.states += workspace.map newStateMachineState('HEAT');
+  machine.states += workspace.map newStateMachineState('OFF');
+  machine.states += workspace.map newStateMachineState('HOLD');
+  machine.transitions += workspace.map newStateMachineTransition(
+    'SAFE_OFF', 'SAFE_OFF', 'not sensorValid');
+  machine.transitions += workspace.map newStateMachineTransition(
+    'SAFE_OFF', 'HEAT', 'temperatureC < 24.0');
+  machine.transitions += workspace.map newStateMachineTransition(
+    'SAFE_OFF', 'OFF', 'temperatureC > 26.0');
+  machine.transitions += workspace.map newStateMachineTransition(
+    'SAFE_OFF', 'HOLD',
+    'temperatureC >= 24.0 and temperatureC <= 26.0');
+  machine.transitions += workspace.map newStateMachineTransition(
+    'HEAT', 'SAFE_OFF', 'not sensorValid');
+  machine.transitions += workspace.map newStateMachineTransition(
+    'HEAT', 'OFF', 'temperatureC > 26.0');
+  machine.transitions += workspace.map newStateMachineTransition(
+    'HEAT', 'HOLD',
+    'temperatureC >= 24.0 and temperatureC <= 26.0');
+  machine.transitions += workspace.map newStateMachineTransition(
+    'OFF', 'SAFE_OFF', 'not sensorValid');
+  machine.transitions += workspace.map newStateMachineTransition(
+    'OFF', 'HEAT', 'temperatureC < 24.0');
+  machine.transitions += workspace.map newStateMachineTransition(
+    'OFF', 'HOLD',
+    'temperatureC >= 24.0 and temperatureC <= 26.0');
+  machine.transitions += workspace.map newStateMachineTransition(
+    'HOLD', 'SAFE_OFF', 'not sensorValid');
+  machine.transitions += workspace.map newStateMachineTransition(
+    'HOLD', 'HEAT', 'temperatureC < 24.0');
+  machine.transitions += workspace.map newStateMachineTransition(
+    'HOLD', 'OFF', 'temperatureC > 26.0');
+  workspace.operations += stateMachineOperation;
+
+  var buildTarget : LifecycleOperation :=
+    workspace.map createEntity(
+      'BUILD_TARGET',
+      'BUILD-BMS-THERMAL',
+      'Battery Thermal C++20 Build');
+  buildTarget.cppImplementationRef := 'SM-GEN-HEATER-COMMAND';
+  workspace.operations += buildTarget;
+
+  var testSuite : LifecycleOperation :=
+    workspace.map createEntity(
+      'TEST_SUITE',
+      'TS-BMS-THERMAL',
+      'Battery Thermal Component Tests');
+  testSuite.requirementRef := 'REQ-TEMP-RANGE';
+  testSuite.entrypointRef := 'ENTRY-GENERATE-HEATER-COMMAND';
+  workspace.operations += testSuite;
+
+  var lowTempTest : LifecycleOperation :=
+    workspace.map createEntity(
+      'TEST_CASE', 'TC-LOW-TEMP', 'Low temperature requests heat');
+  lowTempTest.testSuiteRef := 'TS-BMS-THERMAL';
+  lowTempTest.requirementRef := 'REQ-TEMP-RANGE';
+  lowTempTest.entrypointRef := 'ENTRY-GENERATE-HEATER-COMMAND';
+  lowTempTest.expected := 'HEAT';
+  workspace.operations += lowTempTest;
+
+  var sensorFaultTest : LifecycleOperation :=
+    workspace.map createEntity(
+      'TEST_CASE', 'TC-SENSOR-FAULT',
+      'Sensor fault requests safe-off');
+  sensorFaultTest.testSuiteRef := 'TS-BMS-THERMAL';
+  sensorFaultTest.requirementRef := 'REQ-SENSOR-FAULT';
+  sensorFaultTest.entrypointRef := 'ENTRY-GENERATE-HEATER-COMMAND';
+  sensorFaultTest.expected := 'SAFE_OFF';
+  workspace.operations += sensorFaultTest;
+
+  var verificationPlan : LifecycleOperation :=
+    workspace.map createEntity(
+      'VERIFICATION_PLAN',
+      'VP-BMS-THERMAL',
+      'Battery Thermal Verification Plan');
+  verificationPlan.requirementRef := 'REQ-TEMP-RANGE';
+  workspace.operations += verificationPlan;
+
+  var evidence : LifecycleOperation :=
+    workspace.map createEntity(
+      'VERIFICATION_EVIDENCE',
+      'VE-BMS-THERMAL',
+      'Battery Thermal Verification Evidence');
+  evidence.verificationPlanRef := 'VP-BMS-THERMAL';
+  evidence.testCaseRef := 'TC-LOW-TEMP';
+  evidence.result := 'pass';
+  workspace.operations += evidence;
+
+  var validation : LifecycleOperation :=
+    workspace.map createEntity(
+      'VALIDATION_SCENARIO',
+      'VAL-BMS-COLD-START',
+      'Cold-start validation');
+  validation.conopsRef := 'CONOPS-BMS-THERMAL';
+  workspace.operations += validation;
+
+  var release : LifecycleOperation :=
+    workspace.map createEntity(
+      'RELEASE', 'RELEASE-BMS-THERMAL', 'Battery Thermal v1');
+  release.buildTargetRef := 'BUILD-BMS-THERMAL';
+  workspace.operations += release;
+
+  var baseline : LifecycleOperation :=
+    workspace.map createEntity(
+      'BASELINE', 'BASELINE-BMS-THERMAL', 'Battery thermal baseline');
+  baseline.conopsRef := 'CONOPS-BMS-THERMAL';
+  baseline.requirementRef := 'REQ-TEMP-RANGE';
+  baseline.releaseRef := 'RELEASE-BMS-THERMAL';
+  workspace.operations += baseline;
+}

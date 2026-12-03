@@ -1,7 +1,72 @@
 # Lifecycle QVT-O/QVT-R
 
-CRUD is a model for lifecycle transactions, not a Java repository
-implementation. Each lifecycle stage has its own QVT-O file:
+QVT-O is the authoring language and implements lifecycle C/R/U/D operations.
+The model uses typed Ecore classes such as `Requirement` and `StateMachine`,
+both derived from `LifecycleEntity`. Java runs the authoring transformation,
+dispatches its lifecycle requests to the stage-specific QVT-O operations, and
+persists the resulting model. QVT-R separately checks lifecycle traceability.
+
+```text
+QVT-O authoring program
+  -> typed LifecycleOperation requests
+  -> Java dispatcher
+  -> stage-specific qvt/operations/*Crud.qvto
+  -> typed lifecycle entities and revisions
+  -> lifecycle.xmi plus generated SysML/C++
+
+relations command
+  -> stage-specific qvt/relations/*.qvtr
+  -> traceability assertions
+```
+
+## Authoring with QVT-O
+
+Run an authoring transformation with:
+
+```bash
+java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar qvto \
+  --input examples/battery_lifecycle.qvto \
+  --workspace target/lifecycle-battery \
+  --dry-run
+```
+
+Mappings in the authoring transformation construct typed lifecycle requests.
+For example, `createRequirement`, `updateRequirement`, `readRequirement`, and
+`deleteRequirement` produce the corresponding CRUD operations. The
+stage-specific QVT-O transformations remain responsible for lifecycle
+revisions and mutation policy.
+
+State machines are composed through their own typed mappings:
+
+- `createStateMachine` and `updateStateMachine` create machine requests.
+- `newStateMachineInput` creates a typed input declaration.
+- `newStateMachineState` creates an individual state.
+- `newStateMachineTransition` creates an explicit source/target transition.
+- `readStateMachine` and `deleteStateMachine` map to request/delete operations.
+
+`examples/battery_lifecycle.qvto` shows these mappings in use. It constructs a
+`StateMachine` request, adds its inputs, states, and transitions, then submits
+it to the software-implementation QVT-O operations. Other lifecycle entities
+can be built with the same typed CRUD pattern.
+
+## Stateful C++ generation
+
+`StateMachine` is a `LifecycleEntity` subtype with typed input, state, and
+transition children. It requires an initial state. Every transition names a
+source state, target state, and Boolean guard; wildcard-source rules are not
+accepted. The C++20 emitter generates a machine class with a persistent
+current-state field, an initial state, and a `step` method. On each call it
+evaluates transitions from the current state in order; if none match, the
+machine remains in its current state.
+
+Guards support declared `Real` and `Boolean` inputs, arithmetic, comparisons,
+parentheses, and Boolean operators. Arbitrary C/C++ source is not accepted or
+embedded in QVT-O.
+
+## QVT-O and QVT-R responsibilities
+
+Each lifecycle stage has its own QVT-O file for `CREATE`, `REQUEST`, `UPDATE`,
+and `DELETE` operations:
 
 - stakeholder needs
 - CONOPS and validation
@@ -12,64 +77,26 @@ implementation. Each lifecycle stage has its own QVT-O file:
 - verification
 - release and validation
 
-```text
-script / crud request
-  -> thin Java operation adapter
-  -> Lifecycle Ecore model
-  -> stage-specific qvt/operations/*Crud.qvto
-  -> Eclipse QVT-OML
-  -> lifecycle entities and revisions
-  -> stage-specific qvt/relations/*.qvtr
-  -> lifecycle trace assertions
-```
+The stage-specific `qvt/relations/*.qvtr` files assert traceability such as
+requirement-to-domain/subsystem and implementation-to-entrypoint relations.
+The `relations` command runs QVT-R explicitly; it is not run automatically by
+`qvto`, `script`, or `crud`.
 
-## QVT-O
-
-The stage-specific QVT-O files perform:
-
-- `CREATE`
-- `REQUEST`
-- `UPDATE`
-- `DELETE`
-- lifecycle milestone creation
-- C++ implementation creation
-
-Java only constructs the operation model, invokes Eclipse
-`TransformationExecutor`, persists `lifecycle.xmi`, and writes derived
-SysML/C++ files.
-
-## QVT-R
-
-The stage-specific `qvt/relations/*.qvtr` files assert:
-
-- stakeholder need -> concern and change-request lineage
-- CONOPS -> stakeholder needs and validation scenarios
-- domain/subsystem -> CONOPS/domain
-- requirement/constraint -> domain/subsystem/requirement
-- behavior/entrypoint -> requirement/behavior
-- C++ implementation/build target -> entrypoint/implementation
-- verification evidence/release -> plan/test/build target
-
-## Script syntax
+The older `.crud-script` parser remains available through the `script`
+command. Its state-machine syntax is also stateful:
 
 ```text
-create <entity-kind> <entity-id> {
-    key = value
-    key = $OTHER-ENTITY
+state_machine SM-HEATER for ENTRY-HEATER in c++20 {
+    function step_heater
+    input temperatureC : Real
+    output HeaterCommand
+    state HEAT
+    state HOLD
+    initial HOLD
+    transition HOLD -> HEAT when temperatureC < 24.0
+    transition HEAT -> HOLD when temperatureC >= 24.0
 }
-
-request <entity-kind> <entity-id>
-update <entity-kind> <entity-id> {
-    key = value
-}
-delete <entity-kind> <entity-id>
-
-implement <cpp-id> for <entrypoint-id> in c++20 {
-    entrypoint = $ENTRYPOINT-ID
-    source = <<CPP
-// C++ source
-CPP
-}
-
-validate
 ```
+
+In the legacy script, a state with no matching transition keeps its current
+state; there is no fallback state.

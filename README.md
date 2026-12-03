@@ -2,7 +2,8 @@
 
 The lifecycle is defined by Eclipse QVT:
 
-- **QVT-O** implements C/R/U/D lifecycle transactions.
+- **QVT-O** is the authoring language and implements C/R/U/D lifecycle
+  transactions through typed operations.
 - **QVT-R** asserts lifecycle traceability and prerequisite relations.
 - Java loads the EMF/Ecore model, invokes Eclipse QVT engines, persists
   the transformed model, and serializes derived SysML/C++ artifacts.
@@ -10,8 +11,9 @@ The lifecycle is defined by Eclipse QVT:
 ## Architecture
 
 ```text
-Lifecycle script or CRUD request
-  -> thin Java adapter
+QVT-O authoring program or legacy CRUD request
+  -> typed LifecycleOperation requests
+  -> thin Java dispatcher
   -> dynamic Lifecycle Ecore model
   -> stage-specific qvt/operations/*Crud.qvto
   -> Eclipse QVT-OML
@@ -26,7 +28,12 @@ relations command
 Java does not contain the lifecycle mutation policy or prerequisite rules.
 Those rules are in the stage-specific QVT-O operations and QVT-R relations.
 The `relations` command runs QVT-R explicitly; it is not invoked automatically
-by `script` or `crud`.
+by `qvto`, `script`, or `crud`.
+
+The QVT-O authoring API uses typed mappings such as `createRequirement` and
+`createStateMachine`, with separate mappings for reads, updates, and deletes.
+State machines are composed from typed inputs, states, and transitions before
+the request is dispatched to the software-implementation QVT-O operations.
 
 ## QVT-O CRUD operators
 
@@ -37,11 +44,11 @@ by `script` or `crud`.
 | `UPDATE` | Create a revision and supersede the prior lifecycle entity |
 | `DELETE` | Tombstone an entity |
 
-Additional script operators:
+Additional operators supported by the legacy script format:
 
 | Script operator | Lifecycle operation |
 |---|---|
-| `implement` | Create a C++ implementation entity |
+| `state_machine` | Map a semantic state machine and emit a C++ implementation |
 | `baseline` | Parsed but not implemented; use `create baseline` |
 | `release` | Parsed but not implemented; use `create release` |
 | `validate` | Currently returns success without checking trace closure; use `relations` |
@@ -49,8 +56,9 @@ Additional script operators:
 ## Lifecycle operator flow
 
 These roles and the ordering are illustrative, not enforced by the tool.
-Lifecycle operations can be grouped in a script or issued individually with
-`crud`; `implement` and `validate` are script-only. An arrow may group
+Lifecycle operations can be grouped in a QVT-O authoring program or issued
+individually with `crud`; `state_machine` and `validate` remain legacy-script
+operators. An arrow may group
 multiple calls, which execute in the order submitted. Arrows from Operations to
 the workspace name the QVT-O mappings applied to the model.
 
@@ -76,8 +84,8 @@ sequenceDiagram
     Operations->>Workspace: createRequirement()
     Systems->>Operations: create behavior, create entrypoint for requirement
     Operations->>Workspace: createBehavior(), createEntrypoint()
-    Developer->>Operations: implement CPP_ID for ENTRYPOINT_ID in c++20
-    Operations->>Workspace: implementCpp()
+    Developer->>Operations: createStateMachine(), add states and transitions
+    Operations->>Workspace: typed state-machine mapping then emit stateful C++20
     Developer->>Operations: create build_target for implementation
     Operations->>Workspace: createBuildTarget()
     Verifier->>Operations: create test_suite, create test_case, create verification_plan
@@ -117,14 +125,15 @@ sequenceDiagram
 ```bash
 scripts/build.sh
 
+java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar qvto \
+  --input examples/battery_lifecycle.qvto \
+  --workspace target/lifecycle-battery
+
+# Optional compatibility path for older .crud-script files
 java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar script \
   --input examples/battery_lifecycle.crud-script \
   --workspace target/lifecycle-battery \
   --dry-run
-
-java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar script \
-  --input examples/battery_lifecycle.crud-script \
-  --workspace target/lifecycle-battery
 
 java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar relations \
   --workspace target/lifecycle-battery
@@ -142,19 +151,22 @@ java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar crud create \
 
 ## Generated outputs
 
-SysML v2 and C++ are emitted only from templates:
+SysML v2 and C++ are generated from lifecycle models:
 
 - `src/main/resources/templates/sysml/package.sysml.template`
-- `src/main/resources/templates/cpp/header.hpp.template`
-- `src/main/resources/templates/cpp/implementation.cpp.template`
+- the semantic state-machine model and constrained C++20 emitter
 
 Generated files are toolchain-validated:
 
 - SysML v2 is checked with the bundled Pilot SysML interactive profiler.
 - C++ is checked with Clang `-std=c++20 -fsyntax-only`.
 
-Missing C++ source or a missing C++ signature fails generation; placeholder
-headers and success-shaped fallback implementations are not emitted.
+The C++ emitter accepts typed inputs, output states, ordered guards and a
+required initial state. Each generated machine object retains its current state
+between calls; a call with no matching transition keeps the current state.
+Transitions name their source and target state, and unsupported expressions or
+incomplete machines fail generation. Arbitrary C++ source is not embedded in
+the lifecycle model.
 
 ## Build
 
