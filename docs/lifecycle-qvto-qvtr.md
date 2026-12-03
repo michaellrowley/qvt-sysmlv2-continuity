@@ -56,6 +56,9 @@ State machines are composed through their own typed mappings:
 - `newStateMachineInput` creates a typed input declaration.
 - `newStateMachineState` creates an individual state.
 - `newStateMachineTransition` creates an explicit source/target transition.
+- `fallbackState`, when set to one of the machine's states, is emitted in
+  SysML as a transition for each other state when none of that state's
+  explicit transitions is enabled.
 - `readStateMachine` and `deleteStateMachine` map to request/delete operations.
 
 `examples/battery_lifecycle.qvto` shows these mappings in use. It constructs a
@@ -91,6 +94,12 @@ machine remains in its current state.
 Guards support declared `Real` and `Boolean` inputs, arithmetic, comparisons,
 parentheses, and Boolean operators. Arbitrary C/C++ source is not accepted or
 embedded in QVT-O.
+
+The SysML exporter emits an explicit `fallbackState` as guarded fall-through
+transitions, or as an unguarded transition when a state has no explicit
+transitions. An unconditional explicit transition needs no extra fallback
+transition. This affects only the SysML output; the C++20 emitter keeps its
+current state when no explicit transition guard matches.
 
 ## QVT-O and QVT-R responsibilities
 

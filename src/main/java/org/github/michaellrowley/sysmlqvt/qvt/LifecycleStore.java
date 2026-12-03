@@ -1116,6 +1116,27 @@ public final class LifecycleStore {
                 .append(";\n");
         }
 
+        String fallbackState = referenceName(entity, "fallbackState");
+        if (fallbackState != null && !fallbackState.isBlank()) {
+            String fallbackStateName = sysmlIdentifier(fallbackState);
+            boolean declared = false;
+            for (EObject state : list(entity, "states")) {
+                if (fallbackStateName.equals(
+                    sysmlIdentifier(string(state, "name"))
+                )) {
+                    declared = true;
+                    break;
+                }
+            }
+            if (!declared) {
+                throw new IllegalStateException(
+                    "State machine fallback state is not declared: "
+                        + string(entity, "id") + " -> " + fallbackState
+                );
+            }
+            fallbackState = fallbackStateName;
+        }
+
         String initialState = referenceName(entity, "initialState");
         if (initialState != null && !initialState.isBlank()) {
             body.append("    entry; then ")
@@ -1141,6 +1162,65 @@ public final class LifecycleStore {
                     )
                 )
                 .append(";\n");
+        }
+        if (fallbackState != null && !fallbackState.isBlank()) {
+            appendStateMachineFallbackTransitions(
+                entity,
+                body,
+                fallbackState
+            );
+        }
+    }
+
+    private static void appendStateMachineFallbackTransitions(
+        EObject entity,
+        StringBuilder body,
+        String fallbackState
+    ) {
+        Map<String, List<String>> guardsBySource = new LinkedHashMap<>();
+        Set<String> unguardedSources = new HashSet<>();
+        for (EObject transition : list(entity, "transitions")) {
+            String source = sysmlIdentifier(
+                referenceName(transition, "sourceState")
+            );
+            String guard = string(transition, "guard");
+            if (guard == null || guard.isBlank()) {
+                unguardedSources.add(source);
+            } else if (!unguardedSources.contains(source)) {
+                guardsBySource.computeIfAbsent(
+                    source,
+                    ignored -> new ArrayList<>()
+                ).add(guard.trim());
+            }
+        }
+
+        for (EObject state : list(entity, "states")) {
+            String source = sysmlIdentifier(string(state, "name"));
+            if (fallbackState.equals(source)
+                || unguardedSources.contains(source)) {
+                continue;
+            }
+            List<String> guards = guardsBySource.get(source);
+            body.append("    transition first ")
+                .append(source);
+            if (guards == null || guards.isEmpty()) {
+                body.append(" then ");
+            } else {
+                String alternatives;
+                if (guards.size() == 1) {
+                    alternatives = guards.get(0);
+                } else {
+                    List<String> terms = new ArrayList<>();
+                    for (String guard : guards) {
+                        terms.add("(" + guard + ")");
+                    }
+                    alternatives = String.join(" or ", terms);
+                }
+                body.append(" if not (")
+                    .append(alternatives)
+                    .append(") then ");
+            }
+            body.append(fallbackState).append(";\n");
         }
     }
 

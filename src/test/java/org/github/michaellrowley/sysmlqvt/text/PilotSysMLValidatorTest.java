@@ -385,7 +385,8 @@ package 'Lifecycle Behavior' {
                             "output_type_ref", "TYPE-THERMAL-VALUE",
                             "inputParameters", "target:ThermalValue",
                             "initialState", "OFF",
-                            "outputStates", "OFF\nON",
+                            "fallbackState", "SAFE_OFF",
+                            "outputStates", "OFF\nON\nSAFE_OFF",
                             "transitionRules",
                                 "OFF -> ON when target > 0.0"
                         ),
@@ -413,6 +414,7 @@ package 'Lifecycle Behavior' {
             "software-implementation/cpp_implementation"
         );
         String cppHeader;
+        String cppSource;
         try (var headers = Files.list(cppDirectory)) {
             Path header = headers
                 .filter(path ->
@@ -420,6 +422,14 @@ package 'Lifecycle Behavior' {
                 .findFirst()
                 .orElseThrow();
             cppHeader = Files.readString(header);
+        }
+        try (var sources = Files.list(cppDirectory)) {
+            Path source = sources
+                .filter(path ->
+                    path.getFileName().toString().endsWith(".cpp"))
+                .findFirst()
+                .orElseThrow();
+            cppSource = Files.readString(source);
         }
         assertTrue(dataTypes.contains(
             "attribute def <'TYPE-NUMERIC-VALUE'> NumericValue :> Real"));
@@ -439,10 +449,18 @@ package 'Lifecycle Behavior' {
             "out attribute result : ThermalValue;"));
         assertTrue(implementation.contains(
             "private import 'Lifecycle Subsystem Detailed Design'::*;"));
+        assertTrue(implementation.contains(
+            "transition first OFF if not (target > 0.0) "
+                + "then SAFE_OFF;"));
+        assertTrue(implementation.contains(
+            "transition first ON then SAFE_OFF;"));
         assertFalse(implementation.contains(
             "enum def ThermalCommand"));
         assertTrue(cppHeader.contains(
             "ThermalCommand thermal_command(double target);"));
+        assertTrue(cppSource.contains("return state_;"));
+        assertFalse(cppSource.contains(
+            "state_ = ThermalCommand::SAFE_OFF;"));
 
         ValidationResult result = validateGeneratedOutput(output);
         assertTrue(
