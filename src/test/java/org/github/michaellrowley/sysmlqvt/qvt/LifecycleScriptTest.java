@@ -439,20 +439,14 @@ validate
     }
 
     @Test
-    void executesBatteryExampleWithSemanticStateMachine() throws Exception {
-        LifecycleScript script = new LifecycleScriptParser().parse(
-            Files.readString(
-                Path.of("examples/battery_lifecycle.crud-script")
-            )
-        );
-        assertTrue(script.diagnostics().isEmpty(),
-            script.diagnostics().toString());
-
+    void executesBatteryQvtoExampleWithSemanticStateMachine()
+        throws Exception {
         Path workspace = tempDir.resolve("battery-example");
         LifecycleQvtEngine.Result result =
-            new LifecycleQvtEngine().execute(
+            new LifecycleQvtProgram().execute(
                 new LifecycleStore(workspace),
-                script.operations()
+                Path.of("examples/battery_lifecycle.qvto"),
+                false
             );
         assertTrue(result.successful(), result.diagnostic());
 

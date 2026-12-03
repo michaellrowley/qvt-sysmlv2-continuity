@@ -129,12 +129,6 @@ java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar qvto \
   --input examples/battery_lifecycle.qvto \
   --workspace target/lifecycle-battery
 
-# Optional compatibility path for older .crud-script files
-java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar script \
-  --input examples/battery_lifecycle.crud-script \
-  --workspace target/lifecycle-battery \
-  --dry-run
-
 java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar relations \
   --workspace target/lifecycle-battery
 ```
