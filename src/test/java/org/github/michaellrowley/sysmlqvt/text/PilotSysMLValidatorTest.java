@@ -382,13 +382,83 @@ package 'Lifecycle Behavior' {
             "end #original ::> Stakeholder_need_usage;"));
         assertTrue(requirements.contains(
             "end #derive ::> Temperature_requirement_usage;"));
-        assertFalse(requirements.contains(
-            "dependency REQ-PILOT_stakeholderNeedRefs_NEED-PILOT"));
+        assertFalse(requirements.contains("dependency "));
 
         ValidationResult result = validateGeneratedOutput(output);
         assertTrue(
             result.successful(),
             "Pilot should accept the generated requirement derivation:\n"
+                + result.output()
+        );
+    }
+
+    @Test
+    void pilotAcceptsBehaviorAndEntrypointSatisfaction()
+        throws Exception {
+        Path output = tempDir.resolve("action-satisfaction");
+        LifecycleStore store = new LifecycleStore(output);
+        LifecycleQvtEngine.Result generated =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "REQUIREMENT",
+                        "REQ-SATISFACTION",
+                        null,
+                        "Thermal requirement",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "BEHAVIOR",
+                        "BEHAVIOR-SATISFACTION",
+                        null,
+                        "Control behavior",
+                        Map.of("requirement", "REQ-SATISFACTION"),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "ENTRYPOINT",
+                        "ENTRYPOINT-SATISFACTION",
+                        null,
+                        "Execute command",
+                        Map.of("requirement", "REQ-SATISFACTION"),
+                        3
+                    )
+                )
+            );
+        assertTrue(generated.successful(), generated.diagnostic());
+
+        String behavior = Files.readString(
+            output.resolve(
+                "subsystem-detailed-design/definitions.sysml"
+            )
+        );
+        String entrypoint = Files.readString(
+            output.resolve("software-detailed-design/definitions.sysml")
+        );
+        assertTrue(behavior.contains(
+            "action Control_behavior_usage : Control_behavior;"));
+        assertTrue(behavior.contains(
+            "satisfy requirement BEHAVIOR_SATISFACTION_satisfies_"
+                + "REQ_SATISFACTION : Thermal_requirement by "
+                + "Control_behavior_usage;"));
+        assertTrue(entrypoint.contains(
+            "action Execute_command_usage : Execute_command;"));
+        assertTrue(entrypoint.contains(
+            "satisfy requirement ENTRYPOINT_SATISFACTION_satisfies_"
+                + "REQ_SATISFACTION : Thermal_requirement by "
+                + "Execute_command_usage;"));
+        assertFalse(behavior.contains("dependency "));
+        assertFalse(entrypoint.contains("dependency "));
+
+        ValidationResult result = validateGeneratedOutput(output);
+        assertTrue(
+            result.successful(),
+            "Pilot should accept behavior and entrypoint satisfaction:\n"
                 + result.output()
         );
     }

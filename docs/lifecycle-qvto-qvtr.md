@@ -101,6 +101,14 @@ emits the corresponding `concern` and `requirement` usages and imports the
 non-stakeholder-need target is rejected instead of being flattened into a
 generic dependency.
 
+## SysML requirement satisfaction
+
+`BEHAVIOR.requirementRef` and `ENTRYPOINT.requirementRef` generate native
+`satisfy requirement ... by ...` statements. The exporter instantiates the
+referenced action definition as an `action` usage, types the requirement usage
+from the referenced `REQUIREMENT` definition, and imports the target package
+when needed. A non-requirement target is rejected.
+
 ## Stateful C++ generation
 
 `StateMachine` is a `LifecycleEntity` subtype with typed input, state, and

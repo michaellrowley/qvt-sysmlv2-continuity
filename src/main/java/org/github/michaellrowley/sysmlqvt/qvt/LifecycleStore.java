@@ -388,6 +388,12 @@ public final class LifecycleStore {
                 new LinkedHashMap<>();
             Map<String, String> derivationUsageNamesById =
                 new LinkedHashMap<>();
+            Map<String, List<String>> satisfactionUsagesByActivity =
+                new LinkedHashMap<>();
+            Map<String, List<String>> satisfactionsByActivity =
+                new LinkedHashMap<>();
+            Map<String, String> satisfactionUsageNamesByActionId =
+                new LinkedHashMap<>();
             Set<String> usedSysmlNames =
                 new HashSet<>(usedDefinitionNames);
             for (EObject entity : currentEntities) {
@@ -445,6 +451,8 @@ public final class LifecycleStore {
                             partComposition(entity, reference, target);
                         RequirementDerivation derivation =
                             requirementDerivation(entity, reference, target);
+                        RequirementSatisfaction satisfaction =
+                            requirementSatisfaction(entity, reference, target);
                         String importActivityId = composition == null
                             ? sourceActivityId
                             : activityId(composition.parent());
@@ -469,7 +477,38 @@ public final class LifecycleStore {
                                 );
                         }
 
-                        if (derivation != null) {
+                        if (satisfaction != null) {
+                            String actionUsageName =
+                                addSatisfactionActionUsage(
+                                    satisfaction.action(),
+                                    declarationNamesById,
+                                    satisfactionUsageNamesByActionId,
+                                    satisfactionUsagesByActivity,
+                                    usedSysmlNames
+                                );
+                            String requirementId = string(
+                                satisfaction.requirement(),
+                                "id"
+                            );
+                            String requirementName =
+                                declarationNamesById.get(requirementId);
+                            String satisfactionName =
+                                uniqueSysmlIdentifier(
+                                    sourceId + "_satisfies_" + targetId,
+                                    usedSysmlNames
+                                );
+                            satisfactionsByActivity
+                                .computeIfAbsent(
+                                    sourceActivityId,
+                                    ignored -> new ArrayList<>()
+                                )
+                                .add(
+                                    "satisfy requirement "
+                                        + satisfactionName + " : "
+                                        + requirementName + " by "
+                                        + actionUsageName + ";"
+                                );
+                        } else if (derivation != null) {
                             String originalUsageName = addDerivationUsage(
                                 derivation.original(),
                                 declarationNamesById,
@@ -516,6 +555,7 @@ public final class LifecycleStore {
                                         + derivedUsageName + ";\n}"
                                 );
                         } else if (composition == null
+                            && derivation == null
                             && !"subjectRef".equals(reference.getName())
                             && !isSysmlTypeRelationshipReference(reference)) {
                             String dependencyName =
@@ -577,6 +617,11 @@ public final class LifecycleStore {
                 if (derivationUsages != null) {
                     packageDeclarations.addAll(derivationUsages);
                 }
+                List<String> satisfactionUsages =
+                    satisfactionUsagesByActivity.get(activity.getKey());
+                if (satisfactionUsages != null) {
+                    packageDeclarations.addAll(satisfactionUsages);
+                }
                 List<String> roleAnnotations =
                     roleAnnotationsByActivity.get(activity.getKey());
                 if (roleAnnotations != null) {
@@ -591,6 +636,11 @@ public final class LifecycleStore {
                     derivationsByActivity.get(activity.getKey());
                 if (derivations != null) {
                     packageDeclarations.addAll(derivations);
+                }
+                List<String> satisfactions =
+                    satisfactionsByActivity.get(activity.getKey());
+                if (satisfactions != null) {
+                    packageDeclarations.addAll(satisfactions);
                 }
                 String packageText =
                     renderSysmlPackage(
@@ -1033,6 +1083,12 @@ public final class LifecycleStore {
     ) {
     }
 
+    private record RequirementSatisfaction(
+        EObject action,
+        EObject requirement
+    ) {
+    }
+
     private static PartComposition partComposition(
         EObject source,
         EReference reference,
@@ -1100,6 +1156,28 @@ public final class LifecycleStore {
         return new RequirementDerivation(target, source);
     }
 
+    private static RequirementSatisfaction requirementSatisfaction(
+        EObject source,
+        EReference reference,
+        EObject target
+    ) {
+        String sourceKind = string(source, "kind");
+        if (!"requirementRef".equals(reference.getName())
+            || !("BEHAVIOR".equals(sourceKind)
+                || "ENTRYPOINT".equals(sourceKind))) {
+            return null;
+        }
+        if (!"REQUIREMENT".equals(string(target, "kind"))) {
+            throw new IllegalStateException(
+                "Cannot render SysML satisfaction "
+                    + string(source, "id") + "."
+                    + reference.getName() + " -> " + string(target, "id")
+                    + ": target must be a requirement"
+            );
+        }
+        return new RequirementSatisfaction(source, target);
+    }
+
     private static String addDerivationUsage(
         EObject entity,
         Map<String, String> declarationNamesById,
@@ -1140,6 +1218,46 @@ public final class LifecycleStore {
             .add(
                 usageKeyword + " " + usageName + " : " + definitionName + ";"
             );
+        return usageName;
+    }
+
+    private static String addSatisfactionActionUsage(
+        EObject entity,
+        Map<String, String> declarationNamesById,
+        Map<String, String> usageNamesByActionId,
+        Map<String, List<String>> usagesByActivity,
+        Set<String> usedSysmlNames
+    ) {
+        String id = string(entity, "id");
+        String existingUsageName = usageNamesByActionId.get(id);
+        if (existingUsageName != null) {
+            return existingUsageName;
+        }
+        String kind = string(entity, "kind");
+        if (!"BEHAVIOR".equals(kind) && !"ENTRYPOINT".equals(kind)) {
+            throw new IllegalStateException(
+                "Cannot render a satisfaction action usage for "
+                    + kind + " " + id
+            );
+        }
+        String definitionName = declarationNamesById.get(id);
+        if (definitionName == null) {
+            throw new IllegalStateException(
+                "Cannot render a satisfaction action usage for " + id
+                    + ": target has no action definition"
+            );
+        }
+        String usageName = uniqueSysmlIdentifier(
+            definitionName + "_usage",
+            usedSysmlNames
+        );
+        usageNamesByActionId.put(id, usageName);
+        usagesByActivity
+            .computeIfAbsent(
+                activityId(entity),
+                ignored -> new ArrayList<>()
+            )
+            .add("action " + usageName + " : " + definitionName + ";");
         return usageName;
     }
 
