@@ -109,6 +109,22 @@ class PilotSysMLValidatorTest {
         }
     }
 
+    private static String readGeneratedSysml(Path output) throws Exception {
+        List<Path> files;
+        try (var paths = Files.walk(output)) {
+            files = paths
+                .filter(path ->
+                    path.getFileName().toString().endsWith(".sysml"))
+                .sorted()
+                .toList();
+        }
+        StringBuilder model = new StringBuilder();
+        for (Path file : files) {
+            model.append(Files.readString(file)).append("\n\n");
+        }
+        return model.toString();
+    }
+
     @Test
     void pilotAcceptsTemplateBackedLifecycleOutput() throws Exception {
         Path official = Files.createTempFile("lifecycle-template", ".sysml");
@@ -635,6 +651,184 @@ package 'Lifecycle Behavior' {
                 result.successful(),
                 "Pilot should accept native allocations and release metadata:\n"
                     + result.output()
+        );
+    }
+
+    @Test
+    void pilotAcceptsTypedLifecycleRelationshipMetadata() throws Exception {
+        Path output = tempDir.resolve("typed-lifecycle-relationships");
+        LifecycleStore store = new LifecycleStore(output);
+        LifecycleQvtEngine.Result generated =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CONCERN",
+                        "CONCERN-THERMAL",
+                        null,
+                        "ThermalConcern",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "STAKEHOLDER_NEED",
+                        "NEED-THERMAL",
+                        null,
+                        "ThermalNeed",
+                        Map.of("concern", "CONCERN-THERMAL"),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CHANGE_REQUEST",
+                        "CHANGE-THERMAL-1",
+                        null,
+                        "ThermalChangeRequest",
+                        Map.of("concern", "CONCERN-THERMAL"),
+                        3
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CHANGE_REQUEST",
+                        "CHANGE-THERMAL-2",
+                        null,
+                        "ThermalFollowupChangeRequest",
+                        Map.of(
+                            "concern", "CONCERN-THERMAL",
+                            "change_request", "CHANGE-THERMAL-1"
+                        ),
+                        4
+                    ),
+                    new LifecycleOperation(
+                        "UPDATE",
+                        "STAKEHOLDER_NEED",
+                        "NEED-THERMAL",
+                        null,
+                        "ThermalNeed",
+                        Map.of("change_request", "CHANGE-THERMAL-1"),
+                        5
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CONOPS",
+                        "CONOPS-THERMAL",
+                        null,
+                        "ThermalOperations",
+                        Map.of("stakeholder_needs", "NEED-THERMAL"),
+                        6
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "REQUIREMENT",
+                        "REQ-THERMAL",
+                        null,
+                        "ThermalRequirement",
+                        Map.of("conops", "CONOPS-THERMAL"),
+                        7
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "RELEASE",
+                        "RELEASE-THERMAL",
+                        null,
+                        "ThermalRelease",
+                        Map.of("conops", "CONOPS-THERMAL"),
+                        8
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "BASELINE",
+                        "BASELINE-THERMAL",
+                        null,
+                        "ThermalBaseline",
+                        Map.of(
+                            "conops", "CONOPS-THERMAL",
+                            "release", "RELEASE-THERMAL"
+                        ),
+                        9
+                    ),
+                    new LifecycleOperation(
+                        "UPDATE",
+                        "RELEASE",
+                        "RELEASE-THERMAL",
+                        null,
+                        "ThermalRelease",
+                        Map.of("baseline", "BASELINE-THERMAL"),
+                        10
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-THERMAL",
+                        null,
+                        "ThermalDomain",
+                        Map.of("conops", "CONOPS-THERMAL"),
+                        11
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "SUBSYSTEM",
+                        "SUBSYSTEM-THERMAL",
+                        null,
+                        "ThermalSubsystem",
+                        Map.of(
+                            "domain", "DOMAIN-THERMAL",
+                            "conops", "CONOPS-THERMAL"
+                        ),
+                        12
+                    )
+                )
+            );
+        assertTrue(generated.successful(), generated.diagnostic());
+
+        String model = readGeneratedSysml(output);
+        assertTrue(model.contains(
+            "metadata <'NEED-THERMAL_concernRef_CONCERN-THERMAL'>"));
+        assertTrue(model.contains(
+            "metadata <'CHANGE-THERMAL-1_concernRef_CONCERN-THERMAL'>"));
+        assertTrue(model.contains(
+            "metadata <'NEED-THERMAL_changeRequestRef_CHANGE-THERMAL-1'>"));
+        assertTrue(model.contains(
+            "metadata <'CONOPS-THERMAL_stakeholderNeedRefs_NEED-THERMAL'>"));
+        assertTrue(model.contains(
+            "metadata <'REQ-THERMAL_conopsRef_CONOPS-THERMAL'>"));
+        assertTrue(model.contains(
+            "metadata <'RELEASE-THERMAL_conopsRef_CONOPS-THERMAL'>"));
+        assertTrue(model.contains(
+            "metadata <'BASELINE-THERMAL_conopsRef_CONOPS-THERMAL'>"));
+        assertTrue(model.contains(
+            "metadata <'BASELINE-THERMAL_releaseRef_RELEASE-THERMAL'>"));
+        assertTrue(model.contains(
+            "metadata <'RELEASE-THERMAL_baselineRef_BASELINE-THERMAL'>"));
+        assertTrue(model.contains(
+            "metadata <'CHANGE-THERMAL-2_changeRequestRef_CHANGE-THERMAL-1'>"));
+        assertTrue(model.contains(" : LifecycleConcernReference about "));
+        assertTrue(model.contains(
+            " : LifecycleConopsStakeholderNeed about "));
+        assertTrue(model.contains(
+            " : LifecycleOperationalContext about "));
+        assertTrue(model.contains(
+            " : LifecycleBaselineReleaseReference about "));
+        assertTrue(model.contains(
+            " : LifecycleReleaseBaselineReference about "));
+        assertTrue(model.contains(
+            " : LifecycleChangeRequestLineage about "));
+        assertTrue(model.contains(
+            " : LifecycleNeedChangeRequestReference about "));
+        assertTrue(model.lines().anyMatch(line ->
+            line.contains(" : LifecycleOperationalContext about ")
+                && line.contains(", ")
+                && line.endsWith(";")
+        ));
+        assertFalse(model.contains("dependency "));
+
+        ValidationResult result = validateGeneratedOutput(output);
+        assertTrue(
+            result.successful(),
+            "Pilot should accept typed lifecycle relationship metadata:\n"
+                + result.output()
         );
     }
 

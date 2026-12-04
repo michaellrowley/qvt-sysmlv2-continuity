@@ -140,7 +140,7 @@ being emitted as generic dependencies.
 
 ## SysML performed actions
 
-`DOMAIN.conopsRef`, `ENTRYPOINT.behaviorRef`,
+`DOMAIN.conopsRef`, `SUBSYSTEM.conopsRef`, `ENTRYPOINT.behaviorRef`,
 `VALIDATION_SCENARIO.conopsRef`, and `StateMachine.entrypointRef` generate
 typed `perform action` usages inside the owning `part def`, `action def`,
 `verification def`, or `state def`, respectively. The owner package imports
@@ -165,6 +165,20 @@ respectively. `VALIDATION_SCENARIO` supports the same metadata references.
 Missing allocation endpoints, unsupported owners, and references to the
 wrong lifecycle kinds are rejected rather than flattened into generic
 dependencies.
+
+## Typed lifecycle references
+
+Concern, operational-context, and lifecycle associations use typed SysML
+metadata usages whose `about` clause names both relationship endpoints:
+`STAKEHOLDER_NEED.concernRef` and `CHANGE_REQUEST.concernRef` point to a
+`CONCERN`; `CONOPS.stakeholderNeedRefs` links a CONOPS definition to each
+stakeholder need; `REQUIREMENT`, `RELEASE`, and `BASELINE` `conopsRef` links
+retain their operational context; and `BASELINE.releaseRef`,
+`RELEASE.baselineRef`, `STAKEHOLDER_NEED.changeRequestRef`, and
+`CHANGE_REQUEST.changeRequestRef` retain release associations and change
+request links/lineage. These links remain direct EReferences in the persisted
+model, while authoring scripts use lifecycle IDs. Unsupported owners and
+wrong target kinds are rejected rather than emitted as generic dependencies.
 
 ## SysML verification objectives
 

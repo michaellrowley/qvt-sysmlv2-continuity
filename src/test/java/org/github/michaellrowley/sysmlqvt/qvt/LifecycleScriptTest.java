@@ -1520,6 +1520,40 @@ validate
     }
 
     @Test
+    void rejectsConcernReferenceToWrongLifecycleKind() throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("invalid-concern-reference"));
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CONOPS",
+                        "CONOPS-NOT-CONCERN",
+                        null,
+                        "Not a concern",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "STAKEHOLDER_NEED",
+                        "NEED-INVALID-CONCERN",
+                        null,
+                        "Invalid concern reference",
+                        Map.of("concern", "CONOPS-NOT-CONCERN"),
+                        2
+                    )
+                )
+            );
+
+        assertFalse(result.successful());
+        assertTrue(result.diagnostic().contains(
+            "target must be a CONCERN"));
+    }
+
+    @Test
     void rejectsVerificationObjectiveForNonRequirementTarget()
         throws Exception {
         LifecycleStore store =
@@ -2271,6 +2305,10 @@ validate
         assertTrue(requirements.contains(
             "private import RequirementDerivation::*;"));
         assertTrue(requirements.contains(
+            "metadata <'REQ-TEMP-RANGE_conopsRef_CONOPS-BMS-THERMAL'>"));
+        assertTrue(requirements.contains(
+            " : LifecycleOperationalContext about "));
+        assertFalse(requirements.contains(
             "dependency REQ_TEMP_RANGE_conopsRef_CONOPS_BMS_THERMAL"));
         assertTrue(requirements.contains(
             "end #original ::> Battery_safe_operating_range_usage;"));

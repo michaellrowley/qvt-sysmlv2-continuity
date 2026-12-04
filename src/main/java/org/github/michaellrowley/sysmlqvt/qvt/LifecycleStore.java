@@ -117,6 +117,9 @@ public final class LifecycleStore {
                 new LinkedHashMap<>();
             Map<String, Map<String, String>> roleNamesByActivity =
                 new LinkedHashMap<>();
+            Map<String, Map<String, String>>
+                relationshipRoleNamesByActivity =
+                    new LinkedHashMap<>();
             Map<String, List<String>> roleDefinitionsByActivity =
                 new LinkedHashMap<>();
             Map<String, List<String>> roleAnnotationsByActivity =
@@ -495,7 +498,7 @@ public final class LifecycleStore {
                 new LinkedHashMap<>();
             Map<String, String> satisfactionUsageNamesByActionId =
                 new LinkedHashMap<>();
-            Map<String, List<String>> lifecycleMetadataUsagesByActivity =
+            Map<String, List<String>> metadataUsagesByActivity =
                 new LinkedHashMap<>();
             Map<String, List<String>> allocationUsagesByActivity =
                 new LinkedHashMap<>();
@@ -582,6 +585,12 @@ public final class LifecycleStore {
                             );
                         boolean lifecycleMetadataReference =
                             validateLifecycleMetadataReference(
+                                entity,
+                                reference.getName(),
+                                target
+                            );
+                        String typedLifecycleRelationshipRole =
+                            typedLifecycleRelationshipRole(
                                 entity,
                                 reference.getName(),
                                 target
@@ -795,7 +804,7 @@ public final class LifecycleStore {
                                         + "_" + targetId,
                                     usedSysmlNames
                                 );
-                            lifecycleMetadataUsagesByActivity
+                            metadataUsagesByActivity
                                 .computeIfAbsent(
                                     sourceActivityId,
                                     ignored -> new ArrayList<>()
@@ -804,6 +813,56 @@ public final class LifecycleStore {
                                     "metadata " + metadataUsageName + " : "
                                         + sourceName + " about "
                                         + metadataTargetName + ";"
+                                );
+                        } else if (typedLifecycleRelationshipRole != null) {
+                            Map<String, String> relationshipRoleNames =
+                                relationshipRoleNamesByActivity
+                                    .computeIfAbsent(
+                                        sourceActivityId,
+                                        ignored -> new LinkedHashMap<>()
+                                    );
+                            String relationshipRoleName =
+                                relationshipRoleNames.computeIfAbsent(
+                                    typedLifecycleRelationshipRole,
+                                    role -> uniqueSysmlIdentifier(
+                                        role,
+                                        usedDefinitionNames
+                                    )
+                                );
+                            usedSysmlNames.add(relationshipRoleName);
+                            String relationshipRoleDefinition =
+                                "metadata def " + relationshipRoleName + ";";
+                            List<String> roleDefinitions =
+                                roleDefinitionsByActivity.computeIfAbsent(
+                                    sourceActivityId,
+                                    ignored -> new ArrayList<>()
+                                );
+                            if (!roleDefinitions.contains(
+                                relationshipRoleDefinition
+                            )) {
+                                roleDefinitions.add(
+                                    relationshipRoleDefinition
+                                );
+                            }
+                            String relationshipId =
+                                sourceId + "_" + reference.getName()
+                                    + "_" + targetId;
+                            String relationshipUsageName =
+                                uniqueSysmlIdentifier(
+                                    relationshipId,
+                                    usedSysmlNames
+                                );
+                            metadataUsagesByActivity
+                                .computeIfAbsent(
+                                    sourceActivityId,
+                                    ignored -> new ArrayList<>()
+                                )
+                                .add(
+                                    "metadata "
+                                        + sysmlIdentityTag(relationshipId)
+                                        + " " + relationshipUsageName + " : "
+                                        + relationshipRoleName + " about "
+                                        + sourceName + ", " + targetName + ";"
                                 );
                         } else if (composition == null
                             && portOwnership == null
@@ -909,10 +968,10 @@ public final class LifecycleStore {
                 if (evidenceUsages != null) {
                     packageDeclarations.addAll(evidenceUsages);
                 }
-                List<String> lifecycleMetadataUsages =
-                    lifecycleMetadataUsagesByActivity.get(activity.getKey());
-                if (lifecycleMetadataUsages != null) {
-                    packageDeclarations.addAll(lifecycleMetadataUsages);
+                List<String> metadataUsages =
+                    metadataUsagesByActivity.get(activity.getKey());
+                if (metadataUsages != null) {
+                    packageDeclarations.addAll(metadataUsages);
                 }
                 List<String> allocationUsages =
                     allocationUsagesByActivity.get(activity.getKey());
@@ -2420,6 +2479,107 @@ public final class LifecycleStore {
         return true;
     }
 
+    private static String typedLifecycleRelationshipRole(
+        EObject source,
+        String featureName,
+        EObject target
+    ) {
+        String sourceKind = string(source, "kind");
+        String expectedKind;
+        String roleName;
+        if ("concernRef".equals(featureName)) {
+            if (!"STAKEHOLDER_NEED".equals(sourceKind)
+                && !"CHANGE_REQUEST".equals(sourceKind)) {
+                throw new IllegalStateException(
+                    "Cannot render SysML concern reference "
+                        + string(source, "id") + "." + featureName
+                        + ": owner must be a STAKEHOLDER_NEED or "
+                        + "CHANGE_REQUEST"
+                );
+            }
+            expectedKind = "CONCERN";
+            roleName = "LifecycleConcernReference";
+        } else if ("stakeholderNeedRefs".equals(featureName)) {
+            if ("REQUIREMENT".equals(sourceKind)) {
+                return null;
+            }
+            if (!"CONOPS".equals(sourceKind)) {
+                throw new IllegalStateException(
+                    "Cannot render SysML stakeholder-need reference "
+                        + string(source, "id") + "." + featureName
+                        + ": owner must be a CONOPS"
+                );
+            }
+            expectedKind = "STAKEHOLDER_NEED";
+            roleName = "LifecycleConopsStakeholderNeed";
+        } else if ("conopsRef".equals(featureName)) {
+            if ("DOMAIN".equals(sourceKind)
+                || "SUBSYSTEM".equals(sourceKind)
+                || "VALIDATION_SCENARIO".equals(sourceKind)) {
+                return null;
+            }
+            if (!"REQUIREMENT".equals(sourceKind)
+                && !"RELEASE".equals(sourceKind)
+                && !"BASELINE".equals(sourceKind)) {
+                throw new IllegalStateException(
+                    "Cannot render SysML CONOPS reference "
+                        + string(source, "id") + "." + featureName
+                        + ": owner must be a REQUIREMENT, RELEASE, or "
+                        + "BASELINE"
+                );
+            }
+            expectedKind = "CONOPS";
+            roleName = "LifecycleOperationalContext";
+        } else if ("baselineRef".equals(featureName)) {
+            if (!"RELEASE".equals(sourceKind)) {
+                throw new IllegalStateException(
+                    "Cannot render SysML baseline reference "
+                        + string(source, "id") + "." + featureName
+                        + ": owner must be a RELEASE"
+                );
+            }
+            expectedKind = "BASELINE";
+            roleName = "LifecycleReleaseBaselineReference";
+        } else if ("releaseRef".equals(featureName)) {
+            if (!"BASELINE".equals(sourceKind)) {
+                throw new IllegalStateException(
+                    "Cannot render SysML release reference "
+                        + string(source, "id") + "." + featureName
+                        + ": owner must be a BASELINE"
+                );
+            }
+            expectedKind = "RELEASE";
+            roleName = "LifecycleBaselineReleaseReference";
+        } else if ("changeRequestRef".equals(featureName)) {
+            if ("STAKEHOLDER_NEED".equals(sourceKind)) {
+                expectedKind = "CHANGE_REQUEST";
+                roleName = "LifecycleNeedChangeRequestReference";
+            } else if ("CHANGE_REQUEST".equals(sourceKind)) {
+                expectedKind = "CHANGE_REQUEST";
+                roleName = "LifecycleChangeRequestLineage";
+            } else {
+                throw new IllegalStateException(
+                    "Cannot render SysML change-request reference "
+                        + string(source, "id") + "." + featureName
+                        + ": owner must be a STAKEHOLDER_NEED or "
+                        + "CHANGE_REQUEST"
+                );
+            }
+        } else {
+            return null;
+        }
+
+        if (!expectedKind.equals(string(target, "kind"))) {
+            throw new IllegalStateException(
+                "Cannot render SysML relationship "
+                    + string(source, "id") + "." + featureName + " -> "
+                    + string(target, "id")
+                    + ": target must be a " + expectedKind
+            );
+        }
+        return roleName;
+    }
+
     private static VerificationHierarchy verificationHierarchy(
         EObject source,
         String featureName,
@@ -2535,7 +2695,8 @@ public final class LifecycleStore {
         EObject target
     ) {
         String targetKind;
-        if ("DOMAIN".equals(string(source, "kind"))
+        if (("DOMAIN".equals(string(source, "kind"))
+                || "SUBSYSTEM".equals(string(source, "kind")))
             && "conopsRef".equals(featureName)) {
             targetKind = "CONOPS";
         } else if ("ENTRYPOINT".equals(string(source, "kind"))
