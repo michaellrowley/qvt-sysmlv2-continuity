@@ -240,6 +240,13 @@ public final class LifecycleStore {
                     declarationNamesById,
                     partUsageNamesById
                 );
+            Map<String, List<String>> nestedVerificationUsagesBySuiteId =
+                nestedVerificationUsagesBySuiteId(
+                    currentEntities,
+                    currentEntitiesById,
+                    declarationNamesById,
+                    usedDefinitionNames
+                );
             Map<String, List<String>> requiredConstraintsByRequirementId =
                 requiredConstraintsByRequirementId(
                     currentEntities,
@@ -387,6 +394,10 @@ public final class LifecycleStore {
                                 id,
                                 List.of()
                             ),
+                            nestedVerificationUsagesBySuiteId.getOrDefault(
+                                id,
+                                List.of()
+                            ),
                             declarationNamesById,
                             currentEntitiesById
                         )
@@ -453,6 +464,8 @@ public final class LifecycleStore {
                 new LinkedHashMap<>();
             Map<String, String> satisfactionUsageNamesByActionId =
                 new LinkedHashMap<>();
+            Map<String, List<String>> evidenceUsagesByActivity =
+                new LinkedHashMap<>();
             Set<String> usedSysmlNames =
                 new HashSet<>(usedDefinitionNames);
             for (EObject entity : currentEntities) {
@@ -508,8 +521,20 @@ public final class LifecycleStore {
 
                         PartComposition composition =
                             partComposition(entity, reference, target);
+                        VerificationHierarchy verificationHierarchy =
+                            verificationHierarchy(
+                                entity,
+                                reference.getName(),
+                                target
+                            );
                         VerificationObjective objective =
                             verificationObjective(
+                                entity,
+                                reference.getName(),
+                                target
+                            );
+                        boolean evidenceAssociation =
+                            validateVerificationEvidenceAssociation(
                                 entity,
                                 reference.getName(),
                                 target
@@ -537,6 +562,13 @@ public final class LifecycleStore {
                                 activityId(composition.parent());
                             importedActivityId =
                                 activityId(composition.child());
+                        } else if (verificationHierarchy != null) {
+                            importActivityId = activityId(
+                                verificationHierarchy.suite()
+                            );
+                            importedActivityId = activityId(
+                                verificationHierarchy.testCase()
+                            );
                         } else if (requirementConstraint != null) {
                             importActivityId = activityId(
                                 requirementConstraint.requirement()
@@ -640,11 +672,41 @@ public final class LifecycleStore {
                                         + "    end #derive ::> "
                                         + derivedUsageName + ";\n}"
                                 );
+                        } else if (evidenceAssociation) {
+                            String verificationUsageName =
+                                verificationUsageNamesById.get(targetId);
+                            if (verificationUsageName == null) {
+                                throw new IllegalStateException(
+                                    "Cannot render SysML verification evidence "
+                                        + sourceId + "."
+                                        + reference.getName() + " -> "
+                                        + targetId
+                                        + ": target has no verification usage"
+                                );
+                            }
+                            String evidenceUsageName =
+                                uniqueSysmlIdentifier(
+                                    sourceId + "_" + reference.getName()
+                                        + "_" + targetId,
+                                    usedSysmlNames
+                                );
+                            evidenceUsagesByActivity
+                                .computeIfAbsent(
+                                    sourceActivityId,
+                                    ignored -> new ArrayList<>()
+                                )
+                                .add(
+                                    "metadata " + evidenceUsageName + " : "
+                                        + sourceName + " about "
+                                        + verificationUsageName + ";"
+                                );
                         } else if (composition == null
+                            && verificationHierarchy == null
                             && derivation == null
                             && requirementConstraint == null
                             && !performedActionReference
                             && objective == null
+                            && !evidenceAssociation
                             && !"subjectRef".equals(reference.getName())
                             && !isSysmlTypeRelationshipReference(reference)) {
                             String dependencyName =
@@ -700,6 +762,11 @@ public final class LifecycleStore {
                     rootVerificationUsagesByActivity.get(activity.getKey());
                 if (rootVerificationUsages != null) {
                     packageDeclarations.addAll(rootVerificationUsages);
+                }
+                List<String> evidenceUsages =
+                    evidenceUsagesByActivity.get(activity.getKey());
+                if (evidenceUsages != null) {
+                    packageDeclarations.addAll(evidenceUsages);
                 }
                 List<String> derivationUsages =
                     derivationUsagesByActivity.get(activity.getKey());
@@ -1075,6 +1142,76 @@ public final class LifecycleStore {
         return result;
     }
 
+    private static Map<String, List<String>>
+        nestedVerificationUsagesBySuiteId(
+            List<EObject> entities,
+            Map<String, EObject> currentEntitiesById,
+            Map<String, String> declarationNamesById,
+            Set<String> usedNames
+        ) {
+        Map<String, List<String>> usagesBySuiteId = new LinkedHashMap<>();
+        for (EObject testCase : entities) {
+            for (EReference reference
+                : testCase.eClass().getEAllReferences()) {
+                if (!isLifecycleRelationshipReference(reference)) {
+                    continue;
+                }
+                for (EObject target : referenceValues(testCase, reference)) {
+                    VerificationHierarchy hierarchy =
+                        verificationHierarchy(
+                            testCase,
+                            reference.getName(),
+                            target
+                        );
+                    if (hierarchy == null) {
+                        continue;
+                    }
+                    String suiteId = string(hierarchy.suite(), "id");
+                    if (currentEntitiesById.get(suiteId)
+                            != hierarchy.suite()
+                        || !isCurrentEntity(
+                            string(hierarchy.suite(), "status")
+                        )) {
+                        throw new IllegalStateException(
+                            "Cannot render SysML verification hierarchy "
+                                + string(testCase, "id")
+                                + ".testSuiteRef -> " + suiteId
+                                + ": target is missing or inactive"
+                        );
+                    }
+                    String testCaseId = string(hierarchy.testCase(), "id");
+                    String testCaseName =
+                        declarationNamesById.get(testCaseId);
+                    if (testCaseName == null) {
+                        throw new IllegalStateException(
+                            "Cannot render SysML verification hierarchy "
+                                + testCaseId
+                                + ": test case has no verification definition"
+                        );
+                    }
+                    String usageName = uniqueSysmlIdentifier(
+                        testCaseName + "_in_suite",
+                        usedNames
+                    );
+                    usagesBySuiteId
+                        .computeIfAbsent(
+                            suiteId,
+                            ignored -> new ArrayList<>()
+                        )
+                        .add(
+                            "verification " + usageName + " : "
+                                + testCaseName + ";"
+                        );
+                }
+            }
+        }
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        usagesBySuiteId.forEach(
+            (suiteId, usages) -> result.put(suiteId, List.copyOf(usages))
+        );
+        return result;
+    }
+
     private static Map<String, List<String>> performedActionsByOwnerId(
         List<EObject> entities,
         Map<String, EObject> currentEntitiesById,
@@ -1149,6 +1286,7 @@ public final class LifecycleStore {
         List<String> nestedPartUsages,
         List<String> requiredConstraints,
         List<String> performedActions,
+        List<String> nestedVerificationUsages,
         Map<String, String> declarationNamesById,
         Map<String, EObject> currentEntitiesById
     ) {
@@ -1219,6 +1357,9 @@ public final class LifecycleStore {
         }
         for (String performedAction : performedActions) {
             body.append("    ").append(performedAction).append("\n");
+        }
+        for (String verificationUsage : nestedVerificationUsages) {
+            body.append("    ").append(verificationUsage).append("\n");
         }
         if ("CONNECTION".equals(kind)) {
             body.append("    end source : Ports::Port;\n")
@@ -1332,6 +1473,12 @@ public final class LifecycleStore {
     ) {
     }
 
+    private record VerificationHierarchy(
+        EObject suite,
+        EObject testCase
+    ) {
+    }
+
     private record VerificationObjective(EObject requirement) {
     }
 
@@ -1380,6 +1527,26 @@ public final class LifecycleStore {
             return new PartComposition(source, target);
         }
         return null;
+    }
+
+    private static VerificationHierarchy verificationHierarchy(
+        EObject source,
+        String featureName,
+        EObject target
+    ) {
+        if (!"TEST_CASE".equals(string(source, "kind"))
+            || !"testSuiteRef".equals(featureName)) {
+            return null;
+        }
+        if (!"TEST_SUITE".equals(string(target, "kind"))) {
+            throw new IllegalStateException(
+                "Cannot render SysML verification hierarchy "
+                    + string(source, "id") + "." + featureName + " -> "
+                    + string(target, "id")
+                    + ": target must be a TEST_SUITE"
+            );
+        }
+        return new VerificationHierarchy(target, source);
     }
 
     private static RequirementDerivation requirementDerivation(
@@ -1444,6 +1611,33 @@ public final class LifecycleStore {
         return new RequirementConstraint(source, target);
     }
 
+    private static boolean validateVerificationEvidenceAssociation(
+        EObject source,
+        String featureName,
+        EObject target
+    ) {
+        if (!"VERIFICATION_EVIDENCE".equals(string(source, "kind"))) {
+            return false;
+        }
+        String targetKind = switch (featureName) {
+            case "verificationPlanRef" -> "VERIFICATION_PLAN";
+            case "testCaseRef" -> "TEST_CASE";
+            default -> null;
+        };
+        if (targetKind == null) {
+            return false;
+        }
+        if (!targetKind.equals(string(target, "kind"))) {
+            throw new IllegalStateException(
+                "Cannot render SysML verification evidence "
+                    + string(source, "id") + "." + featureName + " -> "
+                    + string(target, "id")
+                    + ": target must be a " + targetKind
+            );
+        }
+        return true;
+    }
+
     private static boolean validatePerformedActionReference(
         EObject source,
         String featureName,
@@ -1459,6 +1653,9 @@ public final class LifecycleStore {
         } else if ("StateMachine".equals(source.eClass().getName())
             && "entrypointRef".equals(featureName)) {
             targetKind = "ENTRYPOINT";
+        } else if ("VALIDATION_SCENARIO".equals(string(source, "kind"))
+            && "conopsRef".equals(featureName)) {
+            targetKind = "CONOPS";
         } else {
             return false;
         }

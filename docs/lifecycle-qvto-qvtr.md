@@ -121,11 +121,12 @@ being emitted as generic dependencies.
 
 ## SysML performed actions
 
-`DOMAIN.conopsRef`, `ENTRYPOINT.behaviorRef`, and
-`StateMachine.entrypointRef` generate typed `perform action` usages inside the
-owning `part def`, `action def`, or `state def`, respectively. The owner
-package imports the referenced action definition when needed, and targets of
-the wrong lifecycle kind are rejected rather than emitted as dependencies.
+`DOMAIN.conopsRef`, `ENTRYPOINT.behaviorRef`,
+`VALIDATION_SCENARIO.conopsRef`, and `StateMachine.entrypointRef` generate
+typed `perform action` usages inside the owning `part def`, `action def`,
+`verification def`, or `state def`, respectively. The owner package imports
+the referenced action definition when needed, and targets of the wrong
+lifecycle kind are rejected rather than emitted as dependencies.
 
 ## SysML verification objectives
 
@@ -134,6 +135,17 @@ the wrong lifecycle kind are rejected rather than emitted as dependencies.
 `verify requirement : <RequirementDefinition>;` inside the corresponding
 verification definition. The requirement's activity package is imported when
 needed, and non-requirement targets are rejected.
+
+`TEST_CASE.testSuiteRef` nests a typed `verification` usage inside the
+referenced test-suite definition. Each test case also retains its package-level
+verification usage. `VERIFICATION_EVIDENCE.verificationPlanRef` and
+`VERIFICATION_EVIDENCE.testCaseRef` generate typed metadata usages whose
+`about` target is the corresponding verification usage; cross-package
+references import the package that owns the target usage. Since SysML
+verification objectives are requirement-based, a validation scenario's
+`conopsRef` is represented as a performed action rather than a `verify action`
+objective. Invalid target kinds are rejected instead of becoming generic
+dependencies.
 
 ## Stateful C++ generation
 

@@ -506,12 +506,21 @@ package 'Lifecycle Behavior' {
                     ),
                     new LifecycleOperation(
                         "CREATE",
+                        "CONOPS",
+                        "CONOPS-VERIFY",
+                        null,
+                        "Verification operations",
+                        Map.of(),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
                         "TEST_SUITE",
                         "SUITE-VERIFY",
                         null,
                         "System test suite",
                         Map.of("requirement", "REQ-VERIFY"),
-                        2
+                        3
                     ),
                     new LifecycleOperation(
                         "CREATE",
@@ -519,8 +528,11 @@ package 'Lifecycle Behavior' {
                         "CASE-VERIFY",
                         null,
                         "Cold-start test",
-                        Map.of("requirement", "REQ-VERIFY"),
-                        3
+                        Map.of(
+                            "requirement", "REQ-VERIFY",
+                            "test_suite", "SUITE-VERIFY"
+                        ),
+                        4
                     ),
                     new LifecycleOperation(
                         "CREATE",
@@ -529,7 +541,30 @@ package 'Lifecycle Behavior' {
                         null,
                         "Verification plan",
                         Map.of("requirement", "REQ-VERIFY"),
-                        4
+                        5
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "VERIFICATION_EVIDENCE",
+                        "EVIDENCE-VERIFY",
+                        null,
+                        "Verification evidence",
+                        Map.of(
+                            "result", "pass",
+                            "evidence", "reports/verification.json",
+                            "verification_plan", "PLAN-VERIFY",
+                            "test_case", "CASE-VERIFY"
+                        ),
+                        6
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "VALIDATION_SCENARIO",
+                        "VALIDATION-VERIFY",
+                        null,
+                        "Validation scenario",
+                        Map.of("conops", "CONOPS-VERIFY"),
+                        7
                     )
                 )
             );
@@ -540,6 +575,9 @@ package 'Lifecycle Behavior' {
         );
         String systemVerification = Files.readString(
             output.resolve("system-verification/definitions.sysml")
+        );
+        String systemValidation = Files.readString(
+            output.resolve("system-validation/definitions.sysml")
         );
         String verifyObjective =
             "verify requirement : Verification_requirement;";
@@ -553,8 +591,25 @@ package 'Lifecycle Behavior' {
             "private import 'Lifecycle System Requirements'::*;"));
         assertTrue(systemVerification.contains(
             "private import 'Lifecycle System Requirements'::*;"));
-        assertFalse(componentVerification.contains("dependency "));
+        assertTrue(componentVerification.contains(
+            "verification Cold_start_test_in_suite : Cold_start_test;"));
+        assertFalse(componentVerification.contains(
+            "dependency CASE_VERIFY_testSuiteRef_SUITE_VERIFY"));
+        assertTrue(systemVerification.contains(
+            " : Verification_evidence about Verification_plan_usage;"));
+        assertTrue(systemVerification.contains(
+            " : Verification_evidence about Cold_start_test_usage;"));
+        assertTrue(systemVerification.contains(
+            "private import 'Lifecycle Component Verification'::*;"));
+        assertTrue(systemValidation.contains(
+            "perform action Verification_operations_performed : "
+                + "Verification_operations;"));
+        assertFalse(systemValidation.contains("verify action"));
+        assertTrue(systemValidation.contains(
+            "private import 'Lifecycle Concept Of Operations'::*;"));
         assertFalse(systemVerification.contains("dependency "));
+        assertFalse(systemValidation.contains("dependency "));
+        assertFalse(componentVerification.contains("dependency "));
 
         ValidationResult result = validateGeneratedOutput(output);
         assertTrue(

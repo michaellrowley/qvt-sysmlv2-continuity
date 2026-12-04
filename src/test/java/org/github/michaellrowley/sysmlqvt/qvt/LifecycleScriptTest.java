@@ -1573,6 +1573,153 @@ validate
     }
 
     @Test
+    void rejectsVerificationRelationshipsWithInvalidTargetKinds()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(
+                tempDir.resolve("invalid-verification-relationships")
+            );
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-INVALID-VERIFICATION",
+                        null,
+                        "Invalid verification target",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "TEST_SUITE",
+                        "SUITE-INVALID-VERIFICATION",
+                        null,
+                        "Test suite",
+                        Map.of(),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "TEST_CASE",
+                        "CASE-INVALID-VERIFICATION",
+                        null,
+                        "Test case",
+                        Map.of(),
+                        3
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "VERIFICATION_PLAN",
+                        "PLAN-INVALID-VERIFICATION",
+                        null,
+                        "Verification plan",
+                        Map.of(),
+                        4
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "VERIFICATION_EVIDENCE",
+                        "EVIDENCE-INVALID-VERIFICATION",
+                        null,
+                        "Verification evidence",
+                        Map.of(),
+                        5
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "VALIDATION_SCENARIO",
+                        "SCENARIO-INVALID-VERIFICATION",
+                        null,
+                        "Validation scenario",
+                        Map.of(),
+                        6
+                    )
+                )
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        EObject domain = activeEntity(
+            store.workspace(),
+            "DOMAIN-INVALID-VERIFICATION"
+        );
+        EObject testCase = activeEntity(
+            store.workspace(),
+            "CASE-INVALID-VERIFICATION"
+        );
+        EObject evidence = activeEntity(
+            store.workspace(),
+            "EVIDENCE-INVALID-VERIFICATION"
+        );
+        EObject scenario = activeEntity(
+            store.workspace(),
+            "SCENARIO-INVALID-VERIFICATION"
+        );
+
+        testCase.eSet(
+            testCase.eClass().getEStructuralFeature("testSuiteRef"),
+            domain
+        );
+        store.save();
+        IllegalStateException hierarchyFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(hierarchyFailure.getMessage().contains(
+            "target must be a TEST_SUITE"));
+
+        testCase.eSet(
+            testCase.eClass().getEStructuralFeature("testSuiteRef"),
+            null
+        );
+        evidence.eSet(
+            evidence.eClass().getEStructuralFeature("testCaseRef"),
+            domain
+        );
+        store.save();
+        IllegalStateException testCaseEvidenceFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(testCaseEvidenceFailure.getMessage().contains(
+            "target must be a TEST_CASE"));
+
+        evidence.eSet(
+            evidence.eClass().getEStructuralFeature("testCaseRef"),
+            null
+        );
+        evidence.eSet(
+            evidence.eClass().getEStructuralFeature("verificationPlanRef"),
+            domain
+        );
+        store.save();
+        IllegalStateException planEvidenceFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(planEvidenceFailure.getMessage().contains(
+            "target must be a VERIFICATION_PLAN"));
+
+        evidence.eSet(
+            evidence.eClass().getEStructuralFeature("verificationPlanRef"),
+            null
+        );
+        scenario.eSet(
+            scenario.eClass().getEStructuralFeature("conopsRef"),
+            domain
+        );
+        store.save();
+        IllegalStateException conopsFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(conopsFailure.getMessage().contains(
+            "target must be a CONOPS"));
+    }
+
+    @Test
     void executesBatteryQvtoExampleWithSemanticStateMachine()
         throws Exception {
         Path workspace = tempDir.resolve("battery-example");
