@@ -1720,6 +1720,214 @@ validate
     }
 
     @Test
+    void rejectsPortAndConnectionRelationshipsWithInvalidTargetKinds()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(
+                tempDir.resolve("invalid-port-connections")
+            );
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-PORT-OWNER",
+                        null,
+                        "Port owner",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-PORT-WRONG",
+                        null,
+                        "Wrong endpoint",
+                        Map.of(),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "PORT",
+                        "PORT-OWNER",
+                        "DOMAIN-PORT-OWNER",
+                        "Port",
+                        Map.of(),
+                        3
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "PORT",
+                        "PORT-OTHER",
+                        "DOMAIN-PORT-WRONG",
+                        "Other port",
+                        Map.of(),
+                        4
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "PORT",
+                        "PORT-INVALID-OWNER",
+                        null,
+                        "Port with invalid owner",
+                        Map.of(),
+                        5
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "INTERFACE",
+                        "INTERFACE-INVALID-END",
+                        null,
+                        "Interface with invalid end",
+                        Map.of(),
+                        6
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CONNECTION",
+                        "CONNECTION-INVALID-END",
+                        null,
+                        "Connection with invalid end",
+                        Map.of(),
+                        7
+                    )
+                )
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        EObject ownerPort = activeEntity(store.workspace(), "PORT-OWNER");
+        EObject otherPort = activeEntity(store.workspace(), "PORT-OTHER");
+        EObject invalidOwnerPort =
+            activeEntity(store.workspace(), "PORT-INVALID-OWNER");
+        EObject wrongEndpoint = activeEntity(
+            store.workspace(),
+            "DOMAIN-PORT-WRONG"
+        );
+        EObject interfaceEntity =
+            activeEntity(store.workspace(), "INTERFACE-INVALID-END");
+        EObject connection =
+            activeEntity(store.workspace(), "CONNECTION-INVALID-END");
+
+        invalidOwnerPort.eSet(
+            invalidOwnerPort.eClass().getEStructuralFeature("parentRef"),
+            ownerPort
+        );
+        store.save();
+        IllegalStateException ownerFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(ownerFailure.getMessage().contains(
+            "target must be a part definition"));
+
+        invalidOwnerPort.eSet(
+            invalidOwnerPort.eClass().getEStructuralFeature("parentRef"),
+            null
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("sourcePortRef"),
+            wrongEndpoint
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("targetPortRef"),
+            ownerPort
+        );
+        store.save();
+        IllegalStateException connectionEndpointFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(connectionEndpointFailure.getMessage().contains(
+            "target must be a PORT"));
+
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("sourcePortRef"),
+            null
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("targetPortRef"),
+            null
+        );
+        interfaceEntity.eSet(
+            interfaceEntity.eClass().getEStructuralFeature("sourcePortRef"),
+            wrongEndpoint
+        );
+        interfaceEntity.eSet(
+            interfaceEntity.eClass().getEStructuralFeature("targetPortRef"),
+            ownerPort
+        );
+        store.save();
+        IllegalStateException interfaceEndpointFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(interfaceEndpointFailure.getMessage().contains(
+            "target must be a PORT"));
+
+        interfaceEntity.eSet(
+            interfaceEntity.eClass().getEStructuralFeature("sourcePortRef"),
+            null
+        );
+        interfaceEntity.eSet(
+            interfaceEntity.eClass().getEStructuralFeature("targetPortRef"),
+            null
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("sourcePortRef"),
+            ownerPort
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("targetPortRef"),
+            ownerPort
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("interfaceRef"),
+            wrongEndpoint
+        );
+        store.save();
+        IllegalStateException interfaceTypeFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(interfaceTypeFailure.getMessage().contains(
+            "target must be an INTERFACE"));
+
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("interfaceRef"),
+            null
+        );
+        interfaceEntity.eSet(
+            interfaceEntity.eClass().getEStructuralFeature("sourcePortRef"),
+            ownerPort
+        );
+        interfaceEntity.eSet(
+            interfaceEntity.eClass().getEStructuralFeature("targetPortRef"),
+            otherPort
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("sourcePortRef"),
+            ownerPort
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("targetPortRef"),
+            ownerPort
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("interfaceRef"),
+            interfaceEntity
+        );
+        store.save();
+        IllegalStateException mismatchedInterfaceFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(mismatchedInterfaceFailure.getMessage().contains(
+            "endpoint ports must match the interface's typed ends"));
+    }
+
+    @Test
     void executesBatteryQvtoExampleWithSemanticStateMachine()
         throws Exception {
         Path workspace = tempDir.resolve("battery-example");

@@ -25,6 +25,9 @@
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="updatedAt" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="concernRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="conopsRef" eType="#//LifecycleEntity"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="sourcePortRef" eType="#//LifecycleEntity"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="targetPortRef" eType="#//LifecycleEntity"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="interfaceRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="stakeholderNeedRefs" upperBound="-1" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="domainRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="subsystemRefs" upperBound="-1" eType="#//LifecycleEntity"/>
@@ -76,6 +79,9 @@
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="concernRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="conopsRef" eType="#//LifecycleEntity"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="sourcePortRef" eType="#//LifecycleEntity"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="targetPortRef" eType="#//LifecycleEntity"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="interfaceRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="stakeholderNeedRefs" upperBound="-1" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="domainRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="subsystemRef" eType="#//LifecycleEntity"/>

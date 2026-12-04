@@ -125,6 +125,8 @@ public final class LifecycleStore {
                 new LinkedHashMap<>();
             Map<String, String> partUsageNamesById =
                 new LinkedHashMap<>();
+            Map<String, String> portUsageNamesById =
+                new LinkedHashMap<>();
             Map<String, String> verificationUsageNamesById =
                 new LinkedHashMap<>();
             // Cross-activity dependencies use unqualified imported names.
@@ -187,6 +189,15 @@ public final class LifecycleStore {
                                 + declarationName + ";"
                         );
                 }
+                if ("PORT".equals(kind)) {
+                    portUsageNamesById.put(
+                        id,
+                        uniqueSysmlIdentifier(
+                            declarationName + "_usage",
+                            usedDefinitionNames
+                        )
+                    );
+                }
                 if (isVerificationDefinitionKind(kind)) {
                     verificationUsageNamesById.put(
                         id,
@@ -239,6 +250,20 @@ public final class LifecycleStore {
                     currentEntitiesById,
                     declarationNamesById,
                     partUsageNamesById
+                );
+            Map<String, List<String>> nestedPortUsagesByParentId =
+                nestedPortUsagesByParentId(
+                    currentEntities,
+                    currentEntitiesById,
+                    declarationNamesById,
+                    portUsageNamesById
+                );
+            Map<String, String> portUsagePathsById =
+                portUsagePathsById(
+                    currentEntities,
+                    currentEntitiesById,
+                    partUsageNamesById,
+                    portUsageNamesById
                 );
             Map<String, List<String>> nestedVerificationUsagesBySuiteId =
                 nestedVerificationUsagesBySuiteId(
@@ -386,6 +411,10 @@ public final class LifecycleStore {
                                 id,
                                 List.of()
                             ),
+                            nestedPortUsagesByParentId.getOrDefault(
+                                id,
+                                List.of()
+                            ),
                             requiredConstraintsByRequirementId.getOrDefault(
                                 id,
                                 List.of()
@@ -521,6 +550,18 @@ public final class LifecycleStore {
 
                         PartComposition composition =
                             partComposition(entity, reference, target);
+                        PortOwnership portOwnership =
+                            portOwnership(
+                                entity,
+                                reference.getName(),
+                                target
+                            );
+                        boolean connectionReference =
+                            validateConnectionRelationshipReference(
+                                entity,
+                                reference.getName(),
+                                target
+                            );
                         VerificationHierarchy verificationHierarchy =
                             verificationHierarchy(
                                 entity,
@@ -569,6 +610,11 @@ public final class LifecycleStore {
                             importedActivityId = activityId(
                                 verificationHierarchy.testCase()
                             );
+                        } else if (portOwnership != null) {
+                            importActivityId =
+                                activityId(portOwnership.owner());
+                            importedActivityId =
+                                activityId(portOwnership.port());
                         } else if (requirementConstraint != null) {
                             importActivityId = activityId(
                                 requirementConstraint.requirement()
@@ -701,6 +747,8 @@ public final class LifecycleStore {
                                         + verificationUsageName + ";"
                                 );
                         } else if (composition == null
+                            && portOwnership == null
+                            && !connectionReference
                             && verificationHierarchy == null
                             && derivation == null
                             && requirementConstraint == null
@@ -730,6 +778,15 @@ public final class LifecycleStore {
                 }
             }
 
+            Map<String, List<String>> connectionUsagesByActivity =
+                connectionUsagesByActivity(
+                    currentEntities,
+                    currentEntitiesById,
+                    declarationNamesById,
+                    portUsagePathsById,
+                    usedSysmlNames
+                );
+
             for (Map.Entry<String, List<String>> activity
                 : declarationsByActivity.entrySet()) {
                 Path activityDirectory = root.resolve(activity.getKey());
@@ -757,6 +814,11 @@ public final class LifecycleStore {
                     rootPartUsagesByActivity.get(activity.getKey());
                 if (rootPartUsages != null) {
                     packageDeclarations.addAll(rootPartUsages);
+                }
+                List<String> connectionUsages =
+                    connectionUsagesByActivity.get(activity.getKey());
+                if (connectionUsages != null) {
+                    packageDeclarations.addAll(connectionUsages);
                 }
                 List<String> rootVerificationUsages =
                     rootVerificationUsagesByActivity.get(activity.getKey());
@@ -1075,6 +1137,259 @@ public final class LifecycleStore {
         return usagesByParentId;
     }
 
+    private static Map<String, List<String>> nestedPortUsagesByParentId(
+        List<EObject> entities,
+        Map<String, EObject> currentEntitiesById,
+        Map<String, String> declarationNamesById,
+        Map<String, String> portUsageNamesById
+    ) {
+        Map<String, List<String>> usagesByParentId = new LinkedHashMap<>();
+        for (EObject port : entities) {
+            if (!"PORT".equals(string(port, "kind"))) {
+                continue;
+            }
+            EObject owner = reference(port, "parentRef");
+            if (owner == null) {
+                continue;
+            }
+            PortOwnership ownership =
+                portOwnership(port, "parentRef", owner);
+            String ownerId = string(ownership.owner(), "id");
+            if (currentEntitiesById.get(ownerId) != ownership.owner()
+                || !isCurrentEntity(
+                    string(ownership.owner(), "status")
+                )) {
+                throw new IllegalStateException(
+                    "Cannot render SysML port ownership "
+                        + string(port, "id") + ".parentRef -> " + ownerId
+                        + ": target is missing or inactive"
+                );
+            }
+            String portId = string(port, "id");
+            String usageName = portUsageNamesById.get(portId);
+            String definitionName = declarationNamesById.get(portId);
+            if (usageName == null || definitionName == null) {
+                throw new IllegalStateException(
+                    "Cannot render nested SysML port "
+                        + ownerId + " -> " + portId
+                        + ": target has no port definition"
+                );
+            }
+            usagesByParentId
+                .computeIfAbsent(ownerId, ignored -> new ArrayList<>())
+                .add(
+                    "port " + usageName + " : " + definitionName + ";"
+                );
+        }
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        usagesByParentId.forEach(
+            (ownerId, usages) ->
+                result.put(ownerId, List.copyOf(usages))
+        );
+        return result;
+    }
+
+    private static Map<String, String> portUsagePathsById(
+        List<EObject> entities,
+        Map<String, EObject> currentEntitiesById,
+        Map<String, String> partUsageNamesById,
+        Map<String, String> portUsageNamesById
+    ) {
+        Map<String, String> pathsByPortId = new LinkedHashMap<>();
+        for (EObject port : entities) {
+            if (!"PORT".equals(string(port, "kind"))) {
+                continue;
+            }
+            EObject owner = reference(port, "parentRef");
+            if (owner == null) {
+                continue;
+            }
+            PortOwnership ownership =
+                portOwnership(port, "parentRef", owner);
+            String ownerId = string(ownership.owner(), "id");
+            if (currentEntitiesById.get(ownerId) != ownership.owner()
+                || !isCurrentEntity(
+                    string(ownership.owner(), "status")
+                )) {
+                throw new IllegalStateException(
+                    "Cannot render SysML port ownership "
+                        + string(port, "id") + ".parentRef -> " + ownerId
+                        + ": target is missing or inactive"
+                );
+            }
+            String ownerUsageName = partUsageNamesById.get(ownerId);
+            String portUsageName =
+                portUsageNamesById.get(string(port, "id"));
+            if (ownerUsageName == null || portUsageName == null) {
+                throw new IllegalStateException(
+                    "Cannot render SysML port usage path for "
+                        + string(port, "id")
+                        + ": target part has no part usage"
+                );
+            }
+            pathsByPortId.put(
+                string(port, "id"),
+                ownerUsageName + "." + portUsageName
+            );
+        }
+        return pathsByPortId;
+    }
+
+    private static Map<String, List<String>> connectionUsagesByActivity(
+        List<EObject> entities,
+        Map<String, EObject> currentEntitiesById,
+        Map<String, String> declarationNamesById,
+        Map<String, String> portUsagePathsById,
+        Set<String> usedNames
+    ) {
+        Map<String, List<String>> usagesByActivity =
+            new LinkedHashMap<>();
+        for (EObject connection : entities) {
+            if (!"CONNECTION".equals(string(connection, "kind"))) {
+                continue;
+            }
+            EObject sourcePort = reference(connection, "sourcePortRef");
+            EObject targetPort = reference(connection, "targetPortRef");
+            EObject interfaceType = reference(connection, "interfaceRef");
+            if (sourcePort == null && targetPort == null
+                && interfaceType == null) {
+                continue;
+            }
+            if (sourcePort == null || targetPort == null) {
+                throw new IllegalStateException(
+                    "Cannot render SysML connection "
+                        + string(connection, "id")
+                        + ": both sourcePortRef and targetPortRef are required"
+                );
+            }
+            portDefinitionName(
+                connection,
+                "sourcePortRef",
+                sourcePort,
+                declarationNamesById,
+                currentEntitiesById
+            );
+            portDefinitionName(
+                connection,
+                "targetPortRef",
+                targetPort,
+                declarationNamesById,
+                currentEntitiesById
+            );
+            String sourcePortId = string(sourcePort, "id");
+            String targetPortId = string(targetPort, "id");
+            String sourcePath = portUsagePathsById.get(sourcePortId);
+            String targetPath = portUsagePathsById.get(targetPortId);
+            if (sourcePath == null || targetPath == null) {
+                throw new IllegalStateException(
+                    "Cannot render SysML connection "
+                        + string(connection, "id")
+                        + ": both endpoint ports must belong to part definitions"
+                );
+            }
+
+            String usageKeyword = "connection";
+            String usageType =
+                declarationNamesById.get(string(connection, "id"));
+            if (interfaceType != null) {
+                validateConnectionRelationshipReference(
+                    connection,
+                    "interfaceRef",
+                    interfaceType
+                );
+                String interfaceId = string(interfaceType, "id");
+                if (currentEntitiesById.get(interfaceId) != interfaceType
+                    || !isCurrentEntity(
+                        string(interfaceType, "status")
+                    )) {
+                    throw new IllegalStateException(
+                        "Cannot render SysML interface contract "
+                            + string(connection, "id")
+                            + ".interfaceRef -> " + interfaceId
+                            + ": target is missing or inactive"
+                    );
+                }
+                usageType = declarationNamesById.get(interfaceId);
+                if (usageType == null) {
+                    throw new IllegalStateException(
+                        "Cannot render SysML interface contract "
+                            + string(connection, "id")
+                            + ".interfaceRef -> " + interfaceId
+                            + ": target has no interface definition"
+                    );
+                }
+                EObject interfaceSourcePort =
+                    reference(interfaceType, "sourcePortRef");
+                EObject interfaceTargetPort =
+                    reference(interfaceType, "targetPortRef");
+                if (interfaceSourcePort == null
+                    || interfaceTargetPort == null) {
+                    throw new IllegalStateException(
+                        "Cannot render SysML interface contract "
+                            + interfaceId
+                            + ": both typed port ends are required"
+                    );
+                }
+                portDefinitionName(
+                    interfaceType,
+                    "sourcePortRef",
+                    interfaceSourcePort,
+                    declarationNamesById,
+                    currentEntitiesById
+                );
+                portDefinitionName(
+                    interfaceType,
+                    "targetPortRef",
+                    interfaceTargetPort,
+                    declarationNamesById,
+                    currentEntitiesById
+                );
+                if (!sourcePortId.equals(
+                        string(interfaceSourcePort, "id")
+                    )
+                    || !targetPortId.equals(
+                        string(interfaceTargetPort, "id")
+                    )) {
+                    throw new IllegalStateException(
+                        "Cannot render SysML interface usage "
+                            + string(connection, "id")
+                            + ": endpoint ports must match the interface's "
+                            + "typed ends"
+                    );
+                }
+                usageKeyword = "interface";
+            }
+            if (usageType == null) {
+                throw new IllegalStateException(
+                    "Cannot render SysML connection "
+                        + string(connection, "id")
+                        + ": connection has no definition"
+                );
+            }
+            String usageName = uniqueSysmlIdentifier(
+                declarationNamesById.get(string(connection, "id"))
+                    + "_usage",
+                usedNames
+            );
+            usagesByActivity
+                .computeIfAbsent(
+                    activityId(connection),
+                    ignored -> new ArrayList<>()
+                )
+                .add(
+                    usageKeyword + " " + usageName + " : " + usageType
+                        + " connect " + sourcePath + " to " + targetPath
+                        + ";"
+                );
+        }
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        usagesByActivity.forEach(
+            (activityId, usages) ->
+                result.put(activityId, List.copyOf(usages))
+        );
+        return result;
+    }
+
     private static Map<String, List<String>> requiredConstraintsByRequirementId(
         List<EObject> entities,
         Map<String, EObject> currentEntitiesById,
@@ -1284,6 +1599,7 @@ public final class LifecycleStore {
         String subjectType,
         String requirementType,
         List<String> nestedPartUsages,
+        List<String> nestedPortUsages,
         List<String> requiredConstraints,
         List<String> performedActions,
         List<String> nestedVerificationUsages,
@@ -1346,6 +1662,13 @@ public final class LifecycleStore {
             requirementType,
             body
         );
+        appendPortEndpoints(
+            entity,
+            kind,
+            body,
+            declarationNamesById,
+            currentEntitiesById
+        );
         appendAttribute(
             body,
             "status",
@@ -1355,15 +1678,14 @@ public final class LifecycleStore {
         for (String usage : nestedPartUsages) {
             body.append("    ").append(usage).append("\n");
         }
+        for (String usage : nestedPortUsages) {
+            body.append("    ").append(usage).append("\n");
+        }
         for (String performedAction : performedActions) {
             body.append("    ").append(performedAction).append("\n");
         }
         for (String verificationUsage : nestedVerificationUsages) {
             body.append("    ").append(verificationUsage).append("\n");
-        }
-        if ("CONNECTION".equals(kind)) {
-            body.append("    end source : Ports::Port;\n")
-                .append("    end target : Ports::Port;\n");
         }
         if ("REQUIREMENT".equals(kind)) {
             appendConstraintClause(entity, body, true);
@@ -1399,6 +1721,97 @@ public final class LifecycleStore {
         return sysmlKeyword(entity, kind) +
             " " + sysmlIdentityTag(id) + " " + declarationName
                 + typeSpecialization + " {\n" + body + "}";
+    }
+
+    private static void appendPortEndpoints(
+        EObject entity,
+        String kind,
+        StringBuilder body,
+        Map<String, String> declarationNamesById,
+        Map<String, EObject> currentEntitiesById
+    ) {
+        if (!"CONNECTION".equals(kind) && !"INTERFACE".equals(kind)) {
+            return;
+        }
+        EObject sourcePort = reference(entity, "sourcePortRef");
+        EObject targetPort = reference(entity, "targetPortRef");
+        if (sourcePort == null && targetPort == null) {
+            if ("CONNECTION".equals(kind)) {
+                body.append("    end source : Ports::Port;\n")
+                    .append("    end target : Ports::Port;\n");
+            }
+            return;
+        }
+        if (sourcePort == null || targetPort == null) {
+            throw new IllegalStateException(
+                "Cannot render SysML " + kind.toLowerCase(Locale.ROOT) + " "
+                    + string(entity, "id")
+                    + ": both sourcePortRef and targetPortRef are required"
+            );
+        }
+        String sourcePortName = portDefinitionName(
+            entity,
+            "sourcePortRef",
+            sourcePort,
+            declarationNamesById,
+            currentEntitiesById
+        );
+        String targetPortName = portDefinitionName(
+            entity,
+            "targetPortRef",
+            targetPort,
+            declarationNamesById,
+            currentEntitiesById
+        );
+        if ("INTERFACE".equals(kind)) {
+            body.append("    end port source : ")
+                .append(sourcePortName)
+                .append(";\n")
+                .append("    end port target : ")
+                .append(targetPortName)
+                .append(";\n");
+        } else {
+            body.append("    end source : ")
+                .append(sourcePortName)
+                .append(";\n")
+                .append("    end target : ")
+                .append(targetPortName)
+                .append(";\n");
+        }
+    }
+
+    private static String portDefinitionName(
+        EObject relationship,
+        String featureName,
+        EObject port,
+        Map<String, String> declarationNamesById,
+        Map<String, EObject> currentEntitiesById
+    ) {
+        String portId = string(port, "id");
+        if (!"PORT".equals(string(port, "kind"))) {
+            throw new IllegalStateException(
+                "Cannot render SysML port endpoint "
+                    + string(relationship, "id") + "." + featureName
+                    + " -> " + portId + ": target must be a PORT"
+            );
+        }
+        if (portId == null || currentEntitiesById.get(portId) != port
+            || !isCurrentEntity(string(port, "status"))) {
+            throw new IllegalStateException(
+                "Cannot render SysML port endpoint "
+                    + string(relationship, "id") + "." + featureName
+                    + " -> " + portId + ": target is missing or inactive"
+            );
+        }
+        String declarationName = declarationNamesById.get(portId);
+        if (declarationName == null) {
+            throw new IllegalStateException(
+                "Cannot render SysML port endpoint "
+                    + string(relationship, "id") + "." + featureName
+                    + " -> " + portId + ": target has no port definition"
+            );
+        }
+        return declarationName;
     }
 
     private static void appendAttributes(
@@ -1453,6 +1866,9 @@ public final class LifecycleStore {
     }
 
     private record PartComposition(EObject parent, EObject child) {
+    }
+
+    private record PortOwnership(EObject owner, EObject port) {
     }
 
     private record RequirementDerivation(
@@ -1527,6 +1943,71 @@ public final class LifecycleStore {
             return new PartComposition(source, target);
         }
         return null;
+    }
+
+    private static PortOwnership portOwnership(
+        EObject source,
+        String featureName,
+        EObject target
+    ) {
+        if (!"PORT".equals(string(source, "kind"))
+            || !"parentRef".equals(featureName)) {
+            return null;
+        }
+        if (!isPartDefinitionKind(string(target, "kind"))) {
+            throw new IllegalStateException(
+                "Cannot render SysML port ownership "
+                    + string(source, "id") + "." + featureName + " -> "
+                    + string(target, "id")
+                    + ": target must be a part definition"
+            );
+        }
+        return new PortOwnership(target, source);
+    }
+
+    private static boolean validateConnectionRelationshipReference(
+        EObject source,
+        String featureName,
+        EObject target
+    ) {
+        String sourceKind = string(source, "kind");
+        String expectedKind = null;
+        String relationship = "connection endpoint";
+        if ("sourcePortRef".equals(featureName)
+            || "targetPortRef".equals(featureName)) {
+            if (!"CONNECTION".equals(sourceKind)
+                && !"INTERFACE".equals(sourceKind)) {
+                throw new IllegalStateException(
+                    "Cannot render SysML connection endpoint "
+                        + string(source, "id") + "." + featureName
+                        + ": owner must be a CONNECTION or INTERFACE"
+                );
+            }
+            expectedKind = "PORT";
+        } else if ("interfaceRef".equals(featureName)) {
+            if (!"CONNECTION".equals(sourceKind)) {
+                throw new IllegalStateException(
+                    "Cannot render SysML interface contract "
+                        + string(source, "id") + "." + featureName
+                        + ": owner must be a CONNECTION"
+                );
+            }
+            expectedKind = "INTERFACE";
+            relationship = "interface contract";
+        }
+        if (expectedKind == null) {
+            return false;
+        }
+        if (!expectedKind.equals(string(target, "kind"))) {
+            String article = "INTERFACE".equals(expectedKind) ? "an " : "a ";
+            throw new IllegalStateException(
+                "Cannot render SysML " + relationship + " "
+                    + string(source, "id") + "." + featureName + " -> "
+                    + string(target, "id")
+                    + ": target must be " + article + expectedKind
+            );
+        }
+        return true;
     }
 
     private static VerificationHierarchy verificationHierarchy(

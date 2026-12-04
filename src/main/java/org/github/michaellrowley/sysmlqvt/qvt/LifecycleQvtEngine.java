@@ -29,6 +29,9 @@ public final class LifecycleQvtEngine {
         Map.ofEntries(
             Map.entry("concernRef", "concern"),
             Map.entry("conopsRef", "conops"),
+            Map.entry("sourcePortRef", "source_port"),
+            Map.entry("targetPortRef", "target_port"),
+            Map.entry("interfaceRef", "interface"),
             Map.entry("stakeholderNeedRefs", "stakeholder_needs"),
             Map.entry("domainRef", "domain"),
             Map.entry("subsystemRef", "subsystem"),

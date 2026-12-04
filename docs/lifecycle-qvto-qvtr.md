@@ -91,6 +91,25 @@ definition. Equivalent domain/subsystem links produce only one nested usage.
 When the owner and child are in different activity packages, the owner package
 imports the child definition.
 
+## SysML ports, interfaces, and connections
+
+`PORT.parentRef` nests a typed port usage inside its owning part definition.
+`INTERFACE.sourcePortRef` and `targetPortRef` generate typed `end port`
+declarations; the same references on a `CONNECTION` generate typed connection
+ends. A connection with both endpoint references also generates a package-level
+`connection` usage that connects the owning part and port usages.
+
+Set `CONNECTION.interfaceRef` to emit an `interface` usage typed by the
+referenced interface definition. The interface must define both typed ends,
+and those port references must match the connected endpoint ports. Endpoints
+must be active `PORT` entities nested under part definitions; interface ends
+must reference active `PORT` entities. Incomplete endpoints, mismatched
+interface ends, and references to other entity kinds are rejected instead of
+being emitted as generic dependencies. Connections without endpoint references
+or an interface contract retain their generic connection definition. At the
+authoring boundary, `source_port`, `target_port`, and `interface` accept
+lifecycle entity IDs; persisted links are EReferences.
+
 ## SysML requirement derivation
 
 An active `REQUIREMENT.stakeholderNeedRefs` link generates a SysML

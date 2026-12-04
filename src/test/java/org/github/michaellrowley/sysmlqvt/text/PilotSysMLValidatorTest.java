@@ -350,6 +350,124 @@ package 'Lifecycle Behavior' {
     }
 
     @Test
+    void pilotAcceptsTypedConnectionsAndInterfaces() throws Exception {
+        Path output = tempDir.resolve("typed-connections");
+        LifecycleStore store = new LifecycleStore(output);
+        LifecycleQvtEngine.Result generated =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-SOURCE-PORT",
+                        null,
+                        "SourceAssembly",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-TARGET-PORT",
+                        null,
+                        "TargetAssembly",
+                        Map.of(),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "PORT",
+                        "PORT-SOURCE",
+                        "DOMAIN-SOURCE-PORT",
+                        "sourcePort",
+                        Map.of(),
+                        3
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "PORT",
+                        "PORT-TARGET",
+                        "DOMAIN-TARGET-PORT",
+                        "targetPort",
+                        Map.of(),
+                        4
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "INTERFACE",
+                        "INTERFACE-POWER",
+                        null,
+                        "PowerInterface",
+                        Map.of(
+                            "source_port", "PORT-SOURCE",
+                            "target_port", "PORT-TARGET"
+                        ),
+                        5
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CONNECTION",
+                        "CONNECTION-TYPED",
+                        null,
+                        "TypedConnection",
+                        Map.of(
+                            "source_port", "PORT-SOURCE",
+                            "target_port", "PORT-TARGET",
+                            "interface", "INTERFACE-POWER"
+                        ),
+                        6
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CONNECTION",
+                        "CONNECTION-DIRECT",
+                        null,
+                        "DirectConnection",
+                        Map.of(
+                            "source_port", "PORT-SOURCE",
+                            "target_port", "PORT-TARGET"
+                        ),
+                        7
+                    )
+                )
+            );
+        assertTrue(generated.successful(), generated.diagnostic());
+
+        String architecture = Files.readString(
+            output.resolve("system-architecture/definitions.sysml")
+        );
+        assertTrue(architecture.contains(
+            "port sourcePort_usage : sourcePort;"));
+        assertTrue(architecture.contains(
+            "port targetPort_usage : targetPort;"));
+        assertTrue(architecture.contains(
+            "end port source : sourcePort;"));
+        assertTrue(architecture.contains(
+            "end port target : targetPort;"));
+        assertTrue(architecture.contains(
+            "end source : sourcePort;\n        end target : targetPort;"),
+            architecture
+        );
+        assertTrue(architecture.contains(
+            "interface TypedConnection_usage : PowerInterface connect "
+                + "SourceAssembly_instance.sourcePort_usage to "
+                + "TargetAssembly_instance.targetPort_usage;"));
+        assertTrue(architecture.contains(
+            "connection DirectConnection_usage : DirectConnection connect "
+                + "SourceAssembly_instance.sourcePort_usage to "
+                + "TargetAssembly_instance.targetPort_usage;"));
+        assertFalse(architecture.contains("dependency "));
+
+        ValidationResult result = validateGeneratedOutput(output);
+        assertTrue(
+            result.successful(),
+            "Pilot should accept typed port connections and interfaces:\n"
+                + result.output()
+        );
+    }
+
+    @Test
     void pilotAcceptsRequirementDerivationFromStakeholderNeed()
         throws Exception {
         Path output = tempDir.resolve("requirement-derivation");
