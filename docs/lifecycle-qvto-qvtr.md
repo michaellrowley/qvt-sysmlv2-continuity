@@ -109,6 +109,14 @@ referenced action definition as an `action` usage, types the requirement usage
 from the referenced `REQUIREMENT` definition, and imports the target package
 when needed. A non-requirement target is rejected.
 
+## SysML verification objectives
+
+`TEST_SUITE.requirementRef`, `TEST_CASE.requirementRef`, and
+`VERIFICATION_PLAN.requirementRef` generate an `objective` containing
+`verify requirement : <RequirementDefinition>;` inside the corresponding
+verification definition. The requirement's activity package is imported when
+needed, and non-requirement targets are rejected.
+
 ## Stateful C++ generation
 
 `StateMachine` is a `LifecycleEntity` subtype with typed input, state, and

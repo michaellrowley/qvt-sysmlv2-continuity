@@ -1343,6 +1343,59 @@ validate
     }
 
     @Test
+    void rejectsVerificationObjectiveForNonRequirementTarget()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(
+                tempDir.resolve("invalid-verification-objective")
+            );
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-NOT-REQUIREMENT",
+                        null,
+                        "Not a requirement",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "TEST_SUITE",
+                        "SUITE-NOT-REQUIREMENT",
+                        null,
+                        "Invalid test suite",
+                        Map.of(),
+                        2
+                    )
+                )
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        EObject suite =
+            activeEntity(store.workspace(), "SUITE-NOT-REQUIREMENT");
+        EObject domain = activeEntity(
+            store.workspace(),
+            "DOMAIN-NOT-REQUIREMENT"
+        );
+        suite.eSet(
+            suite.eClass().getEStructuralFeature("requirementRef"),
+            domain
+        );
+        store.save();
+
+        IllegalStateException failure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(failure.getMessage().contains(
+            "target must be a requirement"));
+    }
+
+    @Test
     void executesBatteryQvtoExampleWithSemanticStateMachine()
         throws Exception {
         Path workspace = tempDir.resolve("battery-example");

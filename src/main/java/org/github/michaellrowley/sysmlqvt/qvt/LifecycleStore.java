@@ -292,6 +292,7 @@ public final class LifecycleStore {
                 String id = string(entity, "id");
                 String kind = string(entity, "kind");
                 String subjectType = null;
+                String requirementType = null;
                 EObject subject = reference(entity, "subjectRef");
                 if (subject != null) {
                     String subjectId = string(subject, "id");
@@ -312,6 +313,41 @@ public final class LifecycleStore {
                         );
                     }
                 }
+                EObject requirement = reference(entity, "requirementRef");
+                if (requirement != null) {
+                    VerificationObjective objective =
+                        verificationObjective(
+                            entity,
+                            "requirementRef",
+                            requirement
+                        );
+                    if (objective != null) {
+                        String requirementId =
+                            string(objective.requirement(), "id");
+                        if (currentEntitiesById.get(requirementId)
+                                != objective.requirement()
+                            || !isCurrentEntity(
+                                string(objective.requirement(), "status")
+                            )) {
+                            throw new IllegalStateException(
+                                "Cannot render SysML verification objective "
+                                    + id + ".requirementRef -> "
+                                    + requirementId
+                                    + ": target is missing or inactive"
+                            );
+                        }
+                        requirementType =
+                            declarationNamesById.get(requirementId);
+                        if (requirementType == null) {
+                            throw new IllegalStateException(
+                                "Cannot render SysML verification objective "
+                                    + id + ".requirementRef -> "
+                                    + requirementId
+                                    + ": target has no requirement definition"
+                            );
+                        }
+                    }
+                }
                 declarationsByActivity
                     .computeIfAbsent(
                         activityId(entity),
@@ -324,6 +360,7 @@ public final class LifecycleStore {
                             string(entity, "status"),
                             declarationNamesById.get(id),
                             subjectType,
+                            requirementType,
                             nestedPartUsagesByParentId.getOrDefault(
                                 id,
                                 List.of()
@@ -449,6 +486,12 @@ public final class LifecycleStore {
 
                         PartComposition composition =
                             partComposition(entity, reference, target);
+                        VerificationObjective objective =
+                            verificationObjective(
+                                entity,
+                                reference.getName(),
+                                target
+                            );
                         RequirementDerivation derivation =
                             requirementDerivation(entity, reference, target);
                         RequirementSatisfaction satisfaction =
@@ -556,6 +599,7 @@ public final class LifecycleStore {
                                 );
                         } else if (composition == null
                             && derivation == null
+                            && objective == null
                             && !"subjectRef".equals(reference.getName())
                             && !isSysmlTypeRelationshipReference(reference)) {
                             String dependencyName =
@@ -925,6 +969,7 @@ public final class LifecycleStore {
         String status,
         String declarationName,
         String subjectType,
+        String requirementType,
         List<String> nestedPartUsages,
         Map<String, String> declarationNamesById,
         Map<String, EObject> currentEntitiesById
@@ -978,7 +1023,13 @@ public final class LifecycleStore {
         if (actionDefinition) {
             appendActionSignature(entity, body);
         }
-        appendVerificationContent(entity, kind, subjectType, body);
+        appendVerificationContent(
+            entity,
+            kind,
+            subjectType,
+            requirementType,
+            body
+        );
         appendAttribute(
             body,
             "status",
@@ -1089,6 +1140,9 @@ public final class LifecycleStore {
     ) {
     }
 
+    private record VerificationObjective(EObject requirement) {
+    }
+
     private static PartComposition partComposition(
         EObject source,
         EReference reference,
@@ -1176,6 +1230,29 @@ public final class LifecycleStore {
             );
         }
         return new RequirementSatisfaction(source, target);
+    }
+
+    private static VerificationObjective verificationObjective(
+        EObject source,
+        String featureName,
+        EObject target
+    ) {
+        String sourceKind = string(source, "kind");
+        if (!"requirementRef".equals(featureName)
+            || !("TEST_SUITE".equals(sourceKind)
+                || "TEST_CASE".equals(sourceKind)
+                || "VERIFICATION_PLAN".equals(sourceKind))) {
+            return null;
+        }
+        if (!"REQUIREMENT".equals(string(target, "kind"))) {
+            throw new IllegalStateException(
+                "Cannot render SysML verification objective "
+                    + string(source, "id") + "." + featureName
+                    + " -> " + string(target, "id")
+                    + ": target must be a requirement"
+            );
+        }
+        return new VerificationObjective(target);
     }
 
     private static String addDerivationUsage(
@@ -1802,6 +1879,7 @@ public final class LifecycleStore {
         EObject entity,
         String kind,
         String subjectType,
+        String requirementType,
         StringBuilder body
     ) {
         if (isVerificationDefinitionKind(kind)) {
@@ -1819,6 +1897,14 @@ public final class LifecycleStore {
                     .append(subjectType)
                     .append(";\n");
             }
+        }
+
+        if (requirementType != null) {
+            body.append("    objective {\n")
+                .append("        verify requirement : ")
+                .append(requirementType)
+                .append(";\n")
+                .append("    }\n");
         }
 
         if (!"VERIFICATION_EVIDENCE".equals(kind)) {

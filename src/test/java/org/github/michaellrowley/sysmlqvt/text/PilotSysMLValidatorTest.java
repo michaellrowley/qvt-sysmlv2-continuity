@@ -464,6 +464,84 @@ package 'Lifecycle Behavior' {
     }
 
     @Test
+    void pilotAcceptsVerificationObjectivesForRequirements()
+        throws Exception {
+        Path output = tempDir.resolve("verification-objectives");
+        LifecycleStore store = new LifecycleStore(output);
+        LifecycleQvtEngine.Result generated =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "REQUIREMENT",
+                        "REQ-VERIFY",
+                        null,
+                        "Verification requirement",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "TEST_SUITE",
+                        "SUITE-VERIFY",
+                        null,
+                        "System test suite",
+                        Map.of("requirement", "REQ-VERIFY"),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "TEST_CASE",
+                        "CASE-VERIFY",
+                        null,
+                        "Cold-start test",
+                        Map.of("requirement", "REQ-VERIFY"),
+                        3
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "VERIFICATION_PLAN",
+                        "PLAN-VERIFY",
+                        null,
+                        "Verification plan",
+                        Map.of("requirement", "REQ-VERIFY"),
+                        4
+                    )
+                )
+            );
+        assertTrue(generated.successful(), generated.diagnostic());
+
+        String componentVerification = Files.readString(
+            output.resolve("component-verification/definitions.sysml")
+        );
+        String systemVerification = Files.readString(
+            output.resolve("system-verification/definitions.sysml")
+        );
+        String verifyObjective =
+            "verify requirement : Verification_requirement;";
+        assertTrue(
+            componentVerification.indexOf(verifyObjective)
+                != componentVerification.lastIndexOf(verifyObjective)
+        );
+        assertTrue(systemVerification.contains(
+            verifyObjective));
+        assertTrue(componentVerification.contains(
+            "private import 'Lifecycle System Requirements'::*;"));
+        assertTrue(systemVerification.contains(
+            "private import 'Lifecycle System Requirements'::*;"));
+        assertFalse(componentVerification.contains("dependency "));
+        assertFalse(systemVerification.contains("dependency "));
+
+        ValidationResult result = validateGeneratedOutput(output);
+        assertTrue(
+            result.successful(),
+            "Pilot should accept verification objectives:\n"
+                + result.output()
+        );
+    }
+
+    @Test
     void pilotAcceptsDeclaredTypesAcrossActionsConstraintsAndStateMachines()
         throws Exception {
         Path output = tempDir.resolve("typed-lifecycle");
