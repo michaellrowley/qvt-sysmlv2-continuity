@@ -1,5 +1,6 @@
 package org.github.michaellrowley.sysmlqvt.text;
 
+import org.eclipse.emf.ecore.EObject;
 import org.github.michaellrowley.sysmlqvt.qvt.LifecycleOperation;
 import org.github.michaellrowley.sysmlqvt.qvt.LifecycleQvtEngine;
 import org.github.michaellrowley.sysmlqvt.qvt.LifecycleStore;
@@ -537,6 +538,89 @@ package 'Lifecycle Behavior' {
         assertTrue(
             result.successful(),
             "Pilot should accept verification objectives:\n"
+                + result.output()
+        );
+    }
+
+    @Test
+    void pilotAcceptsConstraintAssociationInsideRequirement()
+        throws Exception {
+        Path output = tempDir.resolve("constraint-association");
+        LifecycleStore store = new LifecycleStore(output);
+        LifecycleQvtEngine.Result generated =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "REQUIREMENT",
+                        "REQ-CONSTRAINT",
+                        null,
+                        "Thermal requirement",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CONSTRAINT",
+                        "CNST-REQ",
+                        null,
+                        "Temperature limit",
+                        Map.of(
+                            "constraint",
+                            "temperatureC <= 90.0",
+                            "constraint_variables",
+                            "temperatureC:Real",
+                            "requirement",
+                            "REQ-CONSTRAINT"
+                        ),
+                        2
+                    )
+                )
+            );
+        assertTrue(generated.successful(), generated.diagnostic());
+
+        Object rawEntities = store.workspace().eGet(
+            store.workspace().eClass().getEStructuralFeature("entities")
+        );
+        EObject constraint = ((List<?>) rawEntities).stream()
+            .filter(EObject.class::isInstance)
+            .map(EObject.class::cast)
+            .filter(entity ->
+                "CNST-REQ".equals(
+                    entity.eGet(
+                        entity.eClass().getEStructuralFeature("id")
+                    )
+                )
+            )
+            .findFirst()
+            .orElseThrow();
+        constraint.eSet(
+            constraint.eClass().getEStructuralFeature("activityId"),
+            "external-constraints"
+        );
+        store.save();
+        store.writeDerivedFiles(generated.resultEntityRefs());
+
+        String requirements = Files.readString(
+            output.resolve("system-requirements/definitions.sysml")
+        );
+        String constraints = Files.readString(
+            output.resolve("external-constraints/definitions.sysml")
+        );
+        assertTrue(requirements.contains(
+            "require constraint Temperature_limit_required : "
+                + "Temperature_limit;"));
+        assertTrue(requirements.contains(
+            "private import 'Lifecycle External Constraints'::*;"));
+        assertTrue(constraints.contains(
+            "constraint def <'CNST-REQ'> Temperature_limit"));
+        assertFalse(requirements.contains("dependency "));
+
+        ValidationResult result = validateGeneratedOutput(output);
+        assertTrue(
+            result.successful(),
+            "Pilot should accept a requirement's typed constraint:\n"
                 + result.output()
         );
     }

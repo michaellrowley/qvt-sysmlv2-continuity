@@ -109,6 +109,16 @@ referenced action definition as an `action` usage, types the requirement usage
 from the referenced `REQUIREMENT` definition, and imports the target package
 when needed. A non-requirement target is rejected.
 
+## SysML requirement constraints
+
+`CONSTRAINT.requirementRef` places a typed `require constraint` usage inside
+the referenced requirement definition, for example
+`require constraint Temperature_limit_required : Temperature_limit;`, using
+the linked `constraint def`.
+When the constraint definition is in another activity package, the requirement
+package imports that package. Non-requirement targets are rejected instead of
+being emitted as generic dependencies.
+
 ## SysML verification objectives
 
 `TEST_SUITE.requirementRef`, `TEST_CASE.requirementRef`, and

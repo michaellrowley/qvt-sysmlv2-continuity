@@ -240,6 +240,13 @@ public final class LifecycleStore {
                     declarationNamesById,
                     partUsageNamesById
                 );
+            Map<String, List<String>> requiredConstraintsByRequirementId =
+                requiredConstraintsByRequirementId(
+                    currentEntities,
+                    currentEntitiesById,
+                    declarationNamesById,
+                    usedDefinitionNames
+                );
 
             Map<String, EObject> dataTypesByName = new LinkedHashMap<>();
             for (EObject entity : currentEntities) {
@@ -362,6 +369,10 @@ public final class LifecycleStore {
                             subjectType,
                             requirementType,
                             nestedPartUsagesByParentId.getOrDefault(
+                                id,
+                                List.of()
+                            ),
+                            requiredConstraintsByRequirementId.getOrDefault(
                                 id,
                                 List.of()
                             ),
@@ -494,14 +505,29 @@ public final class LifecycleStore {
                             );
                         RequirementDerivation derivation =
                             requirementDerivation(entity, reference, target);
+                        RequirementConstraint requirementConstraint =
+                            requirementConstraint(
+                                entity,
+                                reference.getName(),
+                                target
+                            );
                         RequirementSatisfaction satisfaction =
                             requirementSatisfaction(entity, reference, target);
-                        String importActivityId = composition == null
-                            ? sourceActivityId
-                            : activityId(composition.parent());
-                        String importedActivityId = composition == null
-                            ? activityId(target)
-                            : activityId(composition.child());
+                        String importActivityId = sourceActivityId;
+                        String importedActivityId = activityId(target);
+                        if (composition != null) {
+                            importActivityId =
+                                activityId(composition.parent());
+                            importedActivityId =
+                                activityId(composition.child());
+                        } else if (requirementConstraint != null) {
+                            importActivityId = activityId(
+                                requirementConstraint.requirement()
+                            );
+                            importedActivityId = activityId(
+                                requirementConstraint.constraint()
+                            );
+                        }
                         String importedPackageName =
                             sysmlActivityName(importedActivityId);
                         if (!sysmlActivityName(importActivityId)
@@ -599,6 +625,7 @@ public final class LifecycleStore {
                                 );
                         } else if (composition == null
                             && derivation == null
+                            && requirementConstraint == null
                             && objective == null
                             && !"subjectRef".equals(reference.getName())
                             && !isSysmlTypeRelationshipReference(reference)) {
@@ -963,6 +990,73 @@ public final class LifecycleStore {
         return usagesByParentId;
     }
 
+    private static Map<String, List<String>> requiredConstraintsByRequirementId(
+        List<EObject> entities,
+        Map<String, EObject> currentEntitiesById,
+        Map<String, String> declarationNamesById,
+        Set<String> usedNames
+    ) {
+        Map<String, List<String>> constraintsByRequirementId =
+            new LinkedHashMap<>();
+        for (EObject constraint : entities) {
+            EObject requirement = reference(constraint, "requirementRef");
+            if (requirement == null) {
+                continue;
+            }
+            RequirementConstraint association = requirementConstraint(
+                constraint,
+                "requirementRef",
+                requirement
+            );
+            if (association == null) {
+                continue;
+            }
+            String requirementId = string(
+                association.requirement(),
+                "id"
+            );
+            if (currentEntitiesById.get(requirementId)
+                    != association.requirement()
+                || !isCurrentEntity(
+                    string(association.requirement(), "status")
+                )) {
+                throw new IllegalStateException(
+                    "Cannot render SysML requirement constraint "
+                        + string(constraint, "id") + ".requirementRef -> "
+                        + requirementId
+                        + ": target is missing or inactive"
+                );
+            }
+            String constraintId = string(association.constraint(), "id");
+            String constraintName = declarationNamesById.get(constraintId);
+            if (constraintName == null) {
+                throw new IllegalStateException(
+                    "Cannot render SysML requirement constraint "
+                        + constraintId + ": constraint has no definition"
+                );
+            }
+            String usageName = uniqueSysmlIdentifier(
+                constraintName + "_required",
+                usedNames
+            );
+            constraintsByRequirementId
+                .computeIfAbsent(
+                    requirementId,
+                    ignored -> new ArrayList<>()
+                )
+                .add(
+                    "require constraint " + usageName + " : "
+                        + constraintName + ";"
+                );
+        }
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        constraintsByRequirementId.forEach(
+            (requirementId, constraints) ->
+                result.put(requirementId, List.copyOf(constraints))
+        );
+        return result;
+    }
+
     private static String entitySysml(
         EObject entity,
         String kind,
@@ -971,6 +1065,7 @@ public final class LifecycleStore {
         String subjectType,
         String requirementType,
         List<String> nestedPartUsages,
+        List<String> requiredConstraints,
         Map<String, String> declarationNamesById,
         Map<String, EObject> currentEntitiesById
     ) {
@@ -1045,6 +1140,11 @@ public final class LifecycleStore {
         }
         if ("REQUIREMENT".equals(kind)) {
             appendConstraintClause(entity, body, true);
+            for (String requiredConstraint : requiredConstraints) {
+                body.append("    ")
+                    .append(requiredConstraint)
+                    .append("\n");
+            }
         }
         if ("CONSTRAINT".equals(kind)) {
             appendConstraintClause(entity, body, false);
@@ -1140,6 +1240,12 @@ public final class LifecycleStore {
     ) {
     }
 
+    private record RequirementConstraint(
+        EObject constraint,
+        EObject requirement
+    ) {
+    }
+
     private record VerificationObjective(EObject requirement) {
     }
 
@@ -1230,6 +1336,26 @@ public final class LifecycleStore {
             );
         }
         return new RequirementSatisfaction(source, target);
+    }
+
+    private static RequirementConstraint requirementConstraint(
+        EObject source,
+        String featureName,
+        EObject target
+    ) {
+        if (!"CONSTRAINT".equals(string(source, "kind"))
+            || !"requirementRef".equals(featureName)) {
+            return null;
+        }
+        if (!"REQUIREMENT".equals(string(target, "kind"))) {
+            throw new IllegalStateException(
+                "Cannot render SysML requirement constraint "
+                    + string(source, "id") + "." + featureName + " -> "
+                    + string(target, "id")
+                    + ": target must be a requirement"
+            );
+        }
+        return new RequirementConstraint(source, target);
     }
 
     private static VerificationObjective verificationObjective(
