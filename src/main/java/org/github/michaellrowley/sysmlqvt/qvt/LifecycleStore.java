@@ -291,6 +291,13 @@ public final class LifecycleStore {
                     declarationNamesById,
                     usedDefinitionNames
                 );
+            Map<String, RequirementSubject> requirementSubjectsByRequirementId =
+                requirementSubjectsByRequirementId(
+                    currentEntities,
+                    currentEntitiesById,
+                    declarationNamesById,
+                    usedDefinitionNames
+                );
 
             Map<String, EObject> dataTypesByName = new LinkedHashMap<>();
             for (EObject entity : currentEntities) {
@@ -424,6 +431,7 @@ public final class LifecycleStore {
                                 id,
                                 List.of()
                             ),
+                            requirementSubjectsByRequirementId.get(id),
                             performedActions.usagesByOwnerId().getOrDefault(
                                 id,
                                 List.of()
@@ -595,6 +603,21 @@ public final class LifecycleStore {
                                 reference.getName(),
                                 target
                             );
+                        RequirementSubject requirementSubject =
+                            requirementSubjectsByRequirementId.get(sourceId);
+                        if (typedLifecycleRelationshipRole != null
+                            && requirementSubject != null
+                            && targetId.equals(
+                                requirementSubject.targetId()
+                            )) {
+                            typedLifecycleRelationshipRole = null;
+                        }
+                        boolean requirementSubjectReference =
+                            validateRequirementSubjectReference(
+                                entity,
+                                reference.getName(),
+                                target
+                            );
                         VerificationHierarchy verificationHierarchy =
                             verificationHierarchy(
                                 entity,
@@ -742,7 +765,8 @@ public final class LifecycleStore {
                                     "#derivation connection "
                                         + sysmlIdentityTag(
                                             sourceId
-                                                + "_stakeholderNeedRefs_"
+                                                + "_" + derivation.featureName()
+                                                + "_"
                                                 + targetId
                                         )
                                         + " " + relationshipName + " {\n"
@@ -876,6 +900,7 @@ public final class LifecycleStore {
                             && !performedActionReference
                             && objective == null
                             && !evidenceAssociation
+                            && !requirementSubjectReference
                             && !"subjectRef".equals(reference.getName())
                             && !isSysmlTypeRelationshipReference(reference)) {
                             String dependencyName =
@@ -1973,6 +1998,7 @@ public final class LifecycleStore {
         List<String> nestedPartUsages,
         List<String> nestedPortUsages,
         List<String> requiredConstraints,
+        RequirementSubject requirementSubject,
         List<String> performedActions,
         List<String> nestedVerificationUsages,
         Map<String, String> declarationNamesById,
@@ -2060,6 +2086,11 @@ public final class LifecycleStore {
             body.append("    ").append(verificationUsage).append("\n");
         }
         if ("REQUIREMENT".equals(kind)) {
+            if (requirementSubject != null) {
+                body.append("    ")
+                    .append(requirementSubject.declaration())
+                    .append("\n");
+            }
             appendConstraintClause(entity, body, true);
             for (String requiredConstraint : requiredConstraints) {
                 body.append("    ")
@@ -2251,7 +2282,14 @@ public final class LifecycleStore {
 
     private record RequirementDerivation(
         EObject original,
-        EObject derived
+        EObject derived,
+        String featureName
+    ) {
+    }
+
+    private record RequirementSubject(
+        String targetId,
+        String declaration
     ) {
     }
 
@@ -2512,6 +2550,10 @@ public final class LifecycleStore {
             }
             expectedKind = "STAKEHOLDER_NEED";
             roleName = "LifecycleConopsStakeholderNeed";
+        } else if ("subsystemRefs".equals(featureName)
+            && "REQUIREMENT".equals(sourceKind)) {
+            expectedKind = "SUBSYSTEM";
+            roleName = "LifecycleRequirementSubsystemSubject";
         } else if ("conopsRef".equals(featureName)) {
             if ("DOMAIN".equals(sourceKind)
                 || "SUBSYSTEM".equals(sourceKind)
@@ -2605,19 +2647,140 @@ public final class LifecycleStore {
         EReference reference,
         EObject target
     ) {
-        if (!"REQUIREMENT".equals(string(source, "kind"))
-            || !"stakeholderNeedRefs".equals(reference.getName())) {
+        if (!"REQUIREMENT".equals(string(source, "kind"))) {
             return null;
         }
-        if (!"STAKEHOLDER_NEED".equals(string(target, "kind"))) {
+        String expectedTargetKind = switch (reference.getName()) {
+            case "stakeholderNeedRefs" -> "STAKEHOLDER_NEED";
+            case "requirementRef" -> "REQUIREMENT";
+            default -> null;
+        };
+        if (expectedTargetKind == null) {
+            return null;
+        }
+        if (!expectedTargetKind.equals(string(target, "kind"))) {
+            String expectedTarget = "STAKEHOLDER_NEED".equals(
+                expectedTargetKind
+            ) ? "a stakeholder need" : "a requirement";
             throw new IllegalStateException(
                 "Cannot render SysML derivation "
                     + string(source, "id") + "."
                     + reference.getName() + " -> " + string(target, "id")
-                    + ": target must be a stakeholder need"
+                    + ": target must be " + expectedTarget
             );
         }
-        return new RequirementDerivation(target, source);
+        return new RequirementDerivation(
+            target,
+            source,
+            reference.getName()
+        );
+    }
+
+    private static Map<String, RequirementSubject>
+        requirementSubjectsByRequirementId(
+            List<EObject> entities,
+            Map<String, EObject> currentEntitiesById,
+            Map<String, String> declarationNamesById,
+            Set<String> usedSysmlNames
+        ) {
+        Map<String, RequirementSubject> subjectsByRequirementId =
+            new LinkedHashMap<>();
+        for (EObject requirement : entities) {
+            if (!"REQUIREMENT".equals(string(requirement, "kind"))) {
+                continue;
+            }
+            String requirementId = string(requirement, "id");
+            EObject domain = reference(requirement, "domainRef");
+            EObject primaryTarget = domain;
+            List<EObject> subsystemTargets = referenceValues(
+                requirement,
+                (EReference) requirement.eClass()
+                    .getEStructuralFeature("subsystemRefs")
+            );
+            if (primaryTarget == null && !subsystemTargets.isEmpty()) {
+                primaryTarget = subsystemTargets.get(0);
+            }
+            if (primaryTarget == null) {
+                continue;
+            }
+            List<EObject> targets = new ArrayList<>();
+            if (domain != null) {
+                targets.add(domain);
+            }
+            targets.addAll(subsystemTargets);
+            for (EObject target : targets) {
+                String featureName = target == domain
+                    ? "domainRef"
+                    : "subsystemRefs";
+                validateRequirementSubjectReference(
+                    requirement,
+                    featureName,
+                    target
+                );
+                String targetId = string(target, "id");
+                if (currentEntitiesById.get(targetId) != target
+                    || !isCurrentEntity(string(target, "status"))) {
+                    throw new IllegalStateException(
+                        "Cannot render SysML requirement subject "
+                            + requirementId + "." + featureName + " -> "
+                            + targetId + ": target is missing or inactive"
+                    );
+                }
+                if (declarationNamesById.get(targetId) == null) {
+                    throw new IllegalStateException(
+                        "Cannot render SysML requirement subject "
+                            + requirementId + "." + featureName + " -> "
+                            + targetId + ": target has no definition"
+                    );
+                }
+            }
+            String primaryTargetId = string(primaryTarget, "id");
+            String primaryTargetName =
+                declarationNamesById.get(primaryTargetId);
+            String roleName = "DOMAIN".equals(string(primaryTarget, "kind"))
+                ? "domainSubject"
+                : "subsystemSubject";
+            String subjectName = uniqueSysmlIdentifier(
+                roleName + "_" + primaryTargetId,
+                usedSysmlNames
+            );
+            subjectsByRequirementId.put(
+                requirementId,
+                new RequirementSubject(
+                    primaryTargetId,
+                    "subject " + subjectName + " : "
+                        + primaryTargetName + ";"
+                )
+            );
+        }
+        return subjectsByRequirementId;
+    }
+
+    private static boolean validateRequirementSubjectReference(
+        EObject source,
+        String featureName,
+        EObject target
+    ) {
+        if (!"REQUIREMENT".equals(string(source, "kind"))) {
+            return false;
+        }
+        String expectedTargetKind = switch (featureName) {
+            case "domainRef" -> "DOMAIN";
+            case "subsystemRefs" -> "SUBSYSTEM";
+            default -> null;
+        };
+        if (expectedTargetKind == null) {
+            return false;
+        }
+        if (!expectedTargetKind.equals(string(target, "kind"))) {
+            throw new IllegalStateException(
+                "Cannot render SysML requirement subject "
+                    + string(source, "id") + "." + featureName + " -> "
+                    + string(target, "id") + ": target must be a "
+                    + expectedTargetKind
+            );
+        }
+        return true;
     }
 
     private static RequirementSatisfaction requirementSatisfaction(

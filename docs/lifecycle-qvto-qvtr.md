@@ -114,11 +114,18 @@ lifecycle entity IDs; persisted links are EReferences.
 
 An active `REQUIREMENT.stakeholderNeedRefs` link generates a SysML
 `#derivation connection`: the referenced `STAKEHOLDER_NEED` usage is its
-`#original` end, and the requirement usage is its `#derive` end. The exporter
-emits the corresponding `concern` and `requirement` usages and imports the
-`RequirementDerivation` library and referenced package as needed. A link to a
-non-stakeholder-need target is rejected instead of being flattened into a
-generic dependency.
+`#original` end, and the requirement usage is its `#derive` end. An active
+`REQUIREMENT.requirementRef` link uses the referenced requirement as the
+`#original` and the source requirement as the `#derive` end. The exporter emits
+the corresponding `concern` and `requirement` usages and imports the
+`RequirementDerivation` library and referenced package as needed.
+`REQUIREMENT.domainRef` and `subsystemRefs` preserve the requirement's model
+subjects. Since SysML permits only one `subject` in a requirement definition,
+`domainRef` is used when present; otherwise the first subsystem reference is
+the subject. Additional subsystem references are emitted as typed
+`LifecycleRequirementSubsystemSubject` metadata relationships. Each reference
+must target an active `DOMAIN` or `SUBSYSTEM`, respectively. Invalid targets
+are rejected instead of being flattened into generic dependencies.
 
 ## SysML requirement satisfaction
 

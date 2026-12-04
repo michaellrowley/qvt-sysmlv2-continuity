@@ -2326,7 +2326,9 @@ validate
             "dependency REQ_SENSOR_FAULT_stakeholderNeedRefs_"
                 + "NEED_BMS_SENSOR_FAULT"));
         assertTrue(requirements.contains(
-            "from Battery_temperature_range to "));
+            "subject domainSubject_DOMAIN_BMS : "));
+        assertTrue(requirements.contains(
+            " : LifecycleRequirementSubsystemSubject about "));
         assertTrue(requirements.contains(
             "attribute temperatureC : Real;"));
         assertTrue(requirements.contains(

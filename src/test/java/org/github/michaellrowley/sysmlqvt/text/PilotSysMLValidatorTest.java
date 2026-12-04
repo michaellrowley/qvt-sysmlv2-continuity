@@ -833,7 +833,7 @@ package 'Lifecycle Behavior' {
     }
 
     @Test
-    void pilotAcceptsRequirementDerivationFromStakeholderNeed()
+    void pilotAcceptsRequirementSubjectsAndDerivations()
         throws Exception {
         Path output = tempDir.resolve("requirement-derivation");
         LifecycleStore store = new LifecycleStore(output);
@@ -858,6 +858,72 @@ package 'Lifecycle Behavior' {
                         "Temperature requirement",
                         Map.of("stakeholder_needs", "NEED-PILOT"),
                         2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-PILOT",
+                        null,
+                        "Thermal domain",
+                        Map.of(),
+                        3
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "SUBSYSTEM",
+                        "SUBSYSTEM-PILOT",
+                        null,
+                        "Thermal subsystem",
+                        Map.of("domain", "DOMAIN-PILOT"),
+                        4
+                    ),
+                    new LifecycleOperation(
+                        "UPDATE",
+                        "REQUIREMENT",
+                        "REQ-PILOT",
+                        null,
+                        null,
+                        Map.of(
+                            "domain", "DOMAIN-PILOT",
+                            "subsystem", "SUBSYSTEM-PILOT"
+                        ),
+                        5
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "REQUIREMENT",
+                        "REQ-CHILD",
+                        null,
+                        "Derived requirement",
+                        Map.of(),
+                        6
+                    ),
+                    new LifecycleOperation(
+                        "UPDATE",
+                        "REQUIREMENT",
+                        "REQ-CHILD",
+                        null,
+                        null,
+                        Map.of("requirement", "REQ-PILOT"),
+                        7
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "REQUIREMENT",
+                        "REQ-SUBSYSTEM",
+                        null,
+                        "Subsystem requirement",
+                        Map.of(),
+                        8
+                    ),
+                    new LifecycleOperation(
+                        "UPDATE",
+                        "REQUIREMENT",
+                        "REQ-SUBSYSTEM",
+                        null,
+                        null,
+                        Map.of("subsystem", "SUBSYSTEM-PILOT"),
+                        9
                     )
                 )
             );
@@ -874,6 +940,13 @@ package 'Lifecycle Behavior' {
         assertTrue(requirements.contains(
             "requirement Temperature_requirement_usage : "
                 + "Temperature_requirement;"));
+        assertTrue(requirements.contains("subject domainSubject_"));
+        assertTrue(requirements.contains(
+            "subject subsystemSubject_SUBSYSTEM_PILOT :"));
+        assertTrue(requirements.contains(
+            "metadata def LifecycleRequirementSubsystemSubject;"));
+        assertTrue(requirements.contains(
+            " : LifecycleRequirementSubsystemSubject about "));
         assertTrue(requirements.contains(
             "private import RequirementDerivation::*;"));
         assertTrue(requirements.contains("#derivation connection"));
@@ -881,12 +954,17 @@ package 'Lifecycle Behavior' {
             "end #original ::> Stakeholder_need_usage;"));
         assertTrue(requirements.contains(
             "end #derive ::> Temperature_requirement_usage;"));
+        assertTrue(requirements.contains(
+            "end #original ::> Temperature_requirement_usage;"));
+        assertTrue(requirements.contains(
+            "end #derive ::> Derived_requirement_usage;"));
         assertFalse(requirements.contains("dependency "));
 
         ValidationResult result = validateGeneratedOutput(output);
         assertTrue(
             result.successful(),
-            "Pilot should accept the generated requirement derivation:\n"
+            "Pilot should accept generated requirement subjects and "
+                + "derivations:\n"
                 + result.output()
         );
     }
