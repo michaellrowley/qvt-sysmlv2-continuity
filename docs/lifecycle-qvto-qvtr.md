@@ -119,6 +119,14 @@ When the constraint definition is in another activity package, the requirement
 package imports that package. Non-requirement targets are rejected instead of
 being emitted as generic dependencies.
 
+## SysML performed actions
+
+`DOMAIN.conopsRef`, `ENTRYPOINT.behaviorRef`, and
+`StateMachine.entrypointRef` generate typed `perform action` usages inside the
+owning `part def`, `action def`, or `state def`, respectively. The owner
+package imports the referenced action definition when needed, and targets of
+the wrong lifecycle kind are rejected rather than emitted as dependencies.
+
 ## SysML verification objectives
 
 `TEST_SUITE.requirementRef`, `TEST_CASE.requirementRef`, and

@@ -184,12 +184,21 @@ package 'Lifecycle Behavior' {
                 List.of(
                     new LifecycleOperation(
                         "CREATE",
+                        "CONOPS",
+                        "CONOPS-PILOT",
+                        null,
+                        "Thermal operations",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
                         "DOMAIN",
                         "DOMAIN-PILOT",
                         null,
                         "ThermalDomain",
-                        Map.of(),
-                        1
+                        Map.of("conops", "CONOPS-PILOT"),
+                        2
                     ),
                     new LifecycleOperation(
                         "CREATE",
@@ -198,7 +207,7 @@ package 'Lifecycle Behavior' {
                         null,
                         "ThermalSubsystem",
                         Map.of("domain", "DOMAIN-PILOT"),
-                        2
+                        3
                     ),
                     new LifecycleOperation(
                         "CREATE",
@@ -207,7 +216,7 @@ package 'Lifecycle Behavior' {
                         null,
                         "ThermalAllocation",
                         Map.of(),
-                        3
+                        4
                     ),
                     new LifecycleOperation(
                         "CREATE",
@@ -216,7 +225,7 @@ package 'Lifecycle Behavior' {
                         null,
                         "ThermalDeployment",
                         Map.of(),
-                        4
+                        5
                     ),
                     new LifecycleOperation(
                         "CREATE",
@@ -225,7 +234,7 @@ package 'Lifecycle Behavior' {
                         null,
                         "ThermalConnection",
                         Map.of(),
-                        5
+                        6
                     ),
                     new LifecycleOperation(
                         "CREATE",
@@ -241,7 +250,7 @@ package 'Lifecycle Behavior' {
                             "constraint_variables",
                             "temperatureC:Real"
                         ),
-                        6
+                        7
                     ),
                     new LifecycleOperation(
                         "CREATE",
@@ -254,7 +263,7 @@ package 'Lifecycle Behavior' {
                             "calculate(temperatureC: Real, "
                                 + "sensorValid: Boolean): Boolean"
                         ),
-                        7
+                        8
                     ),
                     new LifecycleOperation(
                         "CREATE",
@@ -263,7 +272,7 @@ package 'Lifecycle Behavior' {
                         null,
                         "Thermal verification suite",
                         Map.of("subject", "DOMAIN-PILOT"),
-                        8
+                        9
                     ),
                     new LifecycleOperation(
                         "CREATE",
@@ -275,7 +284,7 @@ package 'Lifecycle Behavior' {
                             "expected", "HEAT",
                             "subject", "DOMAIN-PILOT"
                         ),
-                        9
+                        10
                     ),
                     new LifecycleOperation(
                         "CREATE",
@@ -284,7 +293,7 @@ package 'Lifecycle Behavior' {
                         null,
                         "Thermal verification plan",
                         Map.of("subject", "DOMAIN-PILOT"),
-                        10
+                        11
                     ),
                     new LifecycleOperation(
                         "CREATE",
@@ -296,7 +305,7 @@ package 'Lifecycle Behavior' {
                             "result", "pass",
                             "evidence", "reports/thermal-run.json"
                         ),
-                        11
+                        12
                     ),
                     new LifecycleOperation(
                         "CREATE",
@@ -305,7 +314,7 @@ package 'Lifecycle Behavior' {
                         null,
                         "Cold-start validation",
                         Map.of("subject", "DOMAIN-PILOT"),
-                        12
+                        13
                     )
                 )
             );
@@ -323,6 +332,12 @@ package 'Lifecycle Behavior' {
         assertTrue(architecture.substring(domainStart, subsystemStart)
             .contains(
                 "part ThermalSubsystem_instance : ThermalSubsystem;"));
+        assertTrue(architecture.substring(domainStart, subsystemStart)
+            .contains(
+                "perform action Thermal_operations_performed : "
+                    + "Thermal_operations;"));
+        assertFalse(architecture.contains(
+            "dependency DOMAIN-PILOT_conopsRef_CONOPS-PILOT"));
         assertFalse(architecture.contains(
             "dependency SUBSYSTEM-PILOT_domainRef_DOMAIN-PILOT"));
 
@@ -426,7 +441,12 @@ package 'Lifecycle Behavior' {
                         "ENTRYPOINT-SATISFACTION",
                         null,
                         "Execute command",
-                        Map.of("requirement", "REQ-SATISFACTION"),
+                        Map.of(
+                            "requirement",
+                            "REQ-SATISFACTION",
+                            "behavior",
+                            "BEHAVIOR-SATISFACTION"
+                        ),
                         3
                     )
                 )
@@ -453,6 +473,8 @@ package 'Lifecycle Behavior' {
             "satisfy requirement ENTRYPOINT_SATISFACTION_satisfies_"
                 + "REQ_SATISFACTION : Thermal_requirement by "
                 + "Execute_command_usage;"));
+        assertTrue(entrypoint.contains(
+            "perform action Control_behavior_performed : Control_behavior;"));
         assertFalse(behavior.contains("dependency "));
         assertFalse(entrypoint.contains("dependency "));
 
@@ -690,6 +712,7 @@ package 'Lifecycle Behavior' {
                             "functionName", "thermal_command",
                             "outputType", "ThermalCommand",
                             "output_type_ref", "TYPE-THERMAL-VALUE",
+                            "entrypoint", "ENTRYPOINT-THERMAL-VALUE",
                             "inputParameters", "target:ThermalValue",
                             "initialState", "OFF",
                             "fallbackState", "SAFE_OFF",
@@ -756,6 +779,11 @@ package 'Lifecycle Behavior' {
             "out attribute result : ThermalValue;"));
         assertTrue(implementation.contains(
             "private import 'Lifecycle Subsystem Detailed Design'::*;"));
+        assertTrue(implementation.contains(
+            "perform action setThermalValue_performed : setThermalValue;"));
+        assertFalse(implementation.contains(
+            "dependency STATE-MACHINE-THERMAL-VALUE_entrypointRef_"
+                + "ENTRYPOINT-THERMAL-VALUE"));
         assertTrue(implementation.contains(
             "transition first OFF if not (target > 0.0) "
                 + "then SAFE_OFF;"));

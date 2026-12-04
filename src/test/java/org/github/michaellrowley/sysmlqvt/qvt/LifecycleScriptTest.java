@@ -1396,6 +1396,130 @@ validate
     }
 
     @Test
+    void rejectsPerformedActionReferencesWithInvalidTargetKinds()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("invalid-performed-actions"));
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-PERFORMED-ACTION",
+                        null,
+                        "Domain without a concept",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "BEHAVIOR",
+                        "BEHAVIOR-PERFORMED-ACTION",
+                        null,
+                        "Behavior",
+                        Map.of(),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "ENTRYPOINT",
+                        "ENTRYPOINT-PERFORMED-ACTION",
+                        null,
+                        "Entrypoint",
+                        Map.of(),
+                        3
+                    ),
+                    new LifecycleOperation(
+                        "IMPLEMENT_STATE_MACHINE",
+                        "CPP_IMPLEMENTATION",
+                        "STATE-MACHINE-PERFORMED-ACTION",
+                        null,
+                        "State machine",
+                        Map.of(
+                            "language", "c++20",
+                            "functionName", "state_machine",
+                            "outputType", "StateResult",
+                            "inputParameters", "value:Real",
+                            "initialState", "OFF",
+                            "outputStates", "OFF\nON",
+                            "transitionRules", "OFF -> ON when value > 0"
+                        ),
+                        4
+                    )
+                )
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        EObject domain = activeEntity(
+            store.workspace(),
+            "DOMAIN-PERFORMED-ACTION"
+        );
+        EObject behavior = activeEntity(
+            store.workspace(),
+            "BEHAVIOR-PERFORMED-ACTION"
+        );
+        EObject entrypoint = activeEntity(
+            store.workspace(),
+            "ENTRYPOINT-PERFORMED-ACTION"
+        );
+        EObject stateMachine = eobjects(store.workspace(), "entities").stream()
+            .filter(entity ->
+                "StateMachine".equals(entity.eClass().getName())
+                    && "STATE-MACHINE-PERFORMED-ACTION".equals(
+                        entityString(entity, "id")
+                    )
+            )
+            .findFirst()
+            .orElseThrow();
+
+        domain.eSet(
+            domain.eClass().getEStructuralFeature("conopsRef"),
+            behavior
+        );
+        store.save();
+        IllegalStateException conopsFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(conopsFailure.getMessage().contains(
+            "target must be a CONOPS"));
+
+        domain.eSet(
+            domain.eClass().getEStructuralFeature("conopsRef"),
+            null
+        );
+        entrypoint.eSet(
+            entrypoint.eClass().getEStructuralFeature("behaviorRef"),
+            domain
+        );
+        store.save();
+        IllegalStateException behaviorFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(behaviorFailure.getMessage().contains(
+            "target must be a BEHAVIOR"));
+
+        entrypoint.eSet(
+            entrypoint.eClass().getEStructuralFeature("behaviorRef"),
+            null
+        );
+        stateMachine.eSet(
+            stateMachine.eClass().getEStructuralFeature("entrypointRef"),
+            domain
+        );
+        store.save();
+        IllegalStateException entrypointFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(entrypointFailure.getMessage().contains(
+            "target must be an ENTRYPOINT"));
+    }
+
+    @Test
     void rejectsVerificationObjectiveForNonRequirementTarget()
         throws Exception {
         LifecycleStore store =
@@ -1671,6 +1795,9 @@ validate
             "state def <'SM-GEN-HEATER-COMMAND'> "
                 + "SM_GEN_HEATER_COMMAND"));
         assertTrue(softwareImplementation.contains(
+            "perform action generate_heater_command_performed : "
+                + "generate_heater_command;"));
+        assertFalse(softwareImplementation.contains(
             "dependency SM_GEN_HEATER_COMMAND_entrypointRef_"
                 + "ENTRY_GENERATE_HEATER_COMMAND"));
         assertFalse(

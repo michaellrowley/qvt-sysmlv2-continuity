@@ -247,6 +247,13 @@ public final class LifecycleStore {
                     declarationNamesById,
                     usedDefinitionNames
                 );
+            Map<String, List<String>> performedActionsByOwnerId =
+                performedActionsByOwnerId(
+                    currentEntities,
+                    currentEntitiesById,
+                    declarationNamesById,
+                    usedDefinitionNames
+                );
 
             Map<String, EObject> dataTypesByName = new LinkedHashMap<>();
             for (EObject entity : currentEntities) {
@@ -373,6 +380,10 @@ public final class LifecycleStore {
                                 List.of()
                             ),
                             requiredConstraintsByRequirementId.getOrDefault(
+                                id,
+                                List.of()
+                            ),
+                            performedActionsByOwnerId.getOrDefault(
                                 id,
                                 List.of()
                             ),
@@ -511,6 +522,12 @@ public final class LifecycleStore {
                                 reference.getName(),
                                 target
                             );
+                        boolean performedActionReference =
+                            validatePerformedActionReference(
+                                entity,
+                                reference.getName(),
+                                target
+                            );
                         RequirementSatisfaction satisfaction =
                             requirementSatisfaction(entity, reference, target);
                         String importActivityId = sourceActivityId;
@@ -626,6 +643,7 @@ public final class LifecycleStore {
                         } else if (composition == null
                             && derivation == null
                             && requirementConstraint == null
+                            && !performedActionReference
                             && objective == null
                             && !"subjectRef".equals(reference.getName())
                             && !isSysmlTypeRelationshipReference(reference)) {
@@ -1057,6 +1075,70 @@ public final class LifecycleStore {
         return result;
     }
 
+    private static Map<String, List<String>> performedActionsByOwnerId(
+        List<EObject> entities,
+        Map<String, EObject> currentEntitiesById,
+        Map<String, String> declarationNamesById,
+        Set<String> usedNames
+    ) {
+        Map<String, List<String>> actionsByOwnerId = new LinkedHashMap<>();
+        for (EObject owner : entities) {
+            for (EReference reference : owner.eClass().getEAllReferences()) {
+                if (!isLifecycleRelationshipReference(reference)) {
+                    continue;
+                }
+                for (EObject target : referenceValues(owner, reference)) {
+                    if (!validatePerformedActionReference(
+                        owner,
+                        reference.getName(),
+                        target
+                    )) {
+                        continue;
+                    }
+                    String targetId = string(target, "id");
+                    if (currentEntitiesById.get(targetId) != target
+                        || !isCurrentEntity(
+                            string(target, "status")
+                        )) {
+                        throw new IllegalStateException(
+                            "Cannot render SysML performed action "
+                                + string(owner, "id") + "."
+                                + reference.getName() + " -> " + targetId
+                                + ": target is missing or inactive"
+                        );
+                    }
+                    String actionName = declarationNamesById.get(targetId);
+                    if (actionName == null) {
+                        throw new IllegalStateException(
+                            "Cannot render SysML performed action "
+                                + string(owner, "id") + "."
+                                + reference.getName() + " -> " + targetId
+                                + ": target has no action definition"
+                        );
+                    }
+                    String usageName = uniqueSysmlIdentifier(
+                        actionName + "_performed",
+                        usedNames
+                    );
+                    actionsByOwnerId
+                        .computeIfAbsent(
+                            string(owner, "id"),
+                            ignored -> new ArrayList<>()
+                        )
+                        .add(
+                            "perform action " + usageName + " : "
+                                + actionName + ";"
+                        );
+                }
+            }
+        }
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        actionsByOwnerId.forEach(
+            (ownerId, actions) -> result.put(ownerId, List.copyOf(actions))
+        );
+        return result;
+    }
+
     private static String entitySysml(
         EObject entity,
         String kind,
@@ -1066,6 +1148,7 @@ public final class LifecycleStore {
         String requirementType,
         List<String> nestedPartUsages,
         List<String> requiredConstraints,
+        List<String> performedActions,
         Map<String, String> declarationNamesById,
         Map<String, EObject> currentEntitiesById
     ) {
@@ -1133,6 +1216,9 @@ public final class LifecycleStore {
         );
         for (String usage : nestedPartUsages) {
             body.append("    ").append(usage).append("\n");
+        }
+        for (String performedAction : performedActions) {
+            body.append("    ").append(performedAction).append("\n");
         }
         if ("CONNECTION".equals(kind)) {
             body.append("    end source : Ports::Port;\n")
@@ -1356,6 +1442,36 @@ public final class LifecycleStore {
             );
         }
         return new RequirementConstraint(source, target);
+    }
+
+    private static boolean validatePerformedActionReference(
+        EObject source,
+        String featureName,
+        EObject target
+    ) {
+        String targetKind;
+        if ("DOMAIN".equals(string(source, "kind"))
+            && "conopsRef".equals(featureName)) {
+            targetKind = "CONOPS";
+        } else if ("ENTRYPOINT".equals(string(source, "kind"))
+            && "behaviorRef".equals(featureName)) {
+            targetKind = "BEHAVIOR";
+        } else if ("StateMachine".equals(source.eClass().getName())
+            && "entrypointRef".equals(featureName)) {
+            targetKind = "ENTRYPOINT";
+        } else {
+            return false;
+        }
+        if (!targetKind.equals(string(target, "kind"))) {
+            String article = "ENTRYPOINT".equals(targetKind) ? "an " : "a ";
+            throw new IllegalStateException(
+                "Cannot render SysML performed action "
+                    + string(source, "id") + "." + featureName + " -> "
+                    + string(target, "id")
+                    + ": target must be " + article + targetKind
+            );
+        }
+        return true;
     }
 
     private static VerificationObjective verificationObjective(
