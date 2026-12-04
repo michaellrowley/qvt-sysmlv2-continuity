@@ -147,6 +147,25 @@ typed `perform action` usages inside the owning `part def`, `action def`,
 the referenced action definition when needed, and targets of the wrong
 lifecycle kind are rejected rather than emitted as dependencies.
 
+## SysML allocations and release metadata
+
+`BUILD_TARGET.cppImplementationRef` generates a native SysML `allocation`
+from a state usage of the implementation to the build-target part usage. If
+`BUILD_TARGET.allocationRef` is set, that allocation usage is typed by the
+referenced `ALLOCATION` definition; otherwise the allocation remains untyped.
+`DOMAIN.allocationRef` allocates its `conopsRef` action to the domain part,
+while `SUBSYSTEM.allocationRef` allocates its owning domain's CONOPS action
+to the nested subsystem part. These references use the `allocation`,
+`cpp_implementation`, `build_target`, and `deployment` script properties
+and persist as EReferences.
+
+`RELEASE.buildTargetRef` and `deploymentRef` generate typed metadata usages
+about the referenced build-target part usage and deployment definition,
+respectively. `VALIDATION_SCENARIO` supports the same metadata references.
+Missing allocation endpoints, unsupported owners, and references to the
+wrong lifecycle kinds are rejected rather than flattened into generic
+dependencies.
+
 ## SysML verification objectives
 
 `TEST_SUITE.requirementRef`, `TEST_CASE.requirementRef`, and

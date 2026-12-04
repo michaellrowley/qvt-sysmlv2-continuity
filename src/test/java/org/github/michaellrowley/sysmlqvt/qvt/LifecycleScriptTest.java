@@ -1928,6 +1928,167 @@ validate
     }
 
     @Test
+    void rejectsAllocationImplementationAndReleaseLinksWithoutEndpoints()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(
+                tempDir.resolve("invalid-native-allocations")
+            );
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-NATIVE-LINKS",
+                        null,
+                        "Domain",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "ALLOCATION",
+                        "ALLOCATION-NATIVE-LINKS",
+                        null,
+                        "Allocation",
+                        Map.of(),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "BUILD_TARGET",
+                        "BUILD-TARGET-NATIVE-LINKS",
+                        null,
+                        "Build target",
+                        Map.of(),
+                        3
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "RELEASE",
+                        "RELEASE-NATIVE-LINKS",
+                        null,
+                        "Release",
+                        Map.of(),
+                        4
+                    )
+                )
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        EObject domain = activeEntity(
+            store.workspace(),
+            "DOMAIN-NATIVE-LINKS"
+        );
+        EObject allocation = activeEntity(
+            store.workspace(),
+            "ALLOCATION-NATIVE-LINKS"
+        );
+        EObject buildTarget = activeEntity(
+            store.workspace(),
+            "BUILD-TARGET-NATIVE-LINKS"
+        );
+        EObject release = activeEntity(
+            store.workspace(),
+            "RELEASE-NATIVE-LINKS"
+        );
+
+        buildTarget.eSet(
+            buildTarget.eClass().getEStructuralFeature(
+                "cppImplementationRef"
+            ),
+            domain
+        );
+        store.save();
+        IllegalStateException implementationFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(implementationFailure.getMessage().contains(
+            "target must be a CPP_IMPLEMENTATION"));
+
+        buildTarget.eSet(
+            buildTarget.eClass().getEStructuralFeature(
+                "cppImplementationRef"
+            ),
+            null
+        );
+        domain.eSet(
+            domain.eClass().getEStructuralFeature("allocationRef"),
+            domain
+        );
+        store.save();
+        IllegalStateException allocationTargetFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(allocationTargetFailure.getMessage().contains(
+            "target must be an ALLOCATION"));
+
+        domain.eSet(
+            domain.eClass().getEStructuralFeature("allocationRef"),
+            allocation
+        );
+        store.save();
+        IllegalStateException domainEndpointFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(domainEndpointFailure.getMessage().contains(
+            "action endpoint is required"));
+
+        domain.eSet(
+            domain.eClass().getEStructuralFeature("allocationRef"),
+            null
+        );
+        buildTarget.eSet(
+            buildTarget.eClass().getEStructuralFeature("allocationRef"),
+            allocation
+        );
+        store.save();
+        IllegalStateException implementationEndpointFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(implementationEndpointFailure.getMessage().contains(
+            "action endpoint is required"));
+
+        buildTarget.eSet(
+            buildTarget.eClass().getEStructuralFeature("allocationRef"),
+            null
+        );
+        release.eSet(
+            release.eClass().getEStructuralFeature("buildTargetRef"),
+            domain
+        );
+        store.save();
+        IllegalStateException buildTargetFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(buildTargetFailure.getMessage().contains(
+            "target must be a BUILD_TARGET"));
+
+        release.eSet(
+            release.eClass().getEStructuralFeature("buildTargetRef"),
+            null
+        );
+        release.eSet(
+            release.eClass().getEStructuralFeature("deploymentRef"),
+            domain
+        );
+        store.save();
+        IllegalStateException deploymentFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(deploymentFailure.getMessage().contains(
+            "target must be a DEPLOYMENT"));
+    }
+
+    @Test
     void executesBatteryQvtoExampleWithSemanticStateMachine()
         throws Exception {
         Path workspace = tempDir.resolve("battery-example");

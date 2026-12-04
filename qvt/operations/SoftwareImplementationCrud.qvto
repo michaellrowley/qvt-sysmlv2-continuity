@@ -47,6 +47,7 @@ mapping LifecycleRequest::createBuildTarget() : LifecycleEntity {
   activityId := 'software-implementation';
   name := self.name;
   cppImplementationRef := self.cppImplementationRef;
+  allocationRef := self.allocationRef;
   status := 'active';
   revision := 1;
 }
@@ -58,6 +59,7 @@ mapping LifecycleEntity::readImplementationEntity() : LifecycleEntity {
   name := self.name;
   entrypointRef := self.entrypointRef;
   cppImplementationRef := self.cppImplementationRef;
+  allocationRef := self.allocationRef;
   signature := self.signature;
   language := self.language;
   functionName := self.functionName;
@@ -82,6 +84,10 @@ mapping LifecycleEntity::updateImplementationEntity(
     if txn.cppImplementationRef = null
     then self.cppImplementationRef
     else txn.cppImplementationRef endif;
+  allocationRef :=
+    if txn.allocationRef = null
+    then self.allocationRef
+    else txn.allocationRef endif;
   signature :=
     if txn.signature = null
     then self.signature
@@ -190,6 +196,7 @@ mapping LifecycleEntity::deleteImplementationEntity() : LifecycleEntity {
   name := self.name;
   entrypointRef := self.entrypointRef;
   cppImplementationRef := self.cppImplementationRef;
+  allocationRef := self.allocationRef;
   signature := self.signature;
   language := self.language;
   functionName := self.functionName;

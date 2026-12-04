@@ -468,6 +468,177 @@ package 'Lifecycle Behavior' {
     }
 
     @Test
+    void pilotAcceptsNativeAllocationsAndReleaseMetadata() throws Exception {
+        Path output = tempDir.resolve("native-allocations");
+        LifecycleStore store = new LifecycleStore(output);
+        LifecycleQvtEngine.Result generated =
+                new LifecycleQvtEngine().execute(
+                    store,
+                    List.of(
+                        new LifecycleOperation(
+                            "CREATE",
+                            "CONOPS",
+                            "CONOPS-THERMAL-POWER",
+                            null,
+                            "ThermalPowerBehavior",
+                            Map.of(),
+                            1
+                        ),
+                        new LifecycleOperation(
+                            "CREATE",
+                            "ALLOCATION",
+                            "ALLOCATION-ARCHITECTURE",
+                            null,
+                            "ArchitectureAllocation",
+                            Map.of(),
+                            2
+                        ),
+                        new LifecycleOperation(
+                            "CREATE",
+                            "DOMAIN",
+                            "DOMAIN-THERMAL-POWER",
+                            null,
+                            "ThermalPowerDomain",
+                            Map.of(
+                                "conops", "CONOPS-THERMAL-POWER",
+                                "allocation", "ALLOCATION-ARCHITECTURE"
+                            ),
+                            3
+                        ),
+                        new LifecycleOperation(
+                            "CREATE",
+                            "SUBSYSTEM",
+                            "SUBSYSTEM-THERMAL-CONTROL",
+                            null,
+                            "ThermalControlSubsystem",
+                            Map.of(
+                                "domain", "DOMAIN-THERMAL-POWER",
+                                "allocation", "ALLOCATION-ARCHITECTURE"
+                            ),
+                            4
+                        ),
+                        new LifecycleOperation(
+                            "IMPLEMENT_STATE_MACHINE",
+                            "CPP_IMPLEMENTATION",
+                            "CPP-THERMAL-CONTROLLER",
+                            null,
+                            "ThermalController",
+                            Map.of(
+                                "language", "c++20",
+                                "functionName", "thermal_controller",
+                                "outputType", "ControllerState",
+                                "inputParameters", "requestedPower:Real",
+                                "initialState", "OFF",
+                                "outputStates", "OFF\nON",
+                                "transitionRules",
+                                "OFF -> ON when requestedPower > 0.0"
+                            ),
+                            5
+                        ),
+                        new LifecycleOperation(
+                            "CREATE",
+                            "BUILD_TARGET",
+                            "BUILD-TARGET-THERMAL",
+                            null,
+                            "ThermalBuildTarget",
+                            Map.of(
+                                "cpp_implementation", "CPP-THERMAL-CONTROLLER",
+                                "allocation", "ALLOCATION-ARCHITECTURE"
+                            ),
+                            6
+                        ),
+                        new LifecycleOperation(
+                            "CREATE",
+                            "BUILD_TARGET",
+                            "BUILD-TARGET-UNALLOCATED",
+                            null,
+                            "UnallocatedBuildTarget",
+                            Map.of(
+                                "cpp_implementation",
+                                "CPP-THERMAL-CONTROLLER"
+                            ),
+                            7
+                        ),
+                        new LifecycleOperation(
+                            "CREATE",
+                            "DEPLOYMENT",
+                            "DEPLOYMENT-THERMAL",
+                            null,
+                            "ThermalDeployment",
+                            Map.of(),
+                            8
+                        ),
+                        new LifecycleOperation(
+                            "CREATE",
+                            "RELEASE",
+                            "RELEASE-THERMAL",
+                            null,
+                            "ThermalRelease",
+                            Map.of(
+                                "build_target", "BUILD-TARGET-THERMAL",
+                                "deployment", "DEPLOYMENT-THERMAL"
+                            ),
+                            9
+                        )
+                    )
+                );
+        assertTrue(generated.successful(), generated.diagnostic());
+
+        String architecture = Files.readString(
+                output.resolve("system-architecture/definitions.sysml")
+        );
+        String implementation = Files.readString(
+                output.resolve("software-implementation/definitions.sysml")
+        );
+        String release = Files.readString(
+                output.resolve("release/definitions.sysml")
+        );
+        assertTrue(architecture.contains(
+                "allocation def <'ALLOCATION-ARCHITECTURE'> "
+                    + "ArchitectureAllocation {"));
+        assertTrue(architecture.contains(
+                " : ArchitectureAllocation allocate "
+                    + "ThermalPowerDomain_instance.ThermalPowerBehavior_performed "
+                    + "to ThermalPowerDomain_instance;"));
+        assertTrue(architecture.contains(
+                " : ArchitectureAllocation allocate "
+                    + "ThermalPowerDomain_instance.ThermalPowerBehavior_performed "
+                    + "to ThermalPowerDomain_instance."
+                    + "ThermalControlSubsystem_instance;"));
+        assertFalse(architecture.contains("dependency "));
+        assertTrue(
+                implementation.contains(
+                    "state CPP_THERMAL_CONTROLLER_allocation_source_BUILD_TARGET_THERMAL "
+                        + ": CPP_THERMAL_CONTROLLER;"
+                ),
+            implementation
+        );
+        assertTrue(implementation.contains(
+                " : ArchitectureAllocation allocate "
+                    + "CPP_THERMAL_CONTROLLER_allocation_source_BUILD_TARGET_THERMAL "
+                    + "to ThermalBuildTarget_instance;"));
+        assertTrue(implementation.contains(
+                "allocation BUILD_TARGET_UNALLOCATED_allocation_"
+                    + "CPP_THERMAL_CONTROLLER_to_BUILD_TARGET_UNALLOCATED "
+                    + "allocate CPP_THERMAL_CONTROLLER_allocation_source_"
+                    + "BUILD_TARGET_UNALLOCATED to "
+                    + "UnallocatedBuildTarget_instance;"));
+        assertFalse(implementation.contains("dependency "));
+        assertTrue(release.contains(
+                ": ThermalRelease about ThermalBuildTarget_instance;"));
+        assertTrue(release.contains(
+                ": ThermalRelease about ThermalDeployment;"));
+        assertFalse(release.contains("dependency "));
+
+        ValidationResult result = validateGeneratedOutput(output);
+        assertTrue(
+                result.successful(),
+                "Pilot should accept native allocations and release metadata:\n"
+                    + result.output()
+        );
+    }
+
+    @Test
     void pilotAcceptsRequirementDerivationFromStakeholderNeed()
         throws Exception {
         Path output = tempDir.resolve("requirement-derivation");

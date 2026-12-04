@@ -109,6 +109,8 @@ public final class LifecycleStore {
                 new LinkedHashMap<>();
             Map<String, List<String>> rootPartUsagesByActivity =
                 new LinkedHashMap<>();
+            Map<String, List<String>> rootImplementationUsagesByActivity =
+                new LinkedHashMap<>();
             Map<String, List<String>> rootVerificationUsagesByActivity =
                 new LinkedHashMap<>();
             Map<String, Map<String, String>> outputTypesByActivity =
@@ -279,7 +281,7 @@ public final class LifecycleStore {
                     declarationNamesById,
                     usedDefinitionNames
                 );
-            Map<String, List<String>> performedActionsByOwnerId =
+            PerformedActions performedActions =
                 performedActionsByOwnerId(
                     currentEntities,
                     currentEntitiesById,
@@ -419,7 +421,7 @@ public final class LifecycleStore {
                                 id,
                                 List.of()
                             ),
-                            performedActionsByOwnerId.getOrDefault(
+                            performedActions.usagesByOwnerId().getOrDefault(
                                 id,
                                 List.of()
                             ),
@@ -493,6 +495,10 @@ public final class LifecycleStore {
                 new LinkedHashMap<>();
             Map<String, String> satisfactionUsageNamesByActionId =
                 new LinkedHashMap<>();
+            Map<String, List<String>> lifecycleMetadataUsagesByActivity =
+                new LinkedHashMap<>();
+            Map<String, List<String>> allocationUsagesByActivity =
+                new LinkedHashMap<>();
             Map<String, List<String>> evidenceUsagesByActivity =
                 new LinkedHashMap<>();
             Set<String> usedSysmlNames =
@@ -558,6 +564,24 @@ public final class LifecycleStore {
                             );
                         boolean connectionReference =
                             validateConnectionRelationshipReference(
+                                entity,
+                                reference.getName(),
+                                target
+                            );
+                        boolean allocationReference =
+                            validateAllocationRelationshipReference(
+                                entity,
+                                reference.getName(),
+                                target
+                            );
+                        boolean implementationReference =
+                            validateImplementationRelationshipReference(
+                                entity,
+                                reference.getName(),
+                                target
+                            );
+                        boolean lifecycleMetadataReference =
+                            validateLifecycleMetadataReference(
                                 entity,
                                 reference.getName(),
                                 target
@@ -746,9 +770,47 @@ public final class LifecycleStore {
                                         + sourceName + " about "
                                         + verificationUsageName + ";"
                                 );
+                        } else if (lifecycleMetadataReference) {
+                            String metadataTargetName;
+                            if ("buildTargetRef".equals(
+                                reference.getName()
+                            )) {
+                                metadataTargetName =
+                                    partUsageNamesById.get(targetId);
+                                if (metadataTargetName == null) {
+                                    throw new IllegalStateException(
+                                        "Cannot render SysML release metadata "
+                                            + sourceId + "."
+                                            + reference.getName() + " -> "
+                                            + targetId
+                                            + ": target has no part usage"
+                                    );
+                                }
+                            } else {
+                                metadataTargetName = targetName;
+                            }
+                            String metadataUsageName =
+                                uniqueSysmlIdentifier(
+                                    sourceId + "_" + reference.getName()
+                                        + "_" + targetId,
+                                    usedSysmlNames
+                                );
+                            lifecycleMetadataUsagesByActivity
+                                .computeIfAbsent(
+                                    sourceActivityId,
+                                    ignored -> new ArrayList<>()
+                                )
+                                .add(
+                                    "metadata " + metadataUsageName + " : "
+                                        + sourceName + " about "
+                                        + metadataTargetName + ";"
+                                );
                         } else if (composition == null
                             && portOwnership == null
                             && !connectionReference
+                            && !allocationReference
+                            && !implementationReference
+                            && !lifecycleMetadataReference
                             && verificationHierarchy == null
                             && derivation == null
                             && requirementConstraint == null
@@ -777,6 +839,18 @@ public final class LifecycleStore {
                     }
                 }
             }
+
+            allocationUsagesByActivity(
+                currentEntities,
+                currentEntitiesById,
+                declarationNamesById,
+                partUsageNamesById,
+                performedActions.usageNamesByOwnerAndTargetId(),
+                rootImplementationUsagesByActivity,
+                allocationUsagesByActivity,
+                importsByActivity,
+                usedSysmlNames
+            );
 
             Map<String, List<String>> connectionUsagesByActivity =
                 connectionUsagesByActivity(
@@ -815,6 +889,11 @@ public final class LifecycleStore {
                 if (rootPartUsages != null) {
                     packageDeclarations.addAll(rootPartUsages);
                 }
+                List<String> rootImplementationUsages =
+                    rootImplementationUsagesByActivity.get(activity.getKey());
+                if (rootImplementationUsages != null) {
+                    packageDeclarations.addAll(rootImplementationUsages);
+                }
                 List<String> connectionUsages =
                     connectionUsagesByActivity.get(activity.getKey());
                 if (connectionUsages != null) {
@@ -829,6 +908,16 @@ public final class LifecycleStore {
                     evidenceUsagesByActivity.get(activity.getKey());
                 if (evidenceUsages != null) {
                     packageDeclarations.addAll(evidenceUsages);
+                }
+                List<String> lifecycleMetadataUsages =
+                    lifecycleMetadataUsagesByActivity.get(activity.getKey());
+                if (lifecycleMetadataUsages != null) {
+                    packageDeclarations.addAll(lifecycleMetadataUsages);
+                }
+                List<String> allocationUsages =
+                    allocationUsagesByActivity.get(activity.getKey());
+                if (allocationUsages != null) {
+                    packageDeclarations.addAll(allocationUsages);
                 }
                 List<String> derivationUsages =
                     derivationUsagesByActivity.get(activity.getKey());
@@ -1390,6 +1479,222 @@ public final class LifecycleStore {
         return result;
     }
 
+    private static void allocationUsagesByActivity(
+        List<EObject> entities,
+        Map<String, EObject> currentEntitiesById,
+        Map<String, String> declarationNamesById,
+        Map<String, String> partUsageNamesById,
+        Map<String, Map<String, String>> actionUsageNamesByOwnerAndTargetId,
+        Map<String, List<String>> rootImplementationUsagesByActivity,
+        Map<String, List<String>> allocationsByActivity,
+        Map<String, Set<String>> importsByActivity,
+        Set<String> usedNames
+    ) {
+        for (EObject owner : entities) {
+            EObject allocation = reference(owner, "allocationRef");
+            String ownerKind = string(owner, "kind");
+            EObject implementation =
+                "BUILD_TARGET".equals(ownerKind)
+                    ? reference(owner, "cppImplementationRef")
+                    : null;
+            if (allocation == null && implementation == null) {
+                continue;
+            }
+            String ownerId = string(owner, "id");
+            String allocationId = null;
+            String allocationName = null;
+            if (allocation != null) {
+                allocationId = string(allocation, "id");
+                if (currentEntitiesById.get(allocationId) != allocation
+                    || !isCurrentEntity(
+                        string(allocation, "status")
+                    )) {
+                    throw new IllegalStateException(
+                        "Cannot render SysML allocation "
+                            + ownerId + ".allocationRef -> " + allocationId
+                            + ": target is missing or inactive"
+                    );
+                }
+                allocationName =
+                    declarationNamesById.get(allocationId);
+                if (allocationName == null) {
+                    throw new IllegalStateException(
+                        "Cannot render SysML allocation "
+                            + ownerId + ".allocationRef -> " + allocationId
+                            + ": target has no allocation definition"
+                    );
+                }
+            }
+
+            EObject actionOwner;
+            EObject allocatedAction;
+            if ("DOMAIN".equals(ownerKind)) {
+                actionOwner = owner;
+                allocatedAction = reference(owner, "conopsRef");
+            } else if ("SUBSYSTEM".equals(ownerKind)) {
+                actionOwner = reference(owner, "domainRef");
+                if (actionOwner == null
+                    || !"DOMAIN".equals(string(actionOwner, "kind"))) {
+                    throw new IllegalStateException(
+                        "Cannot render SysML allocation "
+                            + ownerId + ".allocationRef"
+                            + ": a SUBSYSTEM must belong to a DOMAIN"
+                    );
+                }
+                allocatedAction = reference(actionOwner, "conopsRef");
+            } else if ("BUILD_TARGET".equals(ownerKind)) {
+                actionOwner = owner;
+                allocatedAction = implementation;
+            } else {
+                throw new IllegalStateException(
+                    "Cannot render SysML allocation "
+                        + ownerId + ".allocationRef"
+                        + ": owner must be a DOMAIN, SUBSYSTEM, or "
+                        + "BUILD_TARGET"
+                );
+            }
+
+            if (allocatedAction == null) {
+                throw new IllegalStateException(
+                    "Cannot render SysML allocation "
+                        + ownerId + ".allocationRef"
+                        + ": an action endpoint is required"
+                );
+            }
+            String actionId = string(allocatedAction, "id");
+            String expectedActionKind = "BUILD_TARGET".equals(ownerKind)
+                ? "CPP_IMPLEMENTATION"
+                : "CONOPS";
+            if (!expectedActionKind.equals(
+                string(allocatedAction, "kind")
+            )) {
+                throw new IllegalStateException(
+                    "Cannot render SysML allocation "
+                        + ownerId + ".allocationRef -> " + allocationId
+                        + ": action endpoint must be "
+                        + expectedActionKind
+                );
+            }
+            if (currentEntitiesById.get(actionId) != allocatedAction
+                || !isCurrentEntity(
+                    string(allocatedAction, "status")
+                )) {
+                throw new IllegalStateException(
+                    "Cannot render SysML allocation "
+                        + ownerId + ".allocationRef"
+                        + ": action endpoint is missing or inactive"
+                );
+            }
+            String actionName = declarationNamesById.get(actionId);
+            String actionOwnerId = string(actionOwner, "id");
+            String actionOwnerUsage =
+                partUsageNamesById.get(actionOwnerId);
+            String targetPartUsage = partUsageNamesById.get(ownerId);
+            if (actionName == null || actionOwnerUsage == null
+                || targetPartUsage == null) {
+                throw new IllegalStateException(
+                    "Cannot render SysML allocation "
+                        + ownerId + ".allocationRef"
+                        + ": action or part endpoint has no generated usage"
+                );
+            }
+
+            String allocatedSource;
+            if ("BUILD_TARGET".equals(ownerKind)) {
+                String implementationUsageName =
+                    uniqueSysmlIdentifier(
+                        actionName + "_allocation_source_" + ownerId,
+                        usedNames
+                    );
+                rootImplementationUsagesByActivity
+                    .computeIfAbsent(
+                        activityId(owner),
+                        ignored -> new ArrayList<>()
+                    )
+                    .add(
+                        "state " + implementationUsageName + " : "
+                            + actionName + ";"
+                    );
+                allocatedSource = implementationUsageName;
+            } else {
+                Map<String, String> actionUsageNames =
+                    actionUsageNamesByOwnerAndTargetId.get(actionOwnerId);
+                String actionUsageName = actionUsageNames == null
+                    ? null
+                    : actionUsageNames.get(actionId);
+                if (actionUsageName == null) {
+                    throw new IllegalStateException(
+                        "Cannot render SysML allocation "
+                            + ownerId + ".allocationRef"
+                            + ": action endpoint has no performed usage"
+                    );
+                }
+                allocatedSource =
+                    actionOwnerUsage + "." + actionUsageName;
+            }
+
+            String targetPath = "SUBSYSTEM".equals(ownerKind)
+                ? actionOwnerUsage + "." + targetPartUsage
+                : targetPartUsage;
+            String allocationUsageName = uniqueSysmlIdentifier(
+                ownerId + "_allocation_" + actionId + "_to_" + ownerId,
+                usedNames
+            );
+            String allocationUsage = "allocation " + allocationUsageName;
+            if (allocationName != null) {
+                allocationUsage += " : " + allocationName;
+            }
+            allocationsByActivity
+                .computeIfAbsent(
+                    activityId(owner),
+                    ignored -> new ArrayList<>()
+                )
+                .add(
+                    allocationUsage + " allocate " + allocatedSource
+                        + " to " + targetPath + ";"
+                );
+            if (allocation != null) {
+                addSysmlImport(
+                    importsByActivity,
+                    activityId(owner),
+                    activityId(allocation)
+                );
+            }
+            addSysmlImport(
+                importsByActivity,
+                activityId(owner),
+                activityId(actionOwner)
+            );
+            addSysmlImport(
+                importsByActivity,
+                activityId(owner),
+                activityId(allocatedAction)
+            );
+        }
+    }
+
+    private static void addSysmlImport(
+        Map<String, Set<String>> importsByActivity,
+        String sourceActivityId,
+        String importedActivityId
+    ) {
+        String sourcePackageName = sysmlActivityName(sourceActivityId);
+        String importedPackageName = sysmlActivityName(importedActivityId);
+        if (sourcePackageName.equals(importedPackageName)) {
+            return;
+        }
+        importsByActivity
+            .computeIfAbsent(
+                sourceActivityId,
+                ignored -> new LinkedHashSet<>()
+            )
+            .add(
+                "private import '"
+                    + escapeSysmlString(importedPackageName)
+                    + "'::*;"
+            );
+    }
+
     private static Map<String, List<String>> requiredConstraintsByRequirementId(
         List<EObject> entities,
         Map<String, EObject> currentEntitiesById,
@@ -1527,13 +1832,15 @@ public final class LifecycleStore {
         return result;
     }
 
-    private static Map<String, List<String>> performedActionsByOwnerId(
+    private static PerformedActions performedActionsByOwnerId(
         List<EObject> entities,
         Map<String, EObject> currentEntitiesById,
         Map<String, String> declarationNamesById,
         Set<String> usedNames
     ) {
         Map<String, List<String>> actionsByOwnerId = new LinkedHashMap<>();
+        Map<String, Map<String, String>> usageNamesByOwnerAndTargetId =
+            new LinkedHashMap<>();
         for (EObject owner : entities) {
             for (EReference reference : owner.eClass().getEAllReferences()) {
                 if (!isLifecycleRelationshipReference(reference)) {
@@ -1572,6 +1879,12 @@ public final class LifecycleStore {
                         actionName + "_performed",
                         usedNames
                     );
+                    usageNamesByOwnerAndTargetId
+                        .computeIfAbsent(
+                            string(owner, "id"),
+                            ignored -> new LinkedHashMap<>()
+                        )
+                        .put(targetId, usageName);
                     actionsByOwnerId
                         .computeIfAbsent(
                             string(owner, "id"),
@@ -1588,7 +1901,7 @@ public final class LifecycleStore {
         actionsByOwnerId.forEach(
             (ownerId, actions) -> result.put(ownerId, List.copyOf(actions))
         );
-        return result;
+        return new PerformedActions(result, usageNamesByOwnerAndTargetId);
     }
 
     private static String entitySysml(
@@ -1871,6 +2184,12 @@ public final class LifecycleStore {
     private record PortOwnership(EObject owner, EObject port) {
     }
 
+    private record PerformedActions(
+        Map<String, List<String>> usagesByOwnerId,
+        Map<String, Map<String, String>> usageNamesByOwnerAndTargetId
+    ) {
+    }
+
     private record RequirementDerivation(
         EObject original,
         EObject derived
@@ -2005,6 +2324,97 @@ public final class LifecycleStore {
                     + string(source, "id") + "." + featureName + " -> "
                     + string(target, "id")
                     + ": target must be " + article + expectedKind
+            );
+        }
+        return true;
+    }
+
+    private static boolean validateAllocationRelationshipReference(
+        EObject source,
+        String featureName,
+        EObject target
+    ) {
+        if (!"allocationRef".equals(featureName)) {
+            return false;
+        }
+        String sourceKind = string(source, "kind");
+        if (!"DOMAIN".equals(sourceKind)
+            && !"SUBSYSTEM".equals(sourceKind)
+            && !"BUILD_TARGET".equals(sourceKind)) {
+            throw new IllegalStateException(
+                "Cannot render SysML allocation "
+                    + string(source, "id") + "." + featureName
+                    + ": owner must be a DOMAIN, SUBSYSTEM, or BUILD_TARGET"
+            );
+        }
+        if (!"ALLOCATION".equals(string(target, "kind"))) {
+            throw new IllegalStateException(
+                "Cannot render SysML allocation "
+                    + string(source, "id") + "." + featureName + " -> "
+                    + string(target, "id")
+                    + ": target must be an ALLOCATION"
+            );
+        }
+        return true;
+    }
+
+    private static boolean validateImplementationRelationshipReference(
+        EObject source,
+        String featureName,
+        EObject target
+    ) {
+        if (!"cppImplementationRef".equals(featureName)) {
+            return false;
+        }
+        if (!"BUILD_TARGET".equals(string(source, "kind"))) {
+            throw new IllegalStateException(
+                "Cannot render SysML implementation allocation "
+                    + string(source, "id") + "." + featureName
+                    + ": owner must be a BUILD_TARGET"
+            );
+        }
+        if (!"CPP_IMPLEMENTATION".equals(string(target, "kind"))) {
+            throw new IllegalStateException(
+                "Cannot render SysML implementation allocation "
+                    + string(source, "id") + "." + featureName + " -> "
+                    + string(target, "id")
+                    + ": target must be a CPP_IMPLEMENTATION"
+            );
+        }
+        return true;
+    }
+
+    private static boolean validateLifecycleMetadataReference(
+        EObject source,
+        String featureName,
+        EObject target
+    ) {
+        String expectedKind;
+        String relationship;
+        if ("buildTargetRef".equals(featureName)) {
+            expectedKind = "BUILD_TARGET";
+            relationship = "release build target";
+        } else if ("deploymentRef".equals(featureName)) {
+            expectedKind = "DEPLOYMENT";
+            relationship = "release deployment";
+        } else {
+            return false;
+        }
+        String sourceKind = string(source, "kind");
+        if (!"RELEASE".equals(sourceKind)
+            && !"VALIDATION_SCENARIO".equals(sourceKind)) {
+            throw new IllegalStateException(
+                "Cannot render SysML " + relationship + " "
+                    + string(source, "id") + "." + featureName
+                    + ": owner must be a RELEASE or VALIDATION_SCENARIO"
+            );
+        }
+        if (!expectedKind.equals(string(target, "kind"))) {
+            throw new IllegalStateException(
+                "Cannot render SysML " + relationship + " "
+                    + string(source, "id") + "." + featureName + " -> "
+                    + string(target, "id")
+                    + ": target must be a " + expectedKind
             );
         }
         return true;
