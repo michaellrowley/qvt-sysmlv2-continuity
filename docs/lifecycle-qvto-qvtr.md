@@ -184,7 +184,9 @@ metadata usages whose `about` clause names both relationship endpoints:
 `STAKEHOLDER_NEED.concernRef` and `CHANGE_REQUEST.concernRef` point to a
 `CONCERN`; `CONOPS.stakeholderNeedRefs` links a CONOPS definition to each
 stakeholder need; `REQUIREMENT`, `RELEASE`, and `BASELINE` `conopsRef` links
-retain their operational context; and `BASELINE.releaseRef`,
+retain their operational context; `RELEASE.requirementRef` and
+`BASELINE.requirementRef` use owner-specific typed roles to associate a
+requirement with the release or baseline; and `BASELINE.releaseRef`,
 `RELEASE.baselineRef`, `STAKEHOLDER_NEED.changeRequestRef`, and
 `CHANGE_REQUEST.changeRequestRef` retain release associations and change
 request links/lineage. These links remain direct EReferences in the persisted

@@ -734,7 +734,10 @@ package 'Lifecycle Behavior' {
                         "RELEASE-THERMAL",
                         null,
                         "ThermalRelease",
-                        Map.of("conops", "CONOPS-THERMAL"),
+                        Map.of(
+                            "conops", "CONOPS-THERMAL",
+                            "requirement", "REQ-THERMAL"
+                        ),
                         8
                     ),
                     new LifecycleOperation(
@@ -745,7 +748,8 @@ package 'Lifecycle Behavior' {
                         "ThermalBaseline",
                         Map.of(
                             "conops", "CONOPS-THERMAL",
-                            "release", "RELEASE-THERMAL"
+                            "release", "RELEASE-THERMAL",
+                            "requirement", "REQ-THERMAL"
                         ),
                         9
                     ),
@@ -801,6 +805,10 @@ package 'Lifecycle Behavior' {
         assertTrue(model.contains(
             "metadata <'BASELINE-THERMAL_releaseRef_RELEASE-THERMAL'>"));
         assertTrue(model.contains(
+            "metadata <'RELEASE-THERMAL_requirementRef_REQ-THERMAL'>"));
+        assertTrue(model.contains(
+            "metadata <'BASELINE-THERMAL_requirementRef_REQ-THERMAL'>"));
+        assertTrue(model.contains(
             "metadata <'RELEASE-THERMAL_baselineRef_BASELINE-THERMAL'>"));
         assertTrue(model.contains(
             "metadata <'CHANGE-THERMAL-2_changeRequestRef_CHANGE-THERMAL-1'>"));
@@ -813,6 +821,10 @@ package 'Lifecycle Behavior' {
             " : LifecycleBaselineReleaseReference about "));
         assertTrue(model.contains(
             " : LifecycleReleaseBaselineReference about "));
+        assertTrue(model.contains(
+            " : LifecycleReleaseRequirementReference about "));
+        assertTrue(model.contains(
+            " : LifecycleBaselineRequirementReference about "));
         assertTrue(model.contains(
             " : LifecycleChangeRequestLineage about "));
         assertTrue(model.contains(

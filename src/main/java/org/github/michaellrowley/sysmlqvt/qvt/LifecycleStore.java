@@ -2650,6 +2650,13 @@ public final class LifecycleStore {
             }
             expectedKind = "RELEASE";
             roleName = "LifecycleBaselineReleaseReference";
+        } else if ("requirementRef".equals(featureName)
+            && ("RELEASE".equals(sourceKind)
+                || "BASELINE".equals(sourceKind))) {
+            expectedKind = "REQUIREMENT";
+            roleName = "RELEASE".equals(sourceKind)
+                ? "LifecycleReleaseRequirementReference"
+                : "LifecycleBaselineRequirementReference";
         } else if ("changeRequestRef".equals(featureName)) {
             if ("STAKEHOLDER_NEED".equals(sourceKind)) {
                 expectedKind = "CHANGE_REQUEST";
