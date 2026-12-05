@@ -213,6 +213,42 @@ verification objectives are requirement-based, a validation scenario's
 objective. Invalid target kinds are rejected instead of becoming generic
 dependencies.
 
+## Persisted lifecycle traces
+
+Active `LifecycleTrace` records generate a typed SysML metadata usage that
+retains the trace ID, kind, and both endpoints:
+
+```sysml
+metadata def LifecycleTraceStakeholderNeedToConcern;
+metadata <'TRACE-NEED-CONCERN'> TRACE_NEED_CONCERN
+    : LifecycleTraceStakeholderNeedToConcern about Need, Concern;
+```
+
+The supported relation kinds and endpoint kinds are:
+
+| Kind | Source | Target |
+|---|---|---|
+| `StakeholderNeedToConcern` | `STAKEHOLDER_NEED` | `CONCERN` |
+| `ChangeRequestLineage` | `CHANGE_REQUEST` | `CONCERN` |
+| `ConopsToStakeholderNeeds` | `CONOPS` | `STAKEHOLDER_NEED` |
+| `ValidationScenarioToConops` | `VALIDATION_SCENARIO` | `CONOPS` |
+| `RequirementToStakeholderNeed` | `REQUIREMENT` | `STAKEHOLDER_NEED` |
+| `RequirementToDomainOrSubsystem` | `REQUIREMENT` | `DOMAIN` or `SUBSYSTEM` |
+| `ConstraintToRequirement` | `CONSTRAINT` | `REQUIREMENT` |
+| `BehaviorToRequirement` | `BEHAVIOR` | `REQUIREMENT` |
+| `EntrypointToBehaviorAndRequirement` | `ENTRYPOINT` | `BEHAVIOR` or `REQUIREMENT` |
+| `DomainToConops` | `DOMAIN` | `CONOPS` |
+| `SubsystemToDomain` | `SUBSYSTEM` | `DOMAIN` |
+| `CppImplementationToEntrypoint` | `CPP_IMPLEMENTATION` | `ENTRYPOINT` |
+| `BuildTargetToCppImplementation` | `BUILD_TARGET` | `CPP_IMPLEMENTATION` |
+| `VerificationEvidenceToPlanAndTest` | `VERIFICATION_EVIDENCE` | `VERIFICATION_PLAN` or `TEST_CASE` |
+| `ReleaseToBuildTarget` | `RELEASE` | `BUILD_TARGET` |
+
+The legacy `test` kind remains accepted for older workspaces; its endpoints
+must still resolve to active lifecycle elements. Unknown kinds, missing or
+inactive endpoints, and source/target kind mismatches fail generation rather
+than silently dropping the trace.
+
 ## Stateful C++ generation
 
 `StateMachine` is a `LifecycleEntity` subtype with typed input, state, and

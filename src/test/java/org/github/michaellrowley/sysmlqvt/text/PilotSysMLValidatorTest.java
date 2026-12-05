@@ -1,5 +1,6 @@
 package org.github.michaellrowley.sysmlqvt.text;
 
+import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
 import org.github.michaellrowley.sysmlqvt.qvt.LifecycleOperation;
 import org.github.michaellrowley.sysmlqvt.qvt.LifecycleQvtEngine;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PilotSysMLValidatorTest {
@@ -125,6 +127,55 @@ class PilotSysMLValidatorTest {
         return model.toString();
     }
 
+    private static String lifecycleValue(EObject entity, String featureName) {
+        Object value = entity.eGet(
+            entity.eClass().getEStructuralFeature(featureName)
+        );
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private static EObject lifecycleEntity(EObject workspace, String id) {
+        Object value = workspace.eGet(
+            workspace.eClass().getEStructuralFeature("entities")
+        );
+        if (value instanceof Iterable<?> entities) {
+            for (Object candidate : entities) {
+                if (candidate instanceof EObject entity
+                    && id.equals(lifecycleValue(entity, "id"))) {
+                    return entity;
+                }
+            }
+        }
+        throw new IllegalArgumentException(
+            "Lifecycle entity not found: " + id
+        );
+    }
+
+    @SuppressWarnings("unchecked")
+    private static EObject addLifecycleTrace(
+        EObject workspace,
+        String id,
+        String kind,
+        EObject source,
+        EObject target
+    ) {
+        EClass traceType = (EClass) workspace.eClass()
+            .getEPackage()
+            .getEClassifier("LifecycleTrace");
+        EObject trace = traceType.getEPackage()
+            .getEFactoryInstance()
+            .create(traceType);
+        trace.eSet(traceType.getEStructuralFeature("id"), id);
+        trace.eSet(traceType.getEStructuralFeature("kind"), kind);
+        trace.eSet(traceType.getEStructuralFeature("sourceRef"), source);
+        trace.eSet(traceType.getEStructuralFeature("targetRef"), target);
+        trace.eSet(traceType.getEStructuralFeature("status"), "active");
+        ((org.eclipse.emf.common.util.EList<EObject>) workspace.eGet(
+            workspace.eClass().getEStructuralFeature("traces")
+        )).add(trace);
+        return trace;
+    }
+
     @Test
     void pilotAcceptsTemplateBackedLifecycleOutput() throws Exception {
         Path official = Files.createTempFile("lifecycle-template", ".sysml");
@@ -145,6 +196,123 @@ package 'Lifecycle Behavior' {
             result.successful(),
             "Pilot should accept template-backed SysML:\n" + result.output()
         );
+    }
+
+    @Test
+    void pilotAcceptsTypedLifecycleTracesAndRejectsUnknownTraceKinds()
+        throws Exception {
+        Path output = tempDir.resolve("typed-lifecycle-traces");
+        LifecycleStore store = new LifecycleStore(output);
+        LifecycleQvtEngine.Result generated =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CONCERN",
+                        "CONCERN-TRACE",
+                        null,
+                        "Trace concern",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-TRACE",
+                        null,
+                        "Trace domain",
+                        Map.of(),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "STAKEHOLDER_NEED",
+                        "NEED-TRACE",
+                        "DOMAIN-TRACE",
+                        "Trace need",
+                        Map.of("concern", "CONCERN-TRACE"),
+                        3
+                    )
+                )
+            );
+        assertTrue(generated.successful(), generated.diagnostic());
+
+        EObject need = lifecycleEntity(store.workspace(), "NEED-TRACE");
+        EObject concern = lifecycleEntity(store.workspace(), "CONCERN-TRACE");
+        EObject trace = addLifecycleTrace(
+            store.workspace(),
+            "TRACE-NEED-CONCERN",
+            "StakeholderNeedToConcern",
+            need,
+            concern
+        );
+        addLifecycleTrace(
+            store.workspace(),
+            "TRACE-LEGACY",
+            "test",
+            need,
+            concern
+        );
+        store.writeDerivedFiles(generated.resultEntityRefs());
+
+        String model = readGeneratedSysml(output);
+        assertTrue(model.contains(
+            "metadata def LifecycleTraceStakeholderNeedToConcern;"));
+        assertTrue(model.contains("metadata <'TRACE-NEED-CONCERN'>"));
+        assertTrue(model.contains(
+            " : LifecycleTraceStakeholderNeedToConcern about "));
+        assertTrue(model.contains("metadata def LifecycleTraceTest;"));
+        ValidationResult validation = validateGeneratedOutput(output);
+        assertTrue(
+            validation.successful(),
+            "Pilot should accept typed lifecycle traces:\n"
+                + validation.output()
+        );
+
+        trace.eSet(
+            trace.eClass().getEStructuralFeature("sourceRef"),
+            concern
+        );
+        IllegalStateException invalidEndpoints = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(generated.resultEntityRefs())
+        );
+        assertTrue(invalidEndpoints.getMessage().contains(
+            "source kind must be STAKEHOLDER_NEED"
+        ));
+
+        trace.eSet(
+            trace.eClass().getEStructuralFeature("sourceRef"),
+            need
+        );
+        trace.eSet(
+            trace.eClass().getEStructuralFeature("targetRef"),
+            need
+        );
+        IllegalStateException invalidTarget = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(generated.resultEntityRefs())
+        );
+        assertTrue(invalidTarget.getMessage().contains(
+            "target kind must be CONCERN"
+        ));
+
+        trace.eSet(
+            trace.eClass().getEStructuralFeature("targetRef"),
+            concern
+        );
+        trace.eSet(
+            trace.eClass().getEStructuralFeature("kind"),
+            "unsupported"
+        );
+        IllegalStateException unsupportedKind = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(generated.resultEntityRefs())
+        );
+        assertTrue(unsupportedKind.getMessage().contains(
+            "unsupported trace kind"
+        ));
     }
 
     @Test

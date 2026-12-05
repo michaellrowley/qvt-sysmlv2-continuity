@@ -934,6 +934,18 @@ public final class LifecycleStore {
                 }
             }
 
+            appendLifecycleTraceUsages(
+                list(workspace, "traces"),
+                currentEntitiesById,
+                declarationNamesById,
+                relationshipRoleNamesByActivity,
+                roleDefinitionsByActivity,
+                metadataUsagesByActivity,
+                importsByActivity,
+                usedDefinitionNames,
+                usedSysmlNames
+            );
+
             allocationUsagesByActivity(
                 currentEntities,
                 currentEntitiesById,
@@ -2324,6 +2336,252 @@ public final class LifecycleStore {
         return "parentRef".equals(name)
             || name.endsWith("Ref")
             || name.endsWith("Refs");
+    }
+
+    private record LifecycleTraceDefinition(
+        String sourceKind,
+        List<String> targetKinds
+    ) {
+    }
+
+    private static void appendLifecycleTraceUsages(
+        List<EObject> traces,
+        Map<String, EObject> currentEntitiesById,
+        Map<String, String> declarationNamesById,
+        Map<String, Map<String, String>> relationshipRoleNamesByActivity,
+        Map<String, List<String>> roleDefinitionsByActivity,
+        Map<String, List<String>> metadataUsagesByActivity,
+        Map<String, Set<String>> importsByActivity,
+        Set<String> usedDefinitionNames,
+        Set<String> usedSysmlNames
+    ) {
+        Set<String> traceIds = new HashSet<>();
+        for (EObject trace : traces) {
+            if (!isCurrentEntity(string(trace, "status"))) {
+                continue;
+            }
+            String traceId = string(trace, "id");
+            if (traceId == null || traceId.isBlank()) {
+                throw new IllegalStateException(
+                    "Cannot render SysML lifecycle trace without an id"
+                );
+            }
+            if (!traceIds.add(traceId)) {
+                throw new IllegalStateException(
+                    "Multiple current lifecycle traces share id " + traceId
+                );
+            }
+
+            String kind = string(trace, "kind");
+            LifecycleTraceDefinition definition =
+                lifecycleTraceDefinition(traceId, kind);
+            EObject source = reference(trace, "sourceRef");
+            EObject target = reference(trace, "targetRef");
+            if (source == null) {
+                throw new IllegalStateException(
+                    "Cannot render SysML lifecycle trace " + traceId
+                        + ": sourceRef is missing"
+                );
+            }
+            if (target == null) {
+                throw new IllegalStateException(
+                    "Cannot render SysML lifecycle trace " + traceId
+                        + ": targetRef is missing"
+                );
+            }
+
+            String sourceId = string(source, "id");
+            String targetId = string(target, "id");
+            if (sourceId == null
+                || currentEntitiesById.get(sourceId) != source) {
+                throw new IllegalStateException(
+                    "Cannot render SysML lifecycle trace " + traceId
+                        + " sourceRef -> " + sourceId
+                        + ": source is missing or inactive"
+                );
+            }
+            if (targetId == null
+                || currentEntitiesById.get(targetId) != target) {
+                throw new IllegalStateException(
+                    "Cannot render SysML lifecycle trace " + traceId
+                        + " targetRef -> " + targetId
+                        + ": target is missing or inactive"
+                );
+            }
+
+            String sourceKind = string(source, "kind");
+            String targetKind = string(target, "kind");
+            if (sourceKind == null || sourceKind.isBlank()
+                || targetKind == null || targetKind.isBlank()) {
+                throw new IllegalStateException(
+                    "Cannot render SysML lifecycle trace " + traceId
+                        + ": source and target must have lifecycle kinds"
+                );
+            }
+            if (definition.sourceKind() != null
+                && !definition.sourceKind().equals(sourceKind)) {
+                throw new IllegalStateException(
+                    "Cannot render SysML lifecycle trace " + traceId
+                        + " (" + kind + "): source kind must be "
+                        + definition.sourceKind() + " but was " + sourceKind
+                );
+            }
+            if (!definition.targetKinds().isEmpty()
+                && !definition.targetKinds().contains(targetKind)) {
+                throw new IllegalStateException(
+                    "Cannot render SysML lifecycle trace " + traceId
+                        + " (" + kind + "): target kind must be "
+                        + String.join(" or ", definition.targetKinds())
+                        + " but was " + targetKind
+                );
+            }
+
+            String sourceName = declarationNamesById.get(sourceId);
+            String targetName = declarationNamesById.get(targetId);
+            if (sourceName == null || targetName == null) {
+                throw new IllegalStateException(
+                    "Cannot render SysML lifecycle trace " + traceId
+                        + ": source or target has no definition"
+                );
+            }
+            String sourceActivityId = activityId(source);
+            String targetActivityId = activityId(target);
+            addSysmlImport(
+                importsByActivity,
+                sourceActivityId,
+                targetActivityId
+            );
+
+            String roleKey = "LifecycleTrace"
+                + kind.substring(0, 1).toUpperCase(Locale.ROOT)
+                + kind.substring(1);
+            Map<String, String> relationshipRoleNames =
+                relationshipRoleNamesByActivity.computeIfAbsent(
+                    sourceActivityId,
+                    ignored -> new LinkedHashMap<>()
+                );
+            String roleName = relationshipRoleNames.computeIfAbsent(
+                roleKey,
+                role -> uniqueSysmlIdentifier(
+                    role,
+                    usedDefinitionNames
+                )
+            );
+            usedSysmlNames.add(roleName);
+            String roleDefinition = "metadata def " + roleName + ";";
+            List<String> roleDefinitions =
+                roleDefinitionsByActivity.computeIfAbsent(
+                    sourceActivityId,
+                    ignored -> new ArrayList<>()
+                );
+            if (!roleDefinitions.contains(roleDefinition)) {
+                roleDefinitions.add(roleDefinition);
+            }
+
+            String usageName = uniqueSysmlIdentifier(
+                traceId,
+                usedSysmlNames
+            );
+            metadataUsagesByActivity
+                .computeIfAbsent(
+                    sourceActivityId,
+                    ignored -> new ArrayList<>()
+                )
+                .add(
+                    "metadata " + sysmlIdentityTag(traceId) + " "
+                        + usageName + " : " + roleName + " about "
+                        + sourceName + ", " + targetName + ";"
+                );
+        }
+    }
+
+    private static LifecycleTraceDefinition lifecycleTraceDefinition(
+        String traceId,
+        String kind
+    ) {
+        return switch (kind == null ? "" : kind) {
+            case "test" -> new LifecycleTraceDefinition(null, List.of());
+            case "StakeholderNeedToConcern" ->
+                new LifecycleTraceDefinition(
+                    "STAKEHOLDER_NEED",
+                    List.of("CONCERN")
+                );
+            case "ChangeRequestLineage" ->
+                new LifecycleTraceDefinition(
+                    "CHANGE_REQUEST",
+                    List.of("CONCERN")
+                );
+            case "ConopsToStakeholderNeeds" ->
+                new LifecycleTraceDefinition(
+                    "CONOPS",
+                    List.of("STAKEHOLDER_NEED")
+                );
+            case "ValidationScenarioToConops" ->
+                new LifecycleTraceDefinition(
+                    "VALIDATION_SCENARIO",
+                    List.of("CONOPS")
+                );
+            case "RequirementToStakeholderNeed" ->
+                new LifecycleTraceDefinition(
+                    "REQUIREMENT",
+                    List.of("STAKEHOLDER_NEED")
+                );
+            case "RequirementToDomainOrSubsystem" ->
+                new LifecycleTraceDefinition(
+                    "REQUIREMENT",
+                    List.of("DOMAIN", "SUBSYSTEM")
+                );
+            case "ConstraintToRequirement" ->
+                new LifecycleTraceDefinition(
+                    "CONSTRAINT",
+                    List.of("REQUIREMENT")
+                );
+            case "BehaviorToRequirement" ->
+                new LifecycleTraceDefinition(
+                    "BEHAVIOR",
+                    List.of("REQUIREMENT")
+                );
+            case "EntrypointToBehaviorAndRequirement" ->
+                new LifecycleTraceDefinition(
+                    "ENTRYPOINT",
+                    List.of("BEHAVIOR", "REQUIREMENT")
+                );
+            case "DomainToConops" ->
+                new LifecycleTraceDefinition(
+                    "DOMAIN",
+                    List.of("CONOPS")
+                );
+            case "SubsystemToDomain" ->
+                new LifecycleTraceDefinition(
+                    "SUBSYSTEM",
+                    List.of("DOMAIN")
+                );
+            case "CppImplementationToEntrypoint" ->
+                new LifecycleTraceDefinition(
+                    "CPP_IMPLEMENTATION",
+                    List.of("ENTRYPOINT")
+                );
+            case "BuildTargetToCppImplementation" ->
+                new LifecycleTraceDefinition(
+                    "BUILD_TARGET",
+                    List.of("CPP_IMPLEMENTATION")
+                );
+            case "VerificationEvidenceToPlanAndTest" ->
+                new LifecycleTraceDefinition(
+                    "VERIFICATION_EVIDENCE",
+                    List.of("VERIFICATION_PLAN", "TEST_CASE")
+                );
+            case "ReleaseToBuildTarget" ->
+                new LifecycleTraceDefinition(
+                    "RELEASE",
+                    List.of("BUILD_TARGET")
+                );
+            default -> throw new IllegalStateException(
+                "Cannot render SysML lifecycle trace " + traceId
+                    + ": unsupported trace kind "
+                    + (kind == null ? "<missing>" : kind)
+            );
+        };
     }
 
     private record PartComposition(EObject parent, EObject child) {
