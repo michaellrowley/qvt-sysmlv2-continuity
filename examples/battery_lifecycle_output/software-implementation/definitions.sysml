@@ -15,6 +15,7 @@ package 'Lifecycle Software Implementation' {
         attribute implementationLanguage : String = "c++20";
         attribute functionName : String = "generate_heater_command";
         attribute status : String = "active";
+        perform action generate_heater_command_performed : generate_heater_command;
         in attribute temperatureC : Real;
         in attribute sensorValid : Boolean;
         out attribute result : HeaterCommand;
@@ -44,9 +45,9 @@ package 'Lifecycle Software Implementation' {
         attribute status : String = "active";
     }
 
-    dependency SM_GEN_HEATER_COMMAND_entrypointRef_ENTRY_GENERATE_HEATER_COMMAND
-        from SM_GEN_HEATER_COMMAND to generate_heater_command;
+    part Battery_Thermal_C__20_Build_instance : Battery_Thermal_C__20_Build;
 
-    dependency BUILD_BMS_THERMAL_cppImplementationRef_SM_GEN_HEATER_COMMAND
-        from Battery_Thermal_C__20_Build to SM_GEN_HEATER_COMMAND;
+    state SM_GEN_HEATER_COMMAND_allocation_source_BUILD_BMS_THERMAL : SM_GEN_HEATER_COMMAND;
+
+    allocation BUILD_BMS_THERMAL_allocation_SM_GEN_HEATER_COMMAND_to_BUILD_BMS_THERMAL allocate SM_GEN_HEATER_COMMAND_allocation_source_BUILD_BMS_THERMAL to Battery_Thermal_C__20_Build_instance;
 }

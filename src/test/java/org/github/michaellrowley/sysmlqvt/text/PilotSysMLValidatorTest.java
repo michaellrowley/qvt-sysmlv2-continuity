@@ -343,7 +343,8 @@ package 'Lifecycle Behavior' {
         assertTrue(requirements.contains(
             "requirement def <'REQ-TEMP-RANGE'>"));
         assertTrue(requirements.contains(
-            "dependency REQ_TEMP_RANGE_conopsRef_CONOPS_BMS_THERMAL"));
+                "metadata <'REQ-TEMP-RANGE_conopsRef_CONOPS-BMS-THERMAL'>"));
+            assertFalse(requirements.contains("dependency "));
         assertTrue(requirements.contains(
             "private import 'Lifecycle System Architecture'::*;"));
         assertFalse(requirements.contains("attribute conopsRef : String"));
