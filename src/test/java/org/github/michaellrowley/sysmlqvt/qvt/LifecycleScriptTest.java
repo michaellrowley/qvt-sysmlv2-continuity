@@ -463,7 +463,7 @@ class LifecycleScriptTest {
 
         IllegalArgumentException exception = assertThrows(
             IllegalArgumentException.class,
-            () -> new LifecycleStore(workspace).writeDerivedFiles(List.of())
+            () -> new LifecycleStore(workspace).generateArtifacts(List.of())
         );
         assertTrue(exception.getMessage().contains(
             "No explicit SysML definition mapping for lifecycle kind "
@@ -1124,7 +1124,7 @@ validate
             "implementation-detail"
         );
         store.save();
-        store.writeDerivedFiles(result.resultEntityRefs());
+        store.generateArtifacts(result.resultEntityRefs());
 
         String domainDefinition = Files.readString(
             tempDir.resolve(
@@ -1221,7 +1221,7 @@ validate
 
         IllegalStateException failure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(failure.getMessage().contains(
             "target must be a stakeholder need"));
@@ -1271,7 +1271,7 @@ validate
 
         IllegalStateException failure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(failure.getMessage().contains(
             "target must be a requirement"));
@@ -1324,7 +1324,7 @@ validate
 
         IllegalStateException failure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(failure.getMessage().contains(
             "target must be a requirement"));
@@ -1376,7 +1376,7 @@ validate
         store.save();
         IllegalStateException conopsFailure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(conopsFailure.getMessage().contains(
             "target must be a CONOPS"));
@@ -1463,7 +1463,7 @@ validate
 
         IllegalStateException failure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(failure.getMessage().contains(
             "target must be a requirement"));
@@ -1562,7 +1562,7 @@ validate
         store.save();
         IllegalStateException hierarchyFailure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(hierarchyFailure.getMessage().contains(
             "target must be a TEST_SUITE"));
@@ -1578,7 +1578,7 @@ validate
         store.save();
         IllegalStateException testCaseEvidenceFailure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(testCaseEvidenceFailure.getMessage().contains(
             "target must be a TEST_CASE"));
@@ -1594,7 +1594,7 @@ validate
         store.save();
         IllegalStateException planEvidenceFailure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(planEvidenceFailure.getMessage().contains(
             "target must be a VERIFICATION_PLAN"));
@@ -1610,7 +1610,7 @@ validate
         store.save();
         IllegalStateException conopsFailure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(conopsFailure.getMessage().contains(
             "target must be a CONOPS"));
@@ -1714,7 +1714,7 @@ validate
         store.save();
         IllegalStateException ownerFailure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(ownerFailure.getMessage().contains(
             "target must be a part definition"));
@@ -1734,7 +1734,7 @@ validate
         store.save();
         IllegalStateException connectionEndpointFailure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(connectionEndpointFailure.getMessage().contains(
             "target must be a PORT"));
@@ -1758,7 +1758,7 @@ validate
         store.save();
         IllegalStateException interfaceEndpointFailure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(interfaceEndpointFailure.getMessage().contains(
             "target must be a PORT"));
@@ -1786,7 +1786,7 @@ validate
         store.save();
         IllegalStateException interfaceTypeFailure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(interfaceTypeFailure.getMessage().contains(
             "target must be an INTERFACE"));
@@ -1818,7 +1818,7 @@ validate
         store.save();
         IllegalStateException mismatchedInterfaceFailure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(mismatchedInterfaceFailure.getMessage().contains(
             "endpoint ports must match the interface's typed ends"));
@@ -1901,7 +1901,7 @@ validate
         store.save();
         IllegalStateException implementationFailure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(implementationFailure.getMessage().contains(
             "target must be a CPP_IMPLEMENTATION"));
@@ -1919,7 +1919,7 @@ validate
         store.save();
         IllegalStateException allocationTargetFailure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(allocationTargetFailure.getMessage().contains(
             "target must be an ALLOCATION"));
@@ -1931,7 +1931,7 @@ validate
         store.save();
         IllegalStateException domainEndpointFailure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(domainEndpointFailure.getMessage().contains(
             "action endpoint is required"));
@@ -1947,7 +1947,7 @@ validate
         store.save();
         IllegalStateException implementationEndpointFailure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(implementationEndpointFailure.getMessage().contains(
             "action endpoint is required"));
@@ -1963,7 +1963,7 @@ validate
         store.save();
         IllegalStateException buildTargetFailure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(buildTargetFailure.getMessage().contains(
             "target must be a BUILD_TARGET"));
@@ -1979,7 +1979,7 @@ validate
         store.save();
         IllegalStateException deploymentFailure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(result.resultEntityRefs())
+            () -> store.generateArtifacts(result.resultEntityRefs())
         );
         assertTrue(deploymentFailure.getMessage().contains(
             "target must be a DEPLOYMENT"));
@@ -2397,7 +2397,7 @@ validate
 
         IllegalStateException failure = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(generated.resultEntityRefs())
+            () -> store.generateArtifacts(generated.resultEntityRefs())
         );
         assertTrue(failure.getMessage().contains(
             "CONCERN-UNMAPPED.requirementRef -> DOMAIN-UNMAPPED"

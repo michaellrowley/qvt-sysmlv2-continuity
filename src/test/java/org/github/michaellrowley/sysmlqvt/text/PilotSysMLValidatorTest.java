@@ -254,7 +254,7 @@ package 'Lifecycle Behavior' {
             need,
             concern
         );
-        store.writeDerivedFiles(generated.resultEntityRefs());
+        store.generateArtifacts(generated.resultEntityRefs());
 
         String model = readGeneratedSysml(output);
         assertTrue(model.contains(
@@ -276,7 +276,7 @@ package 'Lifecycle Behavior' {
         );
         IllegalStateException invalidEndpoints = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(generated.resultEntityRefs())
+            () -> store.generateArtifacts(generated.resultEntityRefs())
         );
         assertTrue(invalidEndpoints.getMessage().contains(
             "source kind must be STAKEHOLDER_NEED"
@@ -292,7 +292,7 @@ package 'Lifecycle Behavior' {
         );
         IllegalStateException invalidTarget = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(generated.resultEntityRefs())
+            () -> store.generateArtifacts(generated.resultEntityRefs())
         );
         assertTrue(invalidTarget.getMessage().contains(
             "target kind must be CONCERN"
@@ -308,7 +308,7 @@ package 'Lifecycle Behavior' {
         );
         IllegalStateException unsupportedKind = assertThrows(
             IllegalStateException.class,
-            () -> store.writeDerivedFiles(generated.resultEntityRefs())
+            () -> store.generateArtifacts(generated.resultEntityRefs())
         );
         assertTrue(unsupportedKind.getMessage().contains(
             "unsupported trace kind"
@@ -1469,7 +1469,7 @@ package 'Lifecycle Behavior' {
             "external-constraints"
         );
         store.save();
-        store.writeDerivedFiles(generated.resultEntityRefs());
+        store.generateArtifacts(generated.resultEntityRefs());
 
         String requirements = Files.readString(
             output.resolve("system-requirements/definitions.sysml")

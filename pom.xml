@@ -115,9 +115,10 @@
   <build>
     <resources>
       <resource>
-        <directory>src/main/resources</directory>
+        <directory>examples/reference-generator/src/main/resources</directory>
         <includes>
           <include>templates/**</include>
+          <include>META-INF/services/**</include>
         </includes>
       </resource>
       <resource>
@@ -126,6 +127,25 @@
       </resource>
     </resources>
     <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <version>3.6.0</version>
+        <executions>
+          <execution>
+            <id>add-reference-generator-source</id>
+            <phase>generate-sources</phase>
+            <goals>
+              <goal>add-source</goal>
+            </goals>
+            <configuration>
+              <sources>
+                <source>examples/reference-generator/src/main/java</source>
+              </sources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
@@ -198,6 +218,29 @@
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.2</version>
+        <executions>
+          <execution>
+            <id>package-reference-generator</id>
+            <phase>package</phase>
+            <goals>
+              <goal>jar</goal>
+            </goals>
+            <configuration>
+              <classifier>reference-generator</classifier>
+              <includes>
+                <include>org/github/michaellrowley/sysmlqvt/qvt/ReferenceArtifactGenerator*.class</include>
+                <include>org/github/michaellrowley/sysmlqvt/qvt/CppStateMachineEmitter*.class</include>
+                <include>META-INF/services/org.github.michaellrowley.sysmlqvt.qvt.LifecycleArtifactGenerator</include>
+                <include>templates/sysml/**</include>
+              </includes>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-shade-plugin</artifactId>
         <version>3.6.0</version>
         <executions>
@@ -209,6 +252,15 @@
             <configuration>
               <createDependencyReducedPom>false</createDependencyReducedPom>
               <filters>
+                <filter>
+                  <artifact>org.github.michaellrowley:sysml-v2-qvt-continuity</artifact>
+                  <excludes>
+                    <exclude>org/github/michaellrowley/sysmlqvt/qvt/ReferenceArtifactGenerator*.class</exclude>
+                    <exclude>org/github/michaellrowley/sysmlqvt/qvt/CppStateMachineEmitter*.class</exclude>
+                    <exclude>META-INF/services/org.github.michaellrowley.sysmlqvt.qvt.LifecycleArtifactGenerator</exclude>
+                    <exclude>templates/sysml/**</exclude>
+                  </excludes>
+                </filter>
                 <filter>
                   <artifact>*:*</artifact>
                   <excludes>

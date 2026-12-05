@@ -123,17 +123,16 @@ public final class LifecycleQvtEngine {
 
         LifecycleOperation operation =
             operations.get(0);
-        if ("IMPLEMENT_STATE_MACHINE".equals(operation.operator())) {
-            try {
-                validateStateMachine(operation, store.workspace());
-            } catch (IllegalArgumentException exception) {
-                return new Result(
-                    false,
-                    "Invalid state machine: " + exception.getMessage(),
-                    List.of(),
-                    List.of()
-                );
-            }
+        try {
+            store.validateGenerators(operation);
+        } catch (IllegalArgumentException exception) {
+            return new Result(
+                false,
+                "Invalid state machine or consumer generation request: "
+                    + exception.getMessage(),
+                List.of(),
+                List.of()
+            );
         }
         Path transformation;
         try {
@@ -274,7 +273,7 @@ public final class LifecycleQvtEngine {
             validateActiveReferences(workspace);
             if (!dryRun) {
                 store.save();
-                store.writeDerivedFiles(refs);
+                store.generateArtifacts(refs);
             }
             return new Result(
                 successful,
@@ -377,146 +376,6 @@ public final class LifecycleQvtEngine {
             set(request, "entity", entity);
         }
         return request;
-    }
-
-    private static void validateStateMachine(
-        LifecycleOperation operation,
-        EObject workspace
-    ) {
-        EObject machine = operation.entity();
-        if (machine == null) {
-            new CppStateMachineEmitter().generate(
-                operation.property("language"),
-                "Generated.hpp",
-                operation.id(),
-                operation.property("entrypointState"),
-                lines(operation.property("inputParameters")),
-                lines(operation.property("outputStates")),
-                lines(operation.property("transitionRules"))
-            );
-            return;
-        }
-        if (!"StateMachine".equals(machine.eClass().getName())) {
-            throw new IllegalArgumentException(
-                "Expected a StateMachine payload"
-            );
-        }
-        if (reference(machine, "outputTypeRef") != null) {
-            throw new IllegalArgumentException(
-                "State-machine output types are inferred from declared states"
-            );
-        }
-
-        List<String> inputs = list(machine, "inputs").stream()
-            .map(input -> string(input, "name") + ":"
-                + string(input, "type"))
-            .map(input -> resolveCppInputParameter(workspace, input))
-            .toList();
-        List<String> states = list(machine, "states").stream()
-            .map(state -> string(state, "name"))
-            .toList();
-        List<String> transitions = list(machine, "transitions").stream()
-            .map(transition -> stateName(reference(transition, "sourceState"))
-                + " -> "
-                + stateName(reference(transition, "targetState"))
-                + " when " + string(transition, "guard"))
-            .toList();
-        new CppStateMachineEmitter().generate(
-            operation.property("language", string(machine, "language")),
-            "Generated.hpp",
-            string(machine, "id"),
-            stateName(reference(machine, "entrypointState")),
-            inputs,
-            states,
-            transitions
-        );
-    }
-
-    static String resolveCppInputParameter(
-        EObject workspace,
-        String declaration
-    ) {
-        String[] parts = declaration.split(":", -1);
-        if (parts.length != 2) {
-            return declaration;
-        }
-        String type = parts[1].trim();
-        return parts[0].trim() + ":"
-            + resolveCppInputType(workspace, type, new HashSet<>());
-    }
-
-    private static String resolveCppInputType(
-        EObject workspace,
-        String typeName,
-        Set<String> visited
-    ) {
-        String type = typeName == null ? "" : typeName.trim();
-        if ("Real".equals(type) || "Boolean".equals(type)) {
-            return type;
-        }
-        if ("ScalarValues::Real".equals(type)) {
-            return "Real";
-        }
-        if ("ScalarValues::Boolean".equals(type)) {
-            return "Boolean";
-        }
-        if (!visited.add(type)) {
-            throw new IllegalArgumentException(
-                "Cyclic data type base chain: " + type
-            );
-        }
-        EObject dataType = findDataType(workspace, type);
-        if (dataType == null) {
-            return type;
-        }
-
-        EObject baseTypeRef = reference(dataType, "baseTypeRef");
-        if (baseTypeRef != null) {
-            if (!"DATA_TYPE".equals(string(baseTypeRef, "kind"))) {
-                throw new IllegalArgumentException(
-                    "Data type " + string(dataType, "id")
-                        + " references a non-data-type base"
-                );
-            }
-            return resolveCppInputType(
-                workspace,
-                string(baseTypeRef, "name"),
-                visited
-            );
-        }
-        String baseType = string(dataType, "baseType");
-        return baseType == null || baseType.isBlank()
-            ? type
-            : resolveCppInputType(workspace, baseType, visited);
-    }
-
-    private static EObject findDataType(
-        EObject workspace,
-        String typeName
-    ) {
-        EObject match = null;
-        for (EObject entity : list(workspace, "entities")) {
-            if (!"DATA_TYPE".equals(string(entity, "kind"))
-                || !isCurrentEntity(entity)) {
-                continue;
-            }
-            String name = string(entity, "name");
-            String normalizedName = name == null
-                ? ""
-                : name.replaceAll("[^A-Za-z0-9_]", "_");
-            if (!typeName.equals(name)
-                && !typeName.equals(normalizedName)) {
-                continue;
-            }
-            if (match != null) {
-                throw new IllegalArgumentException(
-                    "Ambiguous data type for state machine input: "
-                        + typeName
-                );
-            }
-            match = entity;
-        }
-        return match;
     }
 
     private static EObject createStateMachinePayload(

@@ -5,20 +5,24 @@ The lifecycle is defined by Eclipse QVT:
 - **QVT-O** is the authoring language and implements C/R/U/D lifecycle
   transactions through typed operations.
 - **QVT-R** asserts lifecycle traceability and prerequisite relations.
-- Java loads the EMF/Ecore model, invokes Eclipse QVT engines, persists
-  the transformed model, and serializes derived SysML/C++ artifacts.
+- Java provides a reference runner for the QVT transformations and persists
+  the transformed lifecycle model.
+- Artifact generation is consumer-defined. The optional generator API accepts
+  providers; the bundled provider under `examples/reference-generator/` emits
+  one SysML v2 representation and C++20 state-machine code.
 
 ## Architecture
 
 ```text
 QVT-O authoring program or legacy CRUD request
   -> typed LifecycleOperation requests
-  -> thin Java dispatcher
-  -> dynamic Lifecycle Ecore model
+  -> Java reference runner
   -> stage-specific qvt/operations/*Crud.qvto
   -> Eclipse QVT-OML
-  -> lifecycle entities and revisions
-  -> lifecycle.xmi plus derived SysML/C++ files (unless dry-run)
+  -> lifecycle model and revisions
+  -> lifecycle.xmi
+  -> optional LifecycleArtifactGenerator providers
+  -> consumer-selected artifacts
 
 relations command
   -> Eclipse QVT-R using stage-specific qvt/relations/*.qvtr
@@ -29,6 +33,15 @@ Java does not contain the lifecycle mutation policy or prerequisite rules.
 Those rules are in the stage-specific QVT-O operations and QVT-R relations.
 The `relations` command runs QVT-R explicitly; it is not invoked automatically
 by `qvto`, `script`, or `crud`.
+
+The lifecycle model and QVT transformations define lifecycle data and
+traceability, not a required SysML concrete syntax or implementation language.
+The Java sources under `src/` are a reference runner, not the normative
+contract. Consumers may install their own `LifecycleArtifactGenerator`
+provider to map the lifecycle model to a different SysML metamodel, target
+language, or toolchain. The provider interface is discovered with Java
+`ServiceLoader`; without a provider, QVT operations only persist the lifecycle
+model.
 
 The QVT-O authoring API uses typed mappings such as `createRequirement` and
 `createStateMachine`, with separate mappings for reads, updates, and deletes.
@@ -48,7 +61,7 @@ Additional operators supported by the legacy script format:
 
 | Script operator | Lifecycle operation |
 |---|---|
-| `state_machine` | Map a semantic state machine and emit a C++ implementation |
+| `state_machine` | Map a semantic state machine; an installed generator may emit an implementation |
 | `baseline` | Parsed but not implemented; use `create baseline` |
 | `release` | Parsed but not implemented; use `create release` |
 | `validate` | Currently returns success without checking trace closure; use `relations` |
@@ -85,7 +98,7 @@ sequenceDiagram
     Systems->>Operations: create behavior linked to requirement
     Operations->>Workspace: createBehavior()
     Developer->>Operations: createStateMachine() with entrypoint state
-    Operations->>Workspace: typed state-machine mapping then emit stateful C++20
+    Operations->>Workspace: typed state-machine mapping
     Developer->>Operations: create build_target for implementation
     Operations->>Workspace: createBuildTarget()
     Verifier->>Operations: create test_suite, create test_case, create verification_plan
@@ -125,7 +138,8 @@ sequenceDiagram
 ```bash
 scripts/build.sh
 
-java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar qvto \
+java -cp "target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar:target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT-reference-generator.jar" \
+  org.github.michaellrowley.sysmlqvt.Main qvto \
   --input examples/battery_lifecycle.qvto \
   --workspace target/lifecycle-battery
 
@@ -143,40 +157,18 @@ java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar crud create \
   --name "Battery Management System"
 ```
 
-## Generated outputs
+## Reference generator
 
-SysML v2 and C++ are generated from lifecycle models:
+The bundled example provider is not part of the lifecycle contract. It is
+packaged separately from `examples/reference-generator/` and demonstrates one
+possible mapping from the lifecycle model to generated files:
 
-- `src/main/resources/templates/sysml/package.sysml.template`
-- the semantic state-machine model and constrained C++20 emitter
-
-SysML definitions are grouped into one `definitions.sysml` file per lifecycle
-activity folder; `lifecycle.xmi` stores the complete typed model.
-Definitions use their lifecycle names and carry lifecycle IDs in SysML identity
-tags. Cross-package references are emitted as named SysML dependencies with the
-necessary package imports, rather than as string-valued `*Ref` attributes.
-Superseded and deleted revisions remain in `lifecycle.xmi` but are omitted from
-the current generated SysML snapshot.
-
-Generated files are toolchain-validated:
-
-- SysML v2 is checked with the bundled Pilot SysML interactive profiler.
-- C++ is checked with Clang `-std=c++20 -fsyntax-only`.
-
-The `validate` command loads all activity packages together so cross-package
-imports and dependency endpoints resolve in the same SysML model.
-
-The C++ emitter accepts typed inputs, output states, ordered guards and a
-required initial state. Each generated machine object retains its current state
-between calls; a call with no matching transition keeps the current state.
-Transitions name their source and target state, and unsupported expressions or
-incomplete machines fail generation. Arbitrary C++ source is not embedded in
-the lifecycle model.
-
-Requirements may provide a `constraint` Boolean expression and
-`constraint_variables` declarations such as `temperatureC:Real`. These
-generate typed SysML requirement attributes and a `require constraint` clause;
-natural-language statements are never translated into inferred equations.
+It emits activity-scoped SysML v2 files and C++20 state-machine code, and
+validates those files with the SysML Pilot implementation and Clang. Its
+assumptions and emitted syntax are documented in
+[`examples/reference-generator/README.md`](examples/reference-generator/README.md).
+Consumers can replace it or add another provider without changing the QVT
+transformations.
 
 ## Build
 
