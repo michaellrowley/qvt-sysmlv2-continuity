@@ -980,12 +980,30 @@ package 'Lifecycle Behavior' {
                 List.of(
                     new LifecycleOperation(
                         "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-SATISFACTION",
+                        null,
+                        "Thermal domain",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "SUBSYSTEM",
+                        "SUBSYSTEM-SATISFACTION",
+                        null,
+                        "Thermal subsystem",
+                        Map.of("domain", "DOMAIN-SATISFACTION"),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
                         "REQUIREMENT",
                         "REQ-SATISFACTION",
                         null,
                         "Thermal requirement",
                         Map.of(),
-                        1
+                        3
                     ),
                     new LifecycleOperation(
                         "CREATE",
@@ -993,8 +1011,11 @@ package 'Lifecycle Behavior' {
                         "BEHAVIOR-SATISFACTION",
                         null,
                         "Control behavior",
-                        Map.of("requirement", "REQ-SATISFACTION"),
-                        2
+                        Map.of(
+                            "requirement", "REQ-SATISFACTION",
+                            "subsystem", "SUBSYSTEM-SATISFACTION"
+                        ),
+                        4
                     ),
                     new LifecycleOperation(
                         "CREATE",
@@ -1006,9 +1027,11 @@ package 'Lifecycle Behavior' {
                             "requirement",
                             "REQ-SATISFACTION",
                             "behavior",
-                            "BEHAVIOR-SATISFACTION"
+                            "BEHAVIOR-SATISFACTION",
+                            "subsystem",
+                            "SUBSYSTEM-SATISFACTION"
                         ),
-                        3
+                        5
                     )
                 )
             );
@@ -1021,6 +1044,9 @@ package 'Lifecycle Behavior' {
         );
         String entrypoint = Files.readString(
             output.resolve("software-detailed-design/definitions.sysml")
+        );
+        String architecture = Files.readString(
+            output.resolve("system-architecture/definitions.sysml")
         );
         assertTrue(behavior.contains(
             "action Control_behavior_usage : Control_behavior;"));
@@ -1036,8 +1062,15 @@ package 'Lifecycle Behavior' {
                 + "Execute_command_usage;"));
         assertTrue(entrypoint.contains(
             "perform action Control_behavior_performed : Control_behavior;"));
+        assertTrue(architecture.contains(
+            "perform action Control_behavior_performed_by_"
+                + "SUBSYSTEM_SATISFACTION : Control_behavior;"));
+        assertTrue(architecture.contains(
+            "perform action Execute_command_performed_by_"
+                + "SUBSYSTEM_SATISFACTION : Execute_command;"));
         assertFalse(behavior.contains("dependency "));
         assertFalse(entrypoint.contains("dependency "));
+        assertFalse(architecture.contains("dependency "));
 
         ValidationResult result = validateGeneratedOutput(output);
         assertTrue(

@@ -153,6 +153,9 @@ typed `perform action` usages inside the owning `part def`, `action def`,
 `verification def`, or `state def`, respectively. The owner package imports
 the referenced action definition when needed, and targets of the wrong
 lifecycle kind are rejected rather than emitted as dependencies.
+`BEHAVIOR.subsystemRefs` and `ENTRYPOINT.subsystemRefs` place the corresponding
+action usage inside each referenced subsystem `part def`; those subsystem
+packages import the action definition packages.
 
 ## SysML allocations and release metadata
 

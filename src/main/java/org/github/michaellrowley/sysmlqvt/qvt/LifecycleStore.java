@@ -650,11 +650,20 @@ public final class LifecycleStore {
                                 reference.getName(),
                                 target
                             );
+                        boolean actionSubsystemReference =
+                            validateActionSubsystemReference(
+                                entity,
+                                reference.getName(),
+                                target
+                            );
                         RequirementSatisfaction satisfaction =
                             requirementSatisfaction(entity, reference, target);
                         String importActivityId = sourceActivityId;
                         String importedActivityId = activityId(target);
-                        if (composition != null) {
+                        if (actionSubsystemReference) {
+                            importActivityId = activityId(target);
+                            importedActivityId = sourceActivityId;
+                        } else if (composition != null) {
                             importActivityId =
                                 activityId(composition.parent());
                             importedActivityId =
@@ -901,6 +910,7 @@ public final class LifecycleStore {
                             && objective == null
                             && !evidenceAssociation
                             && !requirementSubjectReference
+                            && !actionSubsystemReference
                             && !"subjectRef".equals(reference.getName())
                             && !isSysmlTypeRelationshipReference(reference)) {
                             String dependencyName =
@@ -1931,6 +1941,54 @@ public final class LifecycleStore {
                     continue;
                 }
                 for (EObject target : referenceValues(owner, reference)) {
+                    if (validateActionSubsystemReference(
+                        owner,
+                        reference.getName(),
+                        target
+                    )) {
+                        String targetId = string(target, "id");
+                        if (currentEntitiesById.get(targetId) != target
+                            || !isCurrentEntity(
+                                string(target, "status")
+                            )) {
+                            throw new IllegalStateException(
+                                "Cannot render SysML performed action "
+                                    + string(owner, "id") + "."
+                                    + reference.getName() + " -> " + targetId
+                                    + ": target is missing or inactive"
+                            );
+                        }
+                        String actionId = string(owner, "id");
+                        String actionName =
+                            declarationNamesById.get(actionId);
+                        if (actionName == null) {
+                            throw new IllegalStateException(
+                                "Cannot render SysML performed action "
+                                    + actionId
+                                    + ": action has no definition"
+                            );
+                        }
+                        String usageName = uniqueSysmlIdentifier(
+                            actionName + "_performed_by_" + targetId,
+                            usedNames
+                        );
+                        usageNamesByOwnerAndTargetId
+                            .computeIfAbsent(
+                                targetId,
+                                ignored -> new LinkedHashMap<>()
+                            )
+                            .put(actionId, usageName);
+                        actionsByOwnerId
+                            .computeIfAbsent(
+                                targetId,
+                                ignored -> new ArrayList<>()
+                            )
+                            .add(
+                                "perform action " + usageName + " : "
+                                    + actionName + ";"
+                            );
+                        continue;
+                    }
                     if (!validatePerformedActionReference(
                         owner,
                         reference.getName(),
@@ -2881,6 +2939,27 @@ public final class LifecycleStore {
                     + string(source, "id") + "." + featureName + " -> "
                     + string(target, "id")
                     + ": target must be " + article + targetKind
+            );
+        }
+        return true;
+    }
+
+    private static boolean validateActionSubsystemReference(
+        EObject source,
+        String featureName,
+        EObject target
+    ) {
+        String sourceKind = string(source, "kind");
+        if (!"subsystemRefs".equals(featureName)
+            || !("BEHAVIOR".equals(sourceKind)
+                || "ENTRYPOINT".equals(sourceKind))) {
+            return false;
+        }
+        if (!"SUBSYSTEM".equals(string(target, "kind"))) {
+            throw new IllegalStateException(
+                "Cannot render SysML action subsystem "
+                    + string(source, "id") + "." + featureName + " -> "
+                    + string(target, "id") + ": target must be a SUBSYSTEM"
             );
         }
         return true;
