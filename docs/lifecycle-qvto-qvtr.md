@@ -5,6 +5,9 @@ The model uses typed Ecore classes such as `Requirement` and `StateMachine`,
 both derived from `LifecycleEntity`. Java runs the authoring transformation,
 dispatches its lifecycle requests to the stage-specific QVT-O operations, and
 persists the resulting model. QVT-R separately checks lifecycle traceability.
+The generation details below describe only the optional reference provider in
+`examples/reference-generator/`; they are not requirements of the lifecycle
+model or QVT transformations.
 
 ```text
 QVT-O authoring program
@@ -12,7 +15,8 @@ QVT-O authoring program
   -> Java dispatcher
   -> stage-specific qvt/operations/*Crud.qvto
   -> typed lifecycle entities and revisions
-  -> lifecycle.xmi plus generated SysML/C++
+  -> lifecycle.xmi
+  -> optional consumer-defined artifact generators
 
 relations command
   -> stage-specific qvt/relations/*.qvtr
@@ -28,9 +32,9 @@ results, and state-machine links are direct EReferences. State-machine
 transitions and entry/fallback states therefore point to their
 `StateMachineState` objects, not state-name strings.
 The entrypoint is the state machine's `entrypointState` reference; it is not a
-separate lifecycle entity. The generator derives the C++ state type and `step`
-signature from the machine ID, typed inputs, and states rather than accepting
-a signature string.
+separate lifecycle entity. The reference C++ generator derives its state type
+and `step` signature from the machine ID, typed inputs, and states rather than
+accepting a signature string.
 
 When loading older `lifecycle.xmi` files, legacy ID-valued entity links,
 operation links, and state-name endpoints are migrated to direct references
@@ -61,8 +65,8 @@ State machines are composed through their own typed mappings:
 - `newStateMachineState` creates an individual state.
 - `newStateMachineTransition` creates an explicit source/target transition.
 - `fallbackState`, when set to one of the machine's states, is emitted in
-  SysML as a transition for each other state when none of that state's
-  explicit transitions is enabled.
+  SysML by the reference provider as a transition for each other state when
+  none of that state's explicit transitions is enabled.
 - `readStateMachine` and `deleteStateMachine` map to request/delete operations.
 
 `examples/battery_lifecycle.qvto` shows these mappings in use. It constructs a
