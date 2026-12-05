@@ -134,7 +134,7 @@ public final class LifecycleStore {
                 new LinkedHashMap<>();
             Map<String, String> verificationUsageNamesById =
                 new LinkedHashMap<>();
-            // Cross-activity dependencies use unqualified imported names.
+            // Cross-activity references use unqualified imported names.
             Set<String> usedDefinitionNames = new HashSet<>();
             List<EObject> currentEntities = new ArrayList<>();
             Set<Path> legacyDirectories = new HashSet<>();
@@ -309,6 +309,8 @@ public final class LifecycleStore {
                     entity
                 );
             }
+            Map<String, String> outputTypeActivitiesByName =
+                new LinkedHashMap<>();
             for (EObject entity : currentEntities) {
                 if (!"StateMachine".equals(entity.eClass().getName())) {
                     continue;
@@ -326,6 +328,24 @@ public final class LifecycleStore {
                         currentEntitiesById
                     );
                 if (outputType != null && outputTypeDefinition != null) {
+                    if (dataTypesByName.containsKey(outputType)) {
+                        throw new IllegalStateException(
+                            "State-machine output type conflicts with "
+                                + "lifecycle data type " + outputType
+                        );
+                    }
+                    String previousActivityId =
+                        outputTypeActivitiesByName.putIfAbsent(
+                            outputType,
+                            activityId
+                        );
+                    if (previousActivityId != null
+                        && !previousActivityId.equals(activityId)) {
+                        throw new IllegalStateException(
+                            "State machines in multiple activities define "
+                                + "output type " + outputType
+                        );
+                    }
                     Map<String, String> outputTypes =
                         outputTypesByActivity.computeIfAbsent(
                             activityId,
@@ -492,8 +512,6 @@ public final class LifecycleStore {
 
             Map<String, Set<String>> importsByActivity =
                 new LinkedHashMap<>();
-            Map<String, List<String>> dependenciesByActivity =
-                new LinkedHashMap<>();
             Map<String, List<String>> derivationsByActivity =
                 new LinkedHashMap<>();
             Map<String, List<String>> derivationUsagesByActivity =
@@ -520,10 +538,12 @@ public final class LifecycleStore {
                 String sourceName = declarationNamesById.get(sourceId);
                 for (String typeName : sysmlTypeReferences(entity)) {
                     EObject target = dataTypesByName.get(typeName);
-                    if (target == null) {
+                    String targetActivityId = target == null
+                        ? outputTypeActivitiesByName.get(typeName)
+                        : activityId(target);
+                    if (targetActivityId == null) {
                         continue;
                     }
-                    String targetActivityId = activityId(target);
                     String targetPackageName =
                         sysmlActivityName(targetActivityId);
                     if (!sysmlActivityName(sourceActivityId)
@@ -652,6 +672,12 @@ public final class LifecycleStore {
                             );
                         boolean actionSubsystemReference =
                             validateActionSubsystemReference(
+                                entity,
+                                reference.getName(),
+                                target
+                            );
+                        boolean typeRelationship =
+                            validateSysmlTypeRelationshipReference(
                                 entity,
                                 reference.getName(),
                                 target
@@ -912,23 +938,15 @@ public final class LifecycleStore {
                             && !requirementSubjectReference
                             && !actionSubsystemReference
                             && !"subjectRef".equals(reference.getName())
-                            && !isSysmlTypeRelationshipReference(reference)) {
-                            String dependencyName =
-                                uniqueSysmlIdentifier(
-                                    sourceId + "_" + reference.getName()
-                                        + "_" + targetId,
-                                    usedSysmlNames
-                                );
-                            dependenciesByActivity
-                                .computeIfAbsent(
-                                    sourceActivityId,
-                                    ignored -> new ArrayList<>()
-                                )
-                                .add(
-                                    "dependency " + dependencyName
-                                        + "\n    from " + sourceName
-                                        + " to " + targetName + ";"
-                                );
+                            && !typeRelationship) {
+                            throw new IllegalStateException(
+                                "Cannot render SysML lifecycle relationship "
+                                    + sourceId + "." + reference.getName()
+                                    + " -> " + targetId + " ("
+                                    + string(entity, "kind") + " to "
+                                    + string(target, "kind")
+                                    + "): no native mapping is defined"
+                            );
                         }
                     }
                 }
@@ -1039,11 +1057,6 @@ public final class LifecycleStore {
                     roleAnnotationsByActivity.get(activity.getKey());
                 if (roleAnnotations != null) {
                     packageDeclarations.addAll(roleAnnotations);
-                }
-                List<String> dependencies =
-                    dependenciesByActivity.get(activity.getKey());
-                if (dependencies != null) {
-                    packageDeclarations.addAll(dependencies);
                 }
                 List<String> derivations =
                     derivationsByActivity.get(activity.getKey());
@@ -3341,11 +3354,48 @@ public final class LifecycleStore {
         return usageName;
     }
 
-    private static boolean isSysmlTypeRelationshipReference(
-        EReference reference
+    private static boolean validateSysmlTypeRelationshipReference(
+        EObject source,
+        String featureName,
+        EObject target
     ) {
-        return "baseTypeRef".equals(reference.getName())
-            || "outputTypeRef".equals(reference.getName());
+        String sourceId = string(source, "id");
+        String targetId = string(target, "id");
+        if ("baseTypeRef".equals(featureName)) {
+            if (!"DATA_TYPE".equals(string(source, "kind"))) {
+                throw new IllegalStateException(
+                    "Cannot render SysML data-type base "
+                        + sourceId + "." + featureName
+                        + ": owner must be a DATA_TYPE"
+                );
+            }
+            if (!"DATA_TYPE".equals(string(target, "kind"))) {
+                throw new IllegalStateException(
+                    "Cannot render SysML data-type base "
+                        + sourceId + "." + featureName + " -> " + targetId
+                        + ": target must be a DATA_TYPE"
+                );
+            }
+            return true;
+        }
+        if ("outputTypeRef".equals(featureName)) {
+            if (!"StateMachine".equals(source.eClass().getName())) {
+                throw new IllegalStateException(
+                    "Cannot render SysML state-machine output type "
+                        + sourceId + "." + featureName
+                        + ": owner must be a StateMachine"
+                );
+            }
+            if (!"DATA_TYPE".equals(string(target, "kind"))) {
+                throw new IllegalStateException(
+                    "Cannot render SysML state-machine output type "
+                        + sourceId + "." + featureName + " -> " + targetId
+                        + ": target must be a DATA_TYPE"
+                );
+            }
+            return true;
+        }
+        return false;
     }
 
     private static List<EObject> referenceValues(

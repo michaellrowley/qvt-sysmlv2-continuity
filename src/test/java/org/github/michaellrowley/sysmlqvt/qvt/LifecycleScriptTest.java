@@ -2494,6 +2494,57 @@ validate
     }
 
     @Test
+    void rejectsUnmappedLifecycleRelationshipsWithEndpointDiagnostic()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("unmapped-reference"));
+        LifecycleQvtEngine.Result generated =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CONCERN",
+                        "CONCERN-UNMAPPED",
+                        null,
+                        "Unsupported relationship source",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-UNMAPPED",
+                        null,
+                        "Unsupported relationship target",
+                        Map.of(),
+                        2
+                    )
+                )
+            );
+        assertTrue(generated.successful(), generated.diagnostic());
+
+        EObject concern =
+            activeEntity(store.workspace(), "CONCERN-UNMAPPED");
+        EObject domain = activeEntity(store.workspace(), "DOMAIN-UNMAPPED");
+        concern.eSet(
+            concern.eClass().getEStructuralFeature("requirementRef"),
+            domain
+        );
+
+        IllegalStateException failure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(generated.resultEntityRefs())
+        );
+        assertTrue(failure.getMessage().contains(
+            "CONCERN-UNMAPPED.requirementRef -> DOMAIN-UNMAPPED"
+        ));
+        assertTrue(failure.getMessage().contains(
+            "no native mapping is defined"
+        ));
+    }
+
+    @Test
     void migratesLegacyStringReferencesWhenLoadingWorkspace()
         throws Exception {
         Path workspacePath = tempDir.resolve("legacy-workspace");

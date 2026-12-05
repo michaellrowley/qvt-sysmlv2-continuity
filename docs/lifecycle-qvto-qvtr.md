@@ -192,6 +192,8 @@ requirement with the release or baseline; and `BASELINE.releaseRef`,
 request links/lineage. These links remain direct EReferences in the persisted
 model, while authoring scripts use lifecycle IDs. Unsupported owners and
 wrong target kinds are rejected rather than emitted as generic dependencies.
+Any other unmapped lifecycle reference fails generation with a diagnostic
+identifying its source, feature, and target.
 
 ## SysML verification objectives
 
