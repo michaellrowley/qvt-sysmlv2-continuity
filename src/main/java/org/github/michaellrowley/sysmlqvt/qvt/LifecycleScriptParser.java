@@ -368,6 +368,7 @@ public final class LifecycleScriptParser {
             case "constraint" -> "CONSTRAINT";
             case "interface" -> "INTERFACE";
             case "port" -> "PORT";
+            case "connection" -> "CONNECTION";
             case "behavior" -> "BEHAVIOR";
             case "data_type", "datatype" -> "DATA_TYPE";
             case "cpp_implementation", "cpp", "implementation" ->

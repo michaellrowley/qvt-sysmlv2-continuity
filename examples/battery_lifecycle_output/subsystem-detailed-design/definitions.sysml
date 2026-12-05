@@ -1,8 +1,6 @@
 package 'Lifecycle Subsystem Detailed Design' {
     private import ScalarValues::*;
 
-    private import 'Lifecycle System Architecture'::*;
-
     private import 'Lifecycle System Requirements'::*;
 
     action def <'BEH-HEATER-CONTROL'> Heater_state_behavior {
@@ -11,9 +9,7 @@ package 'Lifecycle Subsystem Detailed Design' {
         attribute status : String = "active";
     }
 
-    dependency BEH_HEATER_CONTROL_subsystemRefs_SUB_THERMAL
-        from Heater_state_behavior to Battery_Thermal_Control;
+    action Heater_state_behavior_usage : Heater_state_behavior;
 
-    dependency BEH_HEATER_CONTROL_requirementRef_REQ_TEMP_RANGE
-        from Heater_state_behavior to Battery_temperature_range;
+    satisfy requirement BEH_HEATER_CONTROL_satisfies_REQ_TEMP_RANGE : Battery_temperature_range by Heater_state_behavior_usage;
 }

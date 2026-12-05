@@ -1,6 +1,12 @@
 package 'Lifecycle Stakeholder Needs' {
     private import ScalarValues::*;
 
+    metadata def LifecycleConcernRole;
+
+    metadata def LifecycleStakeholderNeedRole;
+
+    metadata def LifecycleConcernReference;
+
     concern def <'CONCERN-BMS-SAFETY'> Battery_thermal_safety {
         doc /* Battery thermal safety */
         attribute revision : Integer = 1;
@@ -19,9 +25,17 @@ package 'Lifecycle Stakeholder Needs' {
         attribute status : String = "active";
     }
 
-    dependency NEED_BMS_SAFETY_concernRef_CONCERN_BMS_SAFETY
-        from Battery_safe_operating_range to Battery_thermal_safety;
+    metadata <'NEED-BMS-SAFETY_concernRef_CONCERN-BMS-SAFETY'> NEED_BMS_SAFETY_concernRef_CONCERN_BMS_SAFETY : LifecycleConcernReference about Battery_safe_operating_range, Battery_thermal_safety;
 
-    dependency NEED_BMS_SENSOR_FAULT_concernRef_CONCERN_BMS_SAFETY
-        from Sensor_fault_safe_off to Battery_thermal_safety;
+    metadata <'NEED-BMS-SENSOR-FAULT_concernRef_CONCERN-BMS-SAFETY'> NEED_BMS_SENSOR_FAULT_concernRef_CONCERN_BMS_SAFETY : LifecycleConcernReference about Sensor_fault_safe_off, Battery_thermal_safety;
+
+    concern Battery_safe_operating_range_usage : Battery_safe_operating_range;
+
+    concern Sensor_fault_safe_off_usage : Sensor_fault_safe_off;
+
+    metadata LifecycleConcernRole about Battery_thermal_safety;
+
+    metadata LifecycleStakeholderNeedRole about Battery_safe_operating_range;
+
+    metadata LifecycleStakeholderNeedRole about Sensor_fault_safe_off;
 }

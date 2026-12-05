@@ -60,12 +60,200 @@ State machines are composed through their own typed mappings:
 - `newStateMachineInput` creates a typed input declaration.
 - `newStateMachineState` creates an individual state.
 - `newStateMachineTransition` creates an explicit source/target transition.
+- `fallbackState`, when set to one of the machine's states, is emitted in
+  SysML as a transition for each other state when none of that state's
+  explicit transitions is enabled.
 - `readStateMachine` and `deleteStateMachine` map to request/delete operations.
 
 `examples/battery_lifecycle.qvto` shows these mappings in use. It constructs a
 `StateMachine` request, adds its inputs, states, and transitions, then submits
 it to the software-implementation QVT-O operations. Other lifecycle entities
 can be built with the same typed CRUD pattern.
+
+## SysML data types
+
+`DATA_TYPE` entities generate `attribute def` declarations. Use `base_type`
+for a built-in or qualified SysML type, or `base_type_ref` to specialize
+another lifecycle data type; the latter is an entity ID at the script
+boundary and a direct EReference in the persisted model. Do not set both.
+Action signatures, constraint variables, and state-machine inputs can use
+the generated data type name, with cross-activity imports generated as needed.
+
+State-machine `outputType` continues to name the C++ enum. Set
+`output_type_ref` to bind the SysML `result` attribute to a lifecycle data
+type without conflating that type with the C++ enum. For C++ guard evaluation,
+custom state-machine input types resolve through their base types to `Real`
+or `Boolean`; other C++ input representations remain unsupported.
+
+## SysML architecture composition
+
+Part-like lifecycle entities generate `part def` declarations and
+package-level `part` usages. A part-like entity's `parentRef`,
+`SUBSYSTEM.domainRef`, and `DOMAIN.subsystemRefs` additionally generate a
+nested `part` usage inside the owning definition, typed by the child
+definition. Equivalent domain/subsystem links produce only one nested usage.
+When the owner and child are in different activity packages, the owner package
+imports the child definition.
+
+## SysML ports, interfaces, and connections
+
+`PORT.parentRef` nests a typed port usage inside its owning part definition.
+`INTERFACE.sourcePortRef` and `targetPortRef` generate typed `end port`
+declarations; the same references on a `CONNECTION` generate typed connection
+ends. A connection with both endpoint references also generates a package-level
+`connection` usage that connects the owning part and port usages.
+
+Set `CONNECTION.interfaceRef` to emit an `interface` usage typed by the
+referenced interface definition. The interface must define both typed ends,
+and those port references must match the connected endpoint ports. Endpoints
+must be active `PORT` entities nested under part definitions; interface ends
+must reference active `PORT` entities. Incomplete endpoints, mismatched
+interface ends, and references to other entity kinds are rejected instead of
+being emitted as generic dependencies. Connections without endpoint references
+or an interface contract retain their generic connection definition. At the
+authoring boundary, `source_port`, `target_port`, and `interface` accept
+lifecycle entity IDs; persisted links are EReferences.
+
+## SysML requirement derivation
+
+An active `REQUIREMENT.stakeholderNeedRefs` link generates a SysML
+`#derivation connection`: the referenced `STAKEHOLDER_NEED` usage is its
+`#original` end, and the requirement usage is its `#derive` end. An active
+`REQUIREMENT.requirementRef` link uses the referenced requirement as the
+`#original` and the source requirement as the `#derive` end. The exporter emits
+the corresponding `concern` and `requirement` usages and imports the
+`RequirementDerivation` library and referenced package as needed.
+`REQUIREMENT.domainRef` and `subsystemRefs` preserve the requirement's model
+subjects. Since SysML permits only one `subject` in a requirement definition,
+`domainRef` is used when present; otherwise the first subsystem reference is
+the subject. Additional subsystem references are emitted as typed
+`LifecycleRequirementSubsystemSubject` metadata relationships. Each reference
+must target an active `DOMAIN` or `SUBSYSTEM`, respectively. Invalid targets
+are rejected instead of being flattened into generic dependencies.
+
+## SysML requirement satisfaction
+
+`BEHAVIOR.requirementRef` and `ENTRYPOINT.requirementRef` generate native
+`satisfy requirement ... by ...` statements. The exporter instantiates the
+referenced action definition as an `action` usage, types the requirement usage
+from the referenced `REQUIREMENT` definition, and imports the target package
+when needed. A non-requirement target is rejected.
+
+## SysML requirement constraints
+
+`CONSTRAINT.requirementRef` places a typed `require constraint` usage inside
+the referenced requirement definition, for example
+`require constraint Temperature_limit_required : Temperature_limit;`, using
+the linked `constraint def`.
+When the constraint definition is in another activity package, the requirement
+package imports that package. Non-requirement targets are rejected instead of
+being emitted as generic dependencies.
+
+## SysML performed actions
+
+`DOMAIN.conopsRef`, `SUBSYSTEM.conopsRef`, `ENTRYPOINT.behaviorRef`,
+`TEST_SUITE.entrypointRef`, `TEST_CASE.entrypointRef`,
+`VALIDATION_SCENARIO.conopsRef`, and `StateMachine.entrypointRef` generate
+typed `perform action` usages inside the owning `part def`, `action def`,
+`verification def`, or `state def`, respectively. The owner package imports
+the referenced action definition when needed, and targets of the wrong
+lifecycle kind are rejected rather than emitted as dependencies.
+`BEHAVIOR.subsystemRefs` and `ENTRYPOINT.subsystemRefs` place the corresponding
+action usage inside each referenced subsystem `part def`; those subsystem
+packages import the action definition packages.
+
+## SysML allocations and release metadata
+
+`BUILD_TARGET.cppImplementationRef` generates a native SysML `allocation`
+from a state usage of the implementation to the build-target part usage. If
+`BUILD_TARGET.allocationRef` is set, that allocation usage is typed by the
+referenced `ALLOCATION` definition; otherwise the allocation remains untyped.
+`DOMAIN.allocationRef` allocates its `conopsRef` action to the domain part,
+while `SUBSYSTEM.allocationRef` allocates its owning domain's CONOPS action
+to the nested subsystem part. These references use the `allocation`,
+`cpp_implementation`, `build_target`, and `deployment` script properties
+and persist as EReferences.
+
+`RELEASE.buildTargetRef` and `deploymentRef` generate typed metadata usages
+about the referenced build-target part usage and deployment definition,
+respectively. `VALIDATION_SCENARIO` supports the same metadata references.
+Missing allocation endpoints, unsupported owners, and references to the
+wrong lifecycle kinds are rejected rather than flattened into generic
+dependencies.
+
+## Typed lifecycle references
+
+Concern, operational-context, and lifecycle associations use typed SysML
+metadata usages whose `about` clause names both relationship endpoints:
+`STAKEHOLDER_NEED.concernRef` and `CHANGE_REQUEST.concernRef` point to a
+`CONCERN`; `CONOPS.stakeholderNeedRefs` links a CONOPS definition to each
+stakeholder need; `REQUIREMENT`, `RELEASE`, and `BASELINE` `conopsRef` links
+retain their operational context; `RELEASE.requirementRef` and
+`BASELINE.requirementRef` use owner-specific typed roles to associate a
+requirement with the release or baseline; and `BASELINE.releaseRef`,
+`RELEASE.baselineRef`, `STAKEHOLDER_NEED.changeRequestRef`, and
+`CHANGE_REQUEST.changeRequestRef` retain release associations and change
+request links/lineage. These links remain direct EReferences in the persisted
+model, while authoring scripts use lifecycle IDs. Unsupported owners and
+wrong target kinds are rejected rather than emitted as generic dependencies.
+Any other unmapped lifecycle reference fails generation with a diagnostic
+identifying its source, feature, and target.
+
+## SysML verification objectives
+
+`TEST_SUITE.requirementRef`, `TEST_CASE.requirementRef`,
+`VERIFICATION_PLAN.requirementRef`, and `VALIDATION_SCENARIO.requirementRef`
+generate an `objective` containing
+`verify requirement : <RequirementDefinition>;` inside the corresponding
+verification definition. The requirement's activity package is imported when
+needed, and non-requirement targets are rejected.
+
+`TEST_CASE.testSuiteRef` nests a typed `verification` usage inside the
+referenced test-suite definition. Each test case also retains its package-level
+verification usage. `VERIFICATION_EVIDENCE.verificationPlanRef` and
+`VERIFICATION_EVIDENCE.testCaseRef` generate typed metadata usages whose
+`about` target is the corresponding verification usage; cross-package
+references import the package that owns the target usage. Since SysML
+verification objectives are requirement-based, a validation scenario's
+`conopsRef` is represented as a performed action alongside its requirement
+objective. Invalid target kinds are rejected instead of becoming generic
+dependencies.
+
+## Persisted lifecycle traces
+
+Active `LifecycleTrace` records generate a typed SysML metadata usage that
+retains the trace ID, kind, and both endpoints:
+
+```sysml
+metadata def LifecycleTraceStakeholderNeedToConcern;
+metadata <'TRACE-NEED-CONCERN'> TRACE_NEED_CONCERN
+    : LifecycleTraceStakeholderNeedToConcern about Need, Concern;
+```
+
+The supported relation kinds and endpoint kinds are:
+
+| Kind | Source | Target |
+|---|---|---|
+| `StakeholderNeedToConcern` | `STAKEHOLDER_NEED` | `CONCERN` |
+| `ChangeRequestLineage` | `CHANGE_REQUEST` | `CONCERN` |
+| `ConopsToStakeholderNeeds` | `CONOPS` | `STAKEHOLDER_NEED` |
+| `ValidationScenarioToConops` | `VALIDATION_SCENARIO` | `CONOPS` |
+| `RequirementToStakeholderNeed` | `REQUIREMENT` | `STAKEHOLDER_NEED` |
+| `RequirementToDomainOrSubsystem` | `REQUIREMENT` | `DOMAIN` or `SUBSYSTEM` |
+| `ConstraintToRequirement` | `CONSTRAINT` | `REQUIREMENT` |
+| `BehaviorToRequirement` | `BEHAVIOR` | `REQUIREMENT` |
+| `EntrypointToBehaviorAndRequirement` | `ENTRYPOINT` | `BEHAVIOR` or `REQUIREMENT` |
+| `DomainToConops` | `DOMAIN` | `CONOPS` |
+| `SubsystemToDomain` | `SUBSYSTEM` | `DOMAIN` |
+| `CppImplementationToEntrypoint` | `CPP_IMPLEMENTATION` | `ENTRYPOINT` |
+| `BuildTargetToCppImplementation` | `BUILD_TARGET` | `CPP_IMPLEMENTATION` |
+| `VerificationEvidenceToPlanAndTest` | `VERIFICATION_EVIDENCE` | `VERIFICATION_PLAN` or `TEST_CASE` |
+| `ReleaseToBuildTarget` | `RELEASE` | `BUILD_TARGET` |
+
+The legacy `test` kind remains accepted for older workspaces; its endpoints
+must still resolve to active lifecycle elements. Unknown kinds, missing or
+inactive endpoints, and source/target kind mismatches fail generation rather
+than silently dropping the trace.
 
 ## Stateful C++ generation
 
@@ -81,6 +269,12 @@ the machine remains in its current state.
 Guards support declared `Real` and `Boolean` inputs, arithmetic, comparisons,
 parentheses, and Boolean operators. Arbitrary C/C++ source is not accepted or
 embedded in QVT-O.
+
+The SysML exporter emits an explicit `fallbackState` as guarded fall-through
+transitions, or as an unguarded transition when a state has no explicit
+transitions. An unconditional explicit transition needs no extra fallback
+transition. This affects only the SysML output; the C++20 emitter keeps its
+current state when no explicit transition guard matches.
 
 ## QVT-O and QVT-R responsibilities
 

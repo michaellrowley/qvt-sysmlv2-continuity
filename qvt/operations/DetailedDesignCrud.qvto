@@ -20,6 +20,8 @@ mapping LifecycleRequest::createDataType() : LifecycleEntity {
   kind := 'DATA_TYPE';
   activityId := 'subsystem-detailed-design';
   name := self.name;
+  baseType := self.baseType;
+  baseTypeRef := self.baseTypeRef;
   status := 'active';
   revision := 1;
 }
@@ -32,6 +34,8 @@ mapping LifecycleEntity::readDesignEntity() : LifecycleEntity {
   subsystemRefs += self.subsystemRefs;
   behaviorRef := self.behaviorRef;
   requirementRef := self.requirementRef;
+  baseType := self.baseType;
+  baseTypeRef := self.baseTypeRef;
   status := self.status;
   revision := self.revision;
 }
@@ -56,6 +60,14 @@ mapping LifecycleEntity::updateDesignEntity(
     if txn.requirementRef = null
     then self.requirementRef
     else txn.requirementRef endif;
+  baseType :=
+    if txn.baseType = null
+    then self.baseType
+    else txn.baseType endif;
+  baseTypeRef :=
+    if txn.baseTypeRef = null
+    then self.baseTypeRef
+    else txn.baseTypeRef endif;
   status := 'active';
   revision := self.revision + 1;
 }
@@ -68,6 +80,8 @@ mapping LifecycleEntity::deleteDesignEntity() : LifecycleEntity {
   subsystemRefs += self.subsystemRefs;
   behaviorRef := self.behaviorRef;
   requirementRef := self.requirementRef;
+  baseType := self.baseType;
+  baseTypeRef := self.baseTypeRef;
   status := 'deleted';
   revision := self.revision + 1;
 }

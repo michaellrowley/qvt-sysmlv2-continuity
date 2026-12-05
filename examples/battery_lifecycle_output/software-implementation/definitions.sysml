@@ -10,6 +10,8 @@ package 'Lifecycle Software Implementation' {
         enum HOLD;
     }
 
+    metadata def LifecycleStateMachineBehaviorReference;
+
     state def <'SM-GEN-HEATER-COMMAND'> SM_GEN_HEATER_COMMAND {
         attribute revision : Integer = 1;
         attribute implementationLanguage : String = "c++20";
@@ -43,9 +45,11 @@ package 'Lifecycle Software Implementation' {
         attribute status : String = "active";
     }
 
-    dependency SM_GEN_HEATER_COMMAND_behaviorRef_BEH_HEATER_CONTROL
-        from SM_GEN_HEATER_COMMAND to Heater_state_behavior;
+    part Battery_Thermal_C__20_Build_instance : Battery_Thermal_C__20_Build;
 
-    dependency BUILD_BMS_THERMAL_cppImplementationRef_SM_GEN_HEATER_COMMAND
-        from Battery_Thermal_C__20_Build to SM_GEN_HEATER_COMMAND;
+    state SM_GEN_HEATER_COMMAND_allocation_source_BUILD_BMS_THERMAL : SM_GEN_HEATER_COMMAND;
+
+    metadata <'SM-GEN-HEATER-COMMAND_behaviorRef_BEH-HEATER-CONTROL'> SM_GEN_HEATER_COMMAND_behaviorRef_BEH_HEATER_CONTROL : LifecycleStateMachineBehaviorReference about SM_GEN_HEATER_COMMAND, Heater_state_behavior;
+
+    allocation BUILD_BMS_THERMAL_allocation_SM_GEN_HEATER_COMMAND_to_BUILD_BMS_THERMAL allocate SM_GEN_HEATER_COMMAND_allocation_source_BUILD_BMS_THERMAL to Battery_Thermal_C__20_Build_instance;
 }

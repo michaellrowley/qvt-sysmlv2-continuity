@@ -10,12 +10,15 @@ import java.nio.file.Path;
 import java.nio.file.Files;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LifecycleScriptTest {
@@ -24,9 +27,14 @@ class LifecycleScriptTest {
 
     @Test
     void qvtOperationsModelLinksAsEObjectReferences() {
+        var lifecyclePackage = LifecycleEcoreMetamodel.packageModel();
         EClass operation = LifecycleEcoreMetamodel.classFor(
-            LifecycleEcoreMetamodel.packageModel(),
+            lifecyclePackage,
             "LifecycleOperation"
+        );
+        EClass request = LifecycleEcoreMetamodel.classFor(
+            lifecyclePackage,
+            "LifecycleRequest"
         );
 
         assertNull(operation.getEStructuralFeature("subsystemId"));
@@ -41,6 +49,439 @@ class LifecycleScriptTest {
                 "StateMachine"
             ).getEStructuralFeature("entrypointState") instanceof EReference
         );
+        assertTrue(
+            request.getEStructuralFeature("baseTypeRef") instanceof EReference
+        );
+        assertTrue(
+            request.getEStructuralFeature("outputTypeRef") instanceof EReference
+        );
+    }
+
+    @Test
+    void emitsExplicitSysmlMetadataRolesForConcernLifecycleKinds()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("lifecycle-roles"));
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CONCERN",
+                        "CONCERN-ROLE",
+                        null,
+                        "ConcernRole",
+                        java.util.Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "STAKEHOLDER_NEED",
+                        "NEED-ROLE",
+                        null,
+                        "NeedRole",
+                        java.util.Map.of(),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CHANGE_REQUEST",
+                        "CHANGE-ROLE",
+                        null,
+                        "ChangeRole",
+                        java.util.Map.of(),
+                        3
+                    )
+                )
+            );
+
+        assertTrue(result.successful(), result.diagnostic());
+        String stakeholderNeeds = Files.readString(
+            tempDir.resolve(
+                "lifecycle-roles/stakeholder-needs/definitions.sysml"
+            )
+        );
+        assertTrue(stakeholderNeeds.contains(
+            "metadata def LifecycleConcernRole;"));
+        assertTrue(stakeholderNeeds.contains(
+            "metadata LifecycleConcernRole about ConcernRole;"));
+        assertTrue(stakeholderNeeds.contains(
+            "metadata def LifecycleStakeholderNeedRole;"));
+        assertTrue(stakeholderNeeds.contains(
+            "metadata LifecycleStakeholderNeedRole about NeedRole;"));
+
+        String changeRequests = Files.readString(
+            tempDir.resolve(
+                "lifecycle-roles/operations-maintenance/definitions.sysml"
+            )
+        );
+        assertTrue(changeRequests.contains(
+            "metadata def LifecycleChangeRequestRole;"));
+        assertTrue(changeRequests.contains(
+            "metadata LifecycleChangeRequestRole about ChangeRole;"));
+    }
+
+    @Test
+    void mapsEveryAcceptedLifecycleKindAndCreatesRootPartUsages()
+        throws Exception {
+        Map<String, String> expectedKeywords = Map.ofEntries(
+            Map.entry("STAKEHOLDER_NEED", "concern def"),
+            Map.entry("CONCERN", "concern def"),
+            Map.entry("CHANGE_REQUEST", "concern def"),
+            Map.entry("CONOPS", "action def"),
+            Map.entry("VALIDATION_SCENARIO", "verification def"),
+            Map.entry("DOMAIN", "part def"),
+            Map.entry("SUBSYSTEM", "part def"),
+            Map.entry("COMPONENT", "part def"),
+            Map.entry("MODULE", "part def"),
+            Map.entry("INTERFACE", "interface def"),
+            Map.entry("PORT", "port def"),
+            Map.entry("ALLOCATION", "allocation def"),
+            Map.entry("REQUIREMENT", "requirement def"),
+            Map.entry("CONSTRAINT", "constraint def"),
+            Map.entry("BEHAVIOR", "action def"),
+            Map.entry("DATA_TYPE", "attribute def"),
+            Map.entry("CONNECTION", "connection def"),
+            Map.entry("BUILD_TARGET", "part def"),
+            Map.entry("TEST_SUITE", "verification def"),
+            Map.entry("TEST_CASE", "verification def"),
+            Map.entry("VERIFICATION_PLAN", "verification def"),
+            Map.entry("VERIFICATION_EVIDENCE", "metadata def"),
+            Map.entry("DEPLOYMENT", "metadata def"),
+            Map.entry("RELEASE", "metadata def"),
+            Map.entry("BASELINE", "metadata def")
+        );
+        List<LifecycleOperation> operations = new ArrayList<>();
+        int operationIndex = 1;
+        for (String kind : expectedKeywords.keySet()) {
+            String id = kind + "-NATIVE";
+            if ("CPP_IMPLEMENTATION".equals(kind)) {
+                operations.add(new LifecycleOperation(
+                    "IMPLEMENT_STATE_MACHINE",
+                    kind,
+                    id,
+                    null,
+                    id,
+                    Map.of(
+                        "language",
+                        "c++20",
+                        "inputParameters",
+                        "value:Real",
+                        "entrypointState",
+                        "OFF",
+                        "outputStates",
+                        "OFF\nON",
+                        "transitionRules",
+                        "OFF -> ON when value > 0"
+                    ),
+                    operationIndex++
+                ));
+            } else {
+                operations.add(new LifecycleOperation(
+                    "CREATE",
+                    kind,
+                    id,
+                    null,
+                    id,
+                    Map.of(),
+                    operationIndex++
+                ));
+            }
+        }
+
+        Path workspace = tempDir.resolve("native-kinds");
+        LifecycleStore store = new LifecycleStore(workspace);
+        LifecycleQvtEngine engine = new LifecycleQvtEngine();
+        for (LifecycleOperation operation : operations) {
+            LifecycleQvtEngine.Result result =
+                engine.execute(store, List.of(operation));
+            assertTrue(
+                result.successful(),
+                operation.kind() + ": " + result.diagnostic()
+            );
+        }
+        StringBuilder generated = new StringBuilder();
+        try (var files = Files.walk(workspace)) {
+            for (Path file : files
+                .filter(path ->
+                    path.getFileName().toString().equals("definitions.sysml")
+                )
+                .toList()) {
+                generated.append(Files.readString(file)).append('\n');
+            }
+        }
+        String generatedText = generated.toString();
+        for (Map.Entry<String, String> expected
+            : expectedKeywords.entrySet()) {
+            String id = expected.getKey() + "-NATIVE";
+            String name = expected.getKey() + "_NATIVE";
+            assertTrue(
+                generatedText.contains(
+                    expected.getValue() + " <'" + id + "'> " + name + " {"
+                ),
+                expected.getKey() + " should map to "
+                    + expected.getValue()
+            );
+        }
+        for (String kind : List.of(
+            "DOMAIN",
+            "SUBSYSTEM",
+            "COMPONENT",
+            "MODULE",
+            "BUILD_TARGET"
+        )) {
+            String name = kind + "_NATIVE";
+            assertTrue(
+                generatedText.contains(
+                    "part " + name + "_instance : " + name + ";"
+                ),
+                kind + " should have a root part usage"
+            );
+        }
+        assertTrue(generatedText.contains(
+            "end source : Ports::Port;"));
+        assertTrue(generatedText.contains(
+            "end target : Ports::Port;"));
+    }
+
+    @Test
+    void emitsStructuredVerificationContent() throws Exception {
+        Path workspace = tempDir.resolve("verification-content");
+        LifecycleStore store = new LifecycleStore(workspace);
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    operation("CREATE", "DOMAIN", "DOMAIN-SUBJECT"),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-BACKUP",
+                        null,
+                        "BackupDomain",
+                        Map.of(),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "TEST_CASE",
+                        "TC-VERIFICATION",
+                        null,
+                        "Thermal response",
+                        Map.of(
+                            "expected", "HEAT",
+                            "subject", "DOMAIN-SUBJECT"
+                        ),
+                        3
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "VERIFICATION_EVIDENCE",
+                        "VE-VERIFICATION",
+                        null,
+                        "Thermal test result",
+                        Map.of(
+                            "result", "PASS",
+                            "evidence", "reports/thermal-run.json"
+                        ),
+                        4
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "VALIDATION_SCENARIO",
+                        "VAL-VERIFICATION",
+                        null,
+                        "Cold-start validation",
+                        Map.of(
+                            "expected", "nominal",
+                            "subject", "DOMAIN-SUBJECT"
+                        ),
+                        5
+                    )
+                )
+            );
+
+        assertTrue(result.successful(), result.diagnostic());
+        LifecycleQvtEngine.Result testCaseUpdate =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(new LifecycleOperation(
+                    "UPDATE",
+                    "TEST_CASE",
+                    "TC-VERIFICATION",
+                    null,
+                    null,
+                    Map.of("subject", "DOMAIN-BACKUP"),
+                    6
+                ))
+            );
+        assertTrue(testCaseUpdate.successful(), testCaseUpdate.diagnostic());
+        LifecycleQvtEngine.Result evidenceUpdate =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(new LifecycleOperation(
+                    "UPDATE",
+                    "VERIFICATION_EVIDENCE",
+                    "VE-VERIFICATION",
+                    null,
+                    null,
+                    Map.of("evidence", "reports/thermal-run-updated.json"),
+                    7
+                ))
+            );
+        assertTrue(evidenceUpdate.successful(), evidenceUpdate.diagnostic());
+        LifecycleQvtEngine.Result validationUpdate =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(new LifecycleOperation(
+                    "UPDATE",
+                    "VALIDATION_SCENARIO",
+                    "VAL-VERIFICATION",
+                    null,
+                    null,
+                    Map.of("subject", "DOMAIN-BACKUP"),
+                    8
+                ))
+            );
+        assertTrue(
+            validationUpdate.successful(),
+            validationUpdate.diagnostic()
+        );
+
+        String componentVerification = Files.readString(
+            workspace.resolve(
+                "component-verification/definitions.sysml"
+            )
+        );
+        assertTrue(componentVerification.contains(
+            "attribute expectedOutcome : String = \"HEAT\";"));
+        assertTrue(componentVerification.contains(
+            "subject underTest : BackupDomain;"));
+        assertTrue(componentVerification.contains(
+            "verification Thermal_response_usage : Thermal_response {"));
+        assertTrue(componentVerification.contains(
+            "subject underTest = BackupDomain_instance;"));
+        assertFalse(componentVerification.contains("dependency "));
+
+        String systemVerification = Files.readString(
+            workspace.resolve("system-verification/definitions.sysml")
+        );
+        assertTrue(systemVerification.contains(
+            "attribute verdict : VerificationCases::VerdictKind = "
+                + "VerificationCases::VerdictKind::pass;"
+        ));
+        assertTrue(systemVerification.contains(
+            "attribute evidence : String = "
+                + "\"reports/thermal-run-updated.json\";"
+        ));
+        assertTrue(systemVerification.contains(
+            "VerificationCases::VerdictKind::pass;"
+        ));
+
+        String validation = Files.readString(
+            workspace.resolve("system-validation/definitions.sysml")
+        );
+        assertTrue(validation.contains(
+            "verification def <'VAL-VERIFICATION'> "
+                + "Cold_start_validation {"
+        ));
+        assertTrue(validation.contains(
+            "subject underTest : BackupDomain;"
+        ));
+        assertTrue(validation.contains(
+            "attribute expectedOutcome : String = \"nominal\";"
+        ));
+        EObject testCase = activeEntity(
+            store.workspace(),
+            "TC-VERIFICATION"
+        );
+        assertSame(
+            activeEntity(store.workspace(), "DOMAIN-BACKUP"),
+            entityReference(testCase, "subjectRef")
+        );
+        assertSame(
+            activeEntity(store.workspace(), "DOMAIN-BACKUP"),
+            entityReference(
+                activeEntity(store.workspace(), "VAL-VERIFICATION"),
+                "subjectRef"
+            )
+        );
+        assertEquals(
+            "reports/thermal-run-updated.json",
+            entityString(
+                activeEntity(store.workspace(), "VE-VERIFICATION"),
+                "evidence"
+            )
+        );
+    }
+
+    @Test
+    void rejectsUnknownVerificationVerdicts() {
+        Path workspace = tempDir.resolve("invalid-verification-verdict");
+        LifecycleStore store = new LifecycleStore(workspace);
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(new LifecycleOperation(
+                    "CREATE",
+                    "VERIFICATION_EVIDENCE",
+                    "VE-INVALID",
+                    null,
+                    "Invalid evidence",
+                    Map.of("result", "unknown"),
+                    1
+                ))
+            );
+
+        assertFalse(result.successful());
+        assertTrue(result.diagnostic().contains(
+            "Invalid verification verdict for lifecycle element VE-INVALID"
+        ));
+    }
+
+    @Test
+    void rejectsUnknownLifecycleKindsInsteadOfDefaultingToPartDefinitions()
+        throws Exception {
+        Path workspace = tempDir.resolve("unknown-kind");
+        LifecycleStore store = new LifecycleStore(workspace);
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(operation("CREATE", "DOMAIN", "DOMAIN-UNKNOWN"))
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        Path model = workspace.resolve("lifecycle.xmi");
+        String original = Files.readString(model);
+        String invalidKind = original.replace(
+            "kind=\"DOMAIN\"",
+            "kind=\"UNKNOWN_KIND\""
+        );
+        assertFalse(original.equals(invalidKind));
+        Files.writeString(model, invalidKind);
+
+        IllegalArgumentException exception = assertThrows(
+            IllegalArgumentException.class,
+            () -> new LifecycleStore(workspace).writeDerivedFiles(List.of())
+        );
+        assertTrue(exception.getMessage().contains(
+            "No explicit SysML definition mapping for lifecycle kind "
+                + "UNKNOWN_KIND"
+        ));
+    }
+
+    @Test
+    void parsesConnectionLifecycleKind() {
+        LifecycleScript script =
+            new LifecycleScriptParser().parse("""
+script "Connection" {
+create connection CONN-TEST
+}
+""");
+        assertTrue(script.diagnostics().isEmpty(),
+            script.diagnostics().toString());
+        assertEquals("CONNECTION", script.operations().get(0).kind());
     }
 
     @Test
@@ -362,6 +803,172 @@ validate
     }
 
     @Test
+    void preservesDataTypeBaseTypesAcrossCrud() throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("data-type-crud"));
+        LifecycleQvtEngine engine = new LifecycleQvtEngine();
+        LifecycleQvtEngine.Result created = engine.execute(
+            store,
+            List.of(new LifecycleOperation(
+                "CREATE",
+                "DATA_TYPE",
+                "TYPE-TEMP",
+                null,
+                "TemperatureC",
+                Map.of("base_type", "Real"),
+                1
+            ))
+        );
+        assertTrue(created.successful(), created.diagnostic());
+
+        LifecycleQvtEngine.Result updated = engine.execute(
+            store,
+            List.of(new LifecycleOperation(
+                "UPDATE",
+                "DATA_TYPE",
+                "TYPE-TEMP",
+                null,
+                "ThermalValue",
+                Map.of(),
+                2
+            ))
+        );
+        assertTrue(updated.successful(), updated.diagnostic());
+
+        EObject activeDataType = eobjects(store.workspace(), "entities")
+            .stream()
+            .filter(entity ->
+                "DATA_TYPE".equals(entityString(entity, "kind"))
+                    && "TYPE-TEMP".equals(entityString(entity, "id"))
+                    && "active".equals(entityString(entity, "status")))
+            .findFirst()
+            .orElseThrow();
+        assertEquals("Real", entityString(activeDataType, "baseType"));
+        assertTrue(Files.readString(
+            tempDir.resolve(
+                "data-type-crud/subsystem-detailed-design/definitions.sysml"
+            )
+        ).contains(
+            "attribute def <'TYPE-TEMP'> ThermalValue :> Real"
+        ));
+
+        LifecycleQvtEngine.Result deleted = engine.execute(
+            store,
+            List.of(operation("DELETE", "DATA_TYPE", "TYPE-TEMP"))
+        );
+        assertTrue(deleted.successful(), deleted.diagnostic());
+        EObject deletedDataType = eobjects(store.workspace(), "entities")
+            .stream()
+            .filter(entity ->
+                "DATA_TYPE".equals(entityString(entity, "kind"))
+                    && "TYPE-TEMP".equals(entityString(entity, "id"))
+                    && "deleted".equals(entityString(entity, "status")))
+            .findFirst()
+            .orElseThrow();
+        assertEquals("Real", entityString(deletedDataType, "baseType"));
+    }
+
+    @Test
+    void preservesNativeConstraintDefinitionsAcrossCrud() throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("constraint-definitions"));
+        LifecycleQvtEngine engine = new LifecycleQvtEngine();
+        LifecycleOperation create = new LifecycleOperation(
+            "CREATE",
+            "CONSTRAINT",
+            "CNST-MAX-TEMP",
+            null,
+            "Maximum temperature constraint",
+            Map.of(
+                "statement",
+                "The system must keep temperature below the limit.",
+                "constraint",
+                "temperatureC <= 90.0",
+                "constraint_variables",
+                "temperatureC:Real"
+            ),
+            1
+        );
+        LifecycleQvtEngine.Result created =
+            engine.execute(store, List.of(create));
+        assertTrue(created.successful(), created.diagnostic());
+
+        LifecycleQvtEngine.Result updated = engine.execute(
+            store,
+            List.of(new LifecycleOperation(
+                "UPDATE",
+                "CONSTRAINT",
+                "CNST-MAX-TEMP",
+                null,
+                "Updated thermal threshold",
+                Map.of(),
+                2
+            ))
+        );
+        assertTrue(updated.successful(), updated.diagnostic());
+
+        EObject activeConstraint = eobjects(store.workspace(), "entities")
+            .stream()
+            .filter(entity ->
+                "CONSTRAINT".equals(entityString(entity, "kind"))
+                    && "CNST-MAX-TEMP".equals(
+                        entityString(entity, "id"))
+                    && "active".equals(
+                        entityString(entity, "status")))
+            .findFirst()
+            .orElseThrow();
+        assertEquals(
+            "temperatureC <= 90.0",
+            entityString(activeConstraint, "constraintExpression")
+        );
+        assertEquals(
+            "temperatureC:Real",
+            entityString(activeConstraint, "constraintVariables")
+        );
+
+        String definitions = Files.readString(
+            tempDir.resolve(
+                "constraint-definitions/system-requirements/"
+                    + "definitions.sysml"
+            )
+        );
+        assertTrue(definitions.contains(
+            "constraint def <'CNST-MAX-TEMP'> Updated_thermal_threshold"));
+        assertTrue(definitions.contains(
+            "doc /* The system must keep temperature below the limit. */"));
+        assertTrue(definitions.contains("attribute temperatureC : Real;"));
+        assertTrue(definitions.contains(
+            "constraint {\n            temperatureC <= 90.0\n        }"
+        ));
+        assertFalse(definitions.contains(
+            "attribute constraintExpression : String"));
+
+        LifecycleQvtEngine.Result deleted = engine.execute(
+            store,
+            List.of(operation("DELETE", "CONSTRAINT", "CNST-MAX-TEMP"))
+        );
+        assertTrue(deleted.successful(), deleted.diagnostic());
+        EObject deletedConstraint = eobjects(store.workspace(), "entities")
+            .stream()
+            .filter(entity ->
+                "CONSTRAINT".equals(entityString(entity, "kind"))
+                    && "CNST-MAX-TEMP".equals(
+                        entityString(entity, "id"))
+                    && "deleted".equals(
+                        entityString(entity, "status")))
+            .findFirst()
+            .orElseThrow();
+        assertEquals(
+            "temperatureC <= 90.0",
+            entityString(deletedConstraint, "constraintExpression")
+        );
+        assertEquals(
+            "temperatureC:Real",
+            entityString(deletedConstraint, "constraintVariables")
+        );
+    }
+
+    @Test
     void qvtrOwnsMissingPrerequisiteTraceability() throws Exception {
         LifecycleStore store =
             new LifecycleStore(tempDir.resolve("orphan"));
@@ -453,6 +1060,929 @@ validate
             "CONCERN-BMS"));
         assertTrue(result.resultEntityRefs().contains(
             "NEED-BMS"));
+    }
+
+    @Test
+    void rendersPartOwnershipAsNestedUsagesAndDeduplicatesDomainLinks()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("nested-part-ownership"));
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-OWNER",
+                        null,
+                        "Vehicle",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "SUBSYSTEM",
+                        "SUBSYSTEM-CHILD",
+                        null,
+                        "Powertrain",
+                        Map.of("domain", "DOMAIN-OWNER"),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "COMPONENT",
+                        "COMPONENT-CHILD",
+                        "DOMAIN-OWNER",
+                        "DriveUnit",
+                        Map.of(),
+                        3
+                    )
+                )
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        EObject domain = activeEntity(store.workspace(), "DOMAIN-OWNER");
+        EObject subsystem =
+            activeEntity(store.workspace(), "SUBSYSTEM-CHILD");
+        domain.eSet(
+            domain.eClass().getEStructuralFeature("subsystemRefs"),
+            List.of(subsystem)
+        );
+        domain.eSet(
+            domain.eClass().getEStructuralFeature("activityId"),
+            "architecture-domain"
+        );
+        subsystem.eSet(
+            subsystem.eClass().getEStructuralFeature("activityId"),
+            "architecture-subsystem"
+        );
+        EObject component =
+            activeEntity(store.workspace(), "COMPONENT-CHILD");
+        component.eSet(
+            component.eClass().getEStructuralFeature("activityId"),
+            "implementation-detail"
+        );
+        store.save();
+        store.writeDerivedFiles(result.resultEntityRefs());
+
+        String domainDefinition = Files.readString(
+            tempDir.resolve(
+                "nested-part-ownership/architecture-domain/definitions.sysml"
+            )
+        );
+        String subsystemDefinition = Files.readString(
+            tempDir.resolve(
+                "nested-part-ownership/architecture-subsystem/"
+                    + "definitions.sysml"
+            )
+        );
+        String componentDefinition = Files.readString(
+            tempDir.resolve(
+                "nested-part-ownership/implementation-detail/"
+                    + "definitions.sysml"
+            )
+        );
+        assertTrue(domainDefinition.contains(
+            "part def <'DOMAIN-OWNER'> Vehicle {"));
+        assertTrue(subsystemDefinition.contains(
+            "part def <'SUBSYSTEM-CHILD'> Powertrain {"));
+        assertTrue(componentDefinition.contains(
+            "part def <'COMPONENT-CHILD'> DriveUnit {"));
+        String nestedSubsystem =
+            "part Powertrain_instance : Powertrain;";
+        assertTrue(domainDefinition.contains(nestedSubsystem));
+        assertEquals(
+            domainDefinition.indexOf(nestedSubsystem),
+            domainDefinition.lastIndexOf(nestedSubsystem)
+        );
+        assertTrue(domainDefinition.contains(
+            "part DriveUnit_instance : DriveUnit;"));
+        assertTrue(domainDefinition.contains(
+            "part Vehicle_instance : Vehicle;"));
+        assertTrue(subsystemDefinition.contains(
+            "part Powertrain_instance : Powertrain;"));
+        assertTrue(componentDefinition.contains(
+            "part DriveUnit_instance : DriveUnit;"));
+        assertTrue(domainDefinition.contains(
+            "private import 'Lifecycle Architecture Subsystem'::*;"));
+        assertTrue(domainDefinition.contains(
+            "private import 'Lifecycle Implementation Detail'::*;"));
+        String allDefinitions =
+            domainDefinition + subsystemDefinition + componentDefinition;
+        assertFalse(allDefinitions.contains(
+            "dependency SUBSYSTEM-CHILD_domainRef_DOMAIN-OWNER"));
+        assertFalse(allDefinitions.contains(
+            "dependency DOMAIN-OWNER_subsystemRefs_SUBSYSTEM-CHILD"));
+        assertFalse(allDefinitions.contains(
+            "dependency COMPONENT-CHILD_parentRef_DOMAIN-OWNER"));
+    }
+
+    @Test
+    void rejectsDerivationFromNonStakeholderNeed() throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("invalid-derivation"));
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-INVALID",
+                        null,
+                        "Invalid source",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "REQUIREMENT",
+                        "REQ-INVALID",
+                        null,
+                        "Invalid derivation",
+                        Map.of(),
+                        2
+                    )
+                )
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        EObject requirement =
+            activeEntity(store.workspace(), "REQ-INVALID");
+        EObject domain = activeEntity(store.workspace(), "DOMAIN-INVALID");
+        requirement.eSet(
+            requirement.eClass().getEStructuralFeature(
+                "stakeholderNeedRefs"
+            ),
+            List.of(domain)
+        );
+        store.save();
+
+        IllegalStateException failure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(failure.getMessage().contains(
+            "target must be a stakeholder need"));
+    }
+
+    @Test
+    void rejectsSatisfactionOfNonRequirementTarget() throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("invalid-satisfaction"));
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-NON-REQUIREMENT",
+                        null,
+                        "Non-requirement target",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "BEHAVIOR",
+                        "BEHAVIOR-NON-REQUIREMENT",
+                        null,
+                        "Behavior with invalid target",
+                        Map.of(),
+                        2
+                    )
+                )
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        EObject behavior =
+            activeEntity(store.workspace(), "BEHAVIOR-NON-REQUIREMENT");
+        EObject domain = activeEntity(
+            store.workspace(),
+            "DOMAIN-NON-REQUIREMENT"
+        );
+        behavior.eSet(
+            behavior.eClass().getEStructuralFeature("requirementRef"),
+            domain
+        );
+        store.save();
+
+        IllegalStateException failure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(failure.getMessage().contains(
+            "target must be a requirement"));
+    }
+
+    @Test
+    void rejectsConstraintAssociationWithNonRequirementTarget()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(
+                tempDir.resolve("invalid-constraint-association")
+            );
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-NOT-REQUIREMENT",
+                        null,
+                        "Not a requirement",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CONSTRAINT",
+                        "CONSTRAINT-NOT-REQUIREMENT",
+                        null,
+                        "Invalid constraint association",
+                        Map.of(),
+                        2
+                    )
+                )
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        EObject constraint =
+            activeEntity(store.workspace(), "CONSTRAINT-NOT-REQUIREMENT");
+        EObject domain = activeEntity(
+            store.workspace(),
+            "DOMAIN-NOT-REQUIREMENT"
+        );
+        constraint.eSet(
+            constraint.eClass().getEStructuralFeature("requirementRef"),
+            domain
+        );
+        store.save();
+
+        IllegalStateException failure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(failure.getMessage().contains(
+            "target must be a requirement"));
+    }
+
+    @Test
+    void rejectsConopsReferencesWithInvalidTargetKinds()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("invalid-performed-actions"));
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-PERFORMED-ACTION",
+                        null,
+                        "Domain without a concept",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CONCERN",
+                        "CONCERN-PERFORMED-ACTION",
+                        null,
+                        "Not a concept of operations",
+                        Map.of(),
+                        2
+                    )
+                )
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        EObject domain = activeEntity(
+            store.workspace(),
+            "DOMAIN-PERFORMED-ACTION"
+        );
+        EObject concern = activeEntity(
+            store.workspace(),
+            "CONCERN-PERFORMED-ACTION"
+        );
+        domain.eSet(
+            domain.eClass().getEStructuralFeature("conopsRef"),
+            concern
+        );
+        store.save();
+        IllegalStateException conopsFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(conopsFailure.getMessage().contains(
+            "target must be a CONOPS"));
+    }
+
+    @Test
+    void rejectsConcernReferenceToWrongLifecycleKind() throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("invalid-concern-reference"));
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CONOPS",
+                        "CONOPS-NOT-CONCERN",
+                        null,
+                        "Not a concern",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "STAKEHOLDER_NEED",
+                        "NEED-INVALID-CONCERN",
+                        null,
+                        "Invalid concern reference",
+                        Map.of("concern", "CONOPS-NOT-CONCERN"),
+                        2
+                    )
+                )
+            );
+
+        assertFalse(result.successful());
+        assertTrue(result.diagnostic().contains(
+            "target must be a CONCERN"));
+    }
+
+    @Test
+    void rejectsVerificationObjectiveForNonRequirementTarget()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(
+                tempDir.resolve("invalid-verification-objective")
+            );
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-NOT-REQUIREMENT",
+                        null,
+                        "Not a requirement",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "TEST_SUITE",
+                        "SUITE-NOT-REQUIREMENT",
+                        null,
+                        "Invalid test suite",
+                        Map.of(),
+                        2
+                    )
+                )
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        EObject suite =
+            activeEntity(store.workspace(), "SUITE-NOT-REQUIREMENT");
+        EObject domain = activeEntity(
+            store.workspace(),
+            "DOMAIN-NOT-REQUIREMENT"
+        );
+        suite.eSet(
+            suite.eClass().getEStructuralFeature("requirementRef"),
+            domain
+        );
+        store.save();
+
+        IllegalStateException failure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(failure.getMessage().contains(
+            "target must be a requirement"));
+    }
+
+    @Test
+    void rejectsVerificationRelationshipsWithInvalidTargetKinds()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(
+                tempDir.resolve("invalid-verification-relationships")
+            );
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-INVALID-VERIFICATION",
+                        null,
+                        "Invalid verification target",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "TEST_SUITE",
+                        "SUITE-INVALID-VERIFICATION",
+                        null,
+                        "Test suite",
+                        Map.of(),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "TEST_CASE",
+                        "CASE-INVALID-VERIFICATION",
+                        null,
+                        "Test case",
+                        Map.of(),
+                        3
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "VERIFICATION_PLAN",
+                        "PLAN-INVALID-VERIFICATION",
+                        null,
+                        "Verification plan",
+                        Map.of(),
+                        4
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "VERIFICATION_EVIDENCE",
+                        "EVIDENCE-INVALID-VERIFICATION",
+                        null,
+                        "Verification evidence",
+                        Map.of(),
+                        5
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "VALIDATION_SCENARIO",
+                        "SCENARIO-INVALID-VERIFICATION",
+                        null,
+                        "Validation scenario",
+                        Map.of(),
+                        6
+                    )
+                )
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        EObject domain = activeEntity(
+            store.workspace(),
+            "DOMAIN-INVALID-VERIFICATION"
+        );
+        EObject testCase = activeEntity(
+            store.workspace(),
+            "CASE-INVALID-VERIFICATION"
+        );
+        EObject evidence = activeEntity(
+            store.workspace(),
+            "EVIDENCE-INVALID-VERIFICATION"
+        );
+        EObject scenario = activeEntity(
+            store.workspace(),
+            "SCENARIO-INVALID-VERIFICATION"
+        );
+
+        testCase.eSet(
+            testCase.eClass().getEStructuralFeature("testSuiteRef"),
+            domain
+        );
+        store.save();
+        IllegalStateException hierarchyFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(hierarchyFailure.getMessage().contains(
+            "target must be a TEST_SUITE"));
+
+        testCase.eSet(
+            testCase.eClass().getEStructuralFeature("testSuiteRef"),
+            null
+        );
+        evidence.eSet(
+            evidence.eClass().getEStructuralFeature("testCaseRef"),
+            domain
+        );
+        store.save();
+        IllegalStateException testCaseEvidenceFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(testCaseEvidenceFailure.getMessage().contains(
+            "target must be a TEST_CASE"));
+
+        evidence.eSet(
+            evidence.eClass().getEStructuralFeature("testCaseRef"),
+            null
+        );
+        evidence.eSet(
+            evidence.eClass().getEStructuralFeature("verificationPlanRef"),
+            domain
+        );
+        store.save();
+        IllegalStateException planEvidenceFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(planEvidenceFailure.getMessage().contains(
+            "target must be a VERIFICATION_PLAN"));
+
+        evidence.eSet(
+            evidence.eClass().getEStructuralFeature("verificationPlanRef"),
+            null
+        );
+        scenario.eSet(
+            scenario.eClass().getEStructuralFeature("conopsRef"),
+            domain
+        );
+        store.save();
+        IllegalStateException conopsFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(conopsFailure.getMessage().contains(
+            "target must be a CONOPS"));
+    }
+
+    @Test
+    void rejectsPortAndConnectionRelationshipsWithInvalidTargetKinds()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(
+                tempDir.resolve("invalid-port-connections")
+            );
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-PORT-OWNER",
+                        null,
+                        "Port owner",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-PORT-WRONG",
+                        null,
+                        "Wrong endpoint",
+                        Map.of(),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "PORT",
+                        "PORT-OWNER",
+                        "DOMAIN-PORT-OWNER",
+                        "Port",
+                        Map.of(),
+                        3
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "PORT",
+                        "PORT-OTHER",
+                        "DOMAIN-PORT-WRONG",
+                        "Other port",
+                        Map.of(),
+                        4
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "PORT",
+                        "PORT-INVALID-OWNER",
+                        null,
+                        "Port with invalid owner",
+                        Map.of(),
+                        5
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "INTERFACE",
+                        "INTERFACE-INVALID-END",
+                        null,
+                        "Interface with invalid end",
+                        Map.of(),
+                        6
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CONNECTION",
+                        "CONNECTION-INVALID-END",
+                        null,
+                        "Connection with invalid end",
+                        Map.of(),
+                        7
+                    )
+                )
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        EObject ownerPort = activeEntity(store.workspace(), "PORT-OWNER");
+        EObject otherPort = activeEntity(store.workspace(), "PORT-OTHER");
+        EObject invalidOwnerPort =
+            activeEntity(store.workspace(), "PORT-INVALID-OWNER");
+        EObject wrongEndpoint = activeEntity(
+            store.workspace(),
+            "DOMAIN-PORT-WRONG"
+        );
+        EObject interfaceEntity =
+            activeEntity(store.workspace(), "INTERFACE-INVALID-END");
+        EObject connection =
+            activeEntity(store.workspace(), "CONNECTION-INVALID-END");
+
+        invalidOwnerPort.eSet(
+            invalidOwnerPort.eClass().getEStructuralFeature("parentRef"),
+            ownerPort
+        );
+        store.save();
+        IllegalStateException ownerFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(ownerFailure.getMessage().contains(
+            "target must be a part definition"));
+
+        invalidOwnerPort.eSet(
+            invalidOwnerPort.eClass().getEStructuralFeature("parentRef"),
+            null
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("sourcePortRef"),
+            wrongEndpoint
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("targetPortRef"),
+            ownerPort
+        );
+        store.save();
+        IllegalStateException connectionEndpointFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(connectionEndpointFailure.getMessage().contains(
+            "target must be a PORT"));
+
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("sourcePortRef"),
+            null
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("targetPortRef"),
+            null
+        );
+        interfaceEntity.eSet(
+            interfaceEntity.eClass().getEStructuralFeature("sourcePortRef"),
+            wrongEndpoint
+        );
+        interfaceEntity.eSet(
+            interfaceEntity.eClass().getEStructuralFeature("targetPortRef"),
+            ownerPort
+        );
+        store.save();
+        IllegalStateException interfaceEndpointFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(interfaceEndpointFailure.getMessage().contains(
+            "target must be a PORT"));
+
+        interfaceEntity.eSet(
+            interfaceEntity.eClass().getEStructuralFeature("sourcePortRef"),
+            null
+        );
+        interfaceEntity.eSet(
+            interfaceEntity.eClass().getEStructuralFeature("targetPortRef"),
+            null
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("sourcePortRef"),
+            ownerPort
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("targetPortRef"),
+            ownerPort
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("interfaceRef"),
+            wrongEndpoint
+        );
+        store.save();
+        IllegalStateException interfaceTypeFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(interfaceTypeFailure.getMessage().contains(
+            "target must be an INTERFACE"));
+
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("interfaceRef"),
+            null
+        );
+        interfaceEntity.eSet(
+            interfaceEntity.eClass().getEStructuralFeature("sourcePortRef"),
+            ownerPort
+        );
+        interfaceEntity.eSet(
+            interfaceEntity.eClass().getEStructuralFeature("targetPortRef"),
+            otherPort
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("sourcePortRef"),
+            ownerPort
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("targetPortRef"),
+            ownerPort
+        );
+        connection.eSet(
+            connection.eClass().getEStructuralFeature("interfaceRef"),
+            interfaceEntity
+        );
+        store.save();
+        IllegalStateException mismatchedInterfaceFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(mismatchedInterfaceFailure.getMessage().contains(
+            "endpoint ports must match the interface's typed ends"));
+    }
+
+    @Test
+    void rejectsAllocationImplementationAndReleaseLinksWithoutEndpoints()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(
+                tempDir.resolve("invalid-native-allocations")
+            );
+        LifecycleQvtEngine.Result result =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-NATIVE-LINKS",
+                        null,
+                        "Domain",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "ALLOCATION",
+                        "ALLOCATION-NATIVE-LINKS",
+                        null,
+                        "Allocation",
+                        Map.of(),
+                        2
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "BUILD_TARGET",
+                        "BUILD-TARGET-NATIVE-LINKS",
+                        null,
+                        "Build target",
+                        Map.of(),
+                        3
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "RELEASE",
+                        "RELEASE-NATIVE-LINKS",
+                        null,
+                        "Release",
+                        Map.of(),
+                        4
+                    )
+                )
+            );
+        assertTrue(result.successful(), result.diagnostic());
+
+        EObject domain = activeEntity(
+            store.workspace(),
+            "DOMAIN-NATIVE-LINKS"
+        );
+        EObject allocation = activeEntity(
+            store.workspace(),
+            "ALLOCATION-NATIVE-LINKS"
+        );
+        EObject buildTarget = activeEntity(
+            store.workspace(),
+            "BUILD-TARGET-NATIVE-LINKS"
+        );
+        EObject release = activeEntity(
+            store.workspace(),
+            "RELEASE-NATIVE-LINKS"
+        );
+
+        buildTarget.eSet(
+            buildTarget.eClass().getEStructuralFeature(
+                "cppImplementationRef"
+            ),
+            domain
+        );
+        store.save();
+        IllegalStateException implementationFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(implementationFailure.getMessage().contains(
+            "target must be a CPP_IMPLEMENTATION"));
+
+        buildTarget.eSet(
+            buildTarget.eClass().getEStructuralFeature(
+                "cppImplementationRef"
+            ),
+            null
+        );
+        domain.eSet(
+            domain.eClass().getEStructuralFeature("allocationRef"),
+            domain
+        );
+        store.save();
+        IllegalStateException allocationTargetFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(allocationTargetFailure.getMessage().contains(
+            "target must be an ALLOCATION"));
+
+        domain.eSet(
+            domain.eClass().getEStructuralFeature("allocationRef"),
+            allocation
+        );
+        store.save();
+        IllegalStateException domainEndpointFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(domainEndpointFailure.getMessage().contains(
+            "action endpoint is required"));
+
+        domain.eSet(
+            domain.eClass().getEStructuralFeature("allocationRef"),
+            null
+        );
+        buildTarget.eSet(
+            buildTarget.eClass().getEStructuralFeature("allocationRef"),
+            allocation
+        );
+        store.save();
+        IllegalStateException implementationEndpointFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(implementationEndpointFailure.getMessage().contains(
+            "action endpoint is required"));
+
+        buildTarget.eSet(
+            buildTarget.eClass().getEStructuralFeature("allocationRef"),
+            null
+        );
+        release.eSet(
+            release.eClass().getEStructuralFeature("buildTargetRef"),
+            domain
+        );
+        store.save();
+        IllegalStateException buildTargetFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(buildTargetFailure.getMessage().contains(
+            "target must be a BUILD_TARGET"));
+
+        release.eSet(
+            release.eClass().getEStructuralFeature("buildTargetRef"),
+            null
+        );
+        release.eSet(
+            release.eClass().getEStructuralFeature("deploymentRef"),
+            domain
+        );
+        store.save();
+        IllegalStateException deploymentFailure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(result.resultEntityRefs())
+        );
+        assertTrue(deploymentFailure.getMessage().contains(
+            "target must be a DEPLOYMENT"));
     }
 
     @Test
@@ -635,21 +2165,32 @@ validate
         assertTrue(requirements.contains(
             "private import 'Lifecycle Stakeholder Needs'::*;"));
         assertTrue(requirements.contains(
+            "private import RequirementDerivation::*;"));
+        assertTrue(requirements.contains(
+            "metadata <'REQ-TEMP-RANGE_conopsRef_CONOPS-BMS-THERMAL'>"));
+        assertTrue(requirements.contains(
+            " : LifecycleOperationalContext about "));
+        assertFalse(requirements.contains(
             "dependency REQ_TEMP_RANGE_conopsRef_CONOPS_BMS_THERMAL"));
         assertTrue(requirements.contains(
+            "end #original ::> Battery_safe_operating_range_usage;"));
+        assertTrue(requirements.contains(
+            "end #derive ::> Battery_temperature_range_usage;"));
+        assertTrue(requirements.contains(
+            "end #original ::> Sensor_fault_safe_off_usage;"));
+        assertTrue(requirements.contains(
+            "end #derive ::> "
+                + "Sensor_fault_safe_off_REQ_SENSOR_FAULT_usage;"));
+        assertFalse(requirements.contains(
             "dependency REQ_TEMP_RANGE_stakeholderNeedRefs_"
                 + "NEED_BMS_SAFETY"));
-        assertTrue(requirements.contains(
-            "from Battery_temperature_range "
-                + "to Battery_safe_operating_range;"));
-        assertTrue(requirements.contains(
+        assertFalse(requirements.contains(
             "dependency REQ_SENSOR_FAULT_stakeholderNeedRefs_"
                 + "NEED_BMS_SENSOR_FAULT"));
         assertTrue(requirements.contains(
-            "from Sensor_fault_safe_off_REQ_SENSOR_FAULT "
-                + "to Sensor_fault_safe_off;"));
+            "subject domainSubject_DOMAIN_BMS : "));
         assertTrue(requirements.contains(
-            "from Battery_temperature_range to "));
+            " : LifecycleRequirementSubsystemSubject about "));
         assertTrue(requirements.contains(
             "attribute temperatureC : Real;"));
         assertTrue(requirements.contains(
@@ -672,8 +2213,12 @@ validate
             "state def <'SM-GEN-HEATER-COMMAND'> "
                 + "SM_GEN_HEATER_COMMAND"));
         assertTrue(softwareImplementation.contains(
-            "dependency SM_GEN_HEATER_COMMAND_behaviorRef_"
-                + "BEH_HEATER_CONTROL"));
+            "metadata def LifecycleStateMachineBehaviorReference;"));
+        assertTrue(softwareImplementation.contains(
+            "SM-GEN-HEATER-COMMAND_behaviorRef_BEH-HEATER-CONTROL"));
+        assertFalse(softwareImplementation.contains(
+            "dependency SM_GEN_HEATER_COMMAND_entrypointRef_"
+                + "ENTRY_GENERATE_HEATER_COMMAND"));
         assertFalse(
             softwareImplementation.contains("attribute entrypointRef"));
         assertTrue(softwareImplementation.contains(
@@ -808,6 +2353,57 @@ validate
         assertTrue(eobjects(store.workspace(), "entities").isEmpty());
         assertFalse(Files.exists(
             tempDir.resolve("unknown-reference/lifecycle.xmi")
+        ));
+    }
+
+    @Test
+    void rejectsUnmappedLifecycleRelationshipsWithEndpointDiagnostic()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("unmapped-reference"));
+        LifecycleQvtEngine.Result generated =
+            new LifecycleQvtEngine().execute(
+                store,
+                List.of(
+                    new LifecycleOperation(
+                        "CREATE",
+                        "CONCERN",
+                        "CONCERN-UNMAPPED",
+                        null,
+                        "Unsupported relationship source",
+                        Map.of(),
+                        1
+                    ),
+                    new LifecycleOperation(
+                        "CREATE",
+                        "DOMAIN",
+                        "DOMAIN-UNMAPPED",
+                        null,
+                        "Unsupported relationship target",
+                        Map.of(),
+                        2
+                    )
+                )
+            );
+        assertTrue(generated.successful(), generated.diagnostic());
+
+        EObject concern =
+            activeEntity(store.workspace(), "CONCERN-UNMAPPED");
+        EObject domain = activeEntity(store.workspace(), "DOMAIN-UNMAPPED");
+        concern.eSet(
+            concern.eClass().getEStructuralFeature("requirementRef"),
+            domain
+        );
+
+        IllegalStateException failure = assertThrows(
+            IllegalStateException.class,
+            () -> store.writeDerivedFiles(generated.resultEntityRefs())
+        );
+        assertTrue(failure.getMessage().contains(
+            "CONCERN-UNMAPPED.requirementRef -> DOMAIN-UNMAPPED"
+        ));
+        assertTrue(failure.getMessage().contains(
+            "no native mapping is defined"
         ));
     }
 

@@ -80,8 +80,10 @@ public final class LifecycleQvtProgram {
         put(properties, "constraint_variables",
             string(request, "constraintVariables"));
         put(properties, "language", string(request, "language"));
+        put(properties, "base_type", string(request, "baseType"));
         put(properties, "expected", string(request, "expected"));
         put(properties, "result", string(request, "result"));
+        put(properties, "evidence", string(request, "evidence"));
 
         EObject entity = reference(request, "entity");
         if (entity != null) {
@@ -90,7 +92,11 @@ public final class LifecycleQvtProgram {
                 string(entity, "constraintExpression"));
             putIfAbsent(properties, "constraint_variables",
                 string(entity, "constraintVariables"));
+            putIfAbsent(properties, "base_type",
+                string(entity, "baseType"));
             putIfAbsent(properties, "language", string(entity, "language"));
+            putIfAbsent(properties, "evidence",
+                string(entity, "evidence"));
         }
 
         return new LifecycleOperation(
