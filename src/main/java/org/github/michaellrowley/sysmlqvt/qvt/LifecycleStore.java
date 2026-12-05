@@ -2926,6 +2926,10 @@ public final class LifecycleStore {
         } else if ("StateMachine".equals(source.eClass().getName())
             && "entrypointRef".equals(featureName)) {
             targetKind = "ENTRYPOINT";
+        } else if (("TEST_SUITE".equals(string(source, "kind"))
+                || "TEST_CASE".equals(string(source, "kind")))
+            && "entrypointRef".equals(featureName)) {
+            targetKind = "ENTRYPOINT";
         } else if ("VALIDATION_SCENARIO".equals(string(source, "kind"))
             && "conopsRef".equals(featureName)) {
             targetKind = "CONOPS";
@@ -2974,7 +2978,8 @@ public final class LifecycleStore {
         if (!"requirementRef".equals(featureName)
             || !("TEST_SUITE".equals(sourceKind)
                 || "TEST_CASE".equals(sourceKind)
-                || "VERIFICATION_PLAN".equals(sourceKind))) {
+                || "VERIFICATION_PLAN".equals(sourceKind)
+                || "VALIDATION_SCENARIO".equals(sourceKind))) {
             return null;
         }
         if (!"REQUIREMENT".equals(string(target, "kind"))) {

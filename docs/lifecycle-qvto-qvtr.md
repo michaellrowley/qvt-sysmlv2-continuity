@@ -148,6 +148,7 @@ being emitted as generic dependencies.
 ## SysML performed actions
 
 `DOMAIN.conopsRef`, `SUBSYSTEM.conopsRef`, `ENTRYPOINT.behaviorRef`,
+`TEST_SUITE.entrypointRef`, `TEST_CASE.entrypointRef`,
 `VALIDATION_SCENARIO.conopsRef`, and `StateMachine.entrypointRef` generate
 typed `perform action` usages inside the owning `part def`, `action def`,
 `verification def`, or `state def`, respectively. The owner package imports
@@ -192,8 +193,9 @@ wrong target kinds are rejected rather than emitted as generic dependencies.
 
 ## SysML verification objectives
 
-`TEST_SUITE.requirementRef`, `TEST_CASE.requirementRef`, and
-`VERIFICATION_PLAN.requirementRef` generate an `objective` containing
+`TEST_SUITE.requirementRef`, `TEST_CASE.requirementRef`,
+`VERIFICATION_PLAN.requirementRef`, and `VALIDATION_SCENARIO.requirementRef`
+generate an `objective` containing
 `verify requirement : <RequirementDefinition>;` inside the corresponding
 verification definition. The requirement's activity package is imported when
 needed, and non-requirement targets are rejected.
@@ -205,7 +207,7 @@ verification usage. `VERIFICATION_EVIDENCE.verificationPlanRef` and
 `about` target is the corresponding verification usage; cross-package
 references import the package that owns the target usage. Since SysML
 verification objectives are requirement-based, a validation scenario's
-`conopsRef` is represented as a performed action rather than a `verify action`
+`conopsRef` is represented as a performed action alongside its requirement
 objective. Invalid target kinds are rejected instead of becoming generic
 dependencies.
 

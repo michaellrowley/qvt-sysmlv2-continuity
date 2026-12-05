@@ -18,6 +18,7 @@ mapping LifecycleRequest::createValidationScenario() : LifecycleEntity {
   activityId := 'system-validation';
   name := self.name;
   conopsRef := self.conopsRef;
+  requirementRef := self.requirementRef;
   subjectRef := self.subjectRef;
   expected := self.expected;
   status := 'active';
@@ -31,6 +32,10 @@ mapping LifecycleEntity::readConopsEntity() : LifecycleEntity {
   name := self.name;
   stakeholderNeedRefs := self.stakeholderNeedRefs;
   conopsRef := self.conopsRef;
+  requirementRef :=
+    if self.kind = 'VALIDATION_SCENARIO'
+    then self.requirementRef
+    else null endif;
   subjectRef := self.subjectRef;
   expected := self.expected;
   status := self.status;
@@ -52,6 +57,12 @@ mapping LifecycleEntity::updateConopsEntity(
     if txn.conopsRef = null
     then self.conopsRef
     else txn.conopsRef endif;
+  requirementRef :=
+    if self.kind = 'VALIDATION_SCENARIO' then
+      if txn.requirementRef = null
+      then self.requirementRef
+      else txn.requirementRef endif
+    else null endif;
   subjectRef :=
     if txn.subjectRef = null
     then self.subjectRef
@@ -71,6 +82,10 @@ mapping LifecycleEntity::deleteConopsEntity() : LifecycleEntity {
   name := self.name;
   stakeholderNeedRefs := self.stakeholderNeedRefs;
   conopsRef := self.conopsRef;
+  requirementRef :=
+    if self.kind = 'VALIDATION_SCENARIO'
+    then self.requirementRef
+    else null endif;
   subjectRef := self.subjectRef;
   expected := self.expected;
   status := 'deleted';
