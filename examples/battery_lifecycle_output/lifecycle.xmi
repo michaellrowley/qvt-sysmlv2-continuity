@@ -3,20 +3,13 @@
   <entities id="CONCERN-BMS-SAFETY" kind="CONCERN" activityId="stakeholder-needs" name="Battery thermal safety" status="active" revision="1"/>
   <entities id="NEED-BMS-SAFETY" kind="STAKEHOLDER_NEED" activityId="stakeholder-needs" name="Battery safe operating range" status="active" revision="1" concernRef="//@entities.0"/>
   <entities id="NEED-BMS-SENSOR-FAULT" kind="STAKEHOLDER_NEED" activityId="stakeholder-needs" name="Sensor fault safe-off" status="active" revision="1" concernRef="//@entities.0"/>
-  <entities id="CONOPS-BMS-THERMAL" kind="CONOPS" activityId="concept-of-operations" name="Battery thermal control operations" status="active" revision="1">
-    <stakeholderNeedRefs href="#//@entities.1"/>
-    <stakeholderNeedRefs href="#//@entities.2"/>
-  </entities>
+  <entities id="CONOPS-BMS-THERMAL" kind="CONOPS" activityId="concept-of-operations" name="Battery thermal control operations" status="active" revision="1" stakeholderNeedRefs="//@entities.1 //@entities.2"/>
   <entities id="DOMAIN-BMS" kind="DOMAIN" activityId="system-architecture" name="Battery Management System" status="active" revision="1" conopsRef="//@entities.3"/>
   <entities id="SUB-THERMAL" kind="SUBSYSTEM" activityId="system-architecture" name="Battery Thermal Control" status="active" revision="1" domainRef="//@entities.4"/>
-  <entities xsi:type="lifecycle:Requirement" id="REQ-TEMP-RANGE" kind="REQUIREMENT" activityId="system-requirements" name="Battery temperature range" status="active" revision="1" conopsRef="//@entities.3" domainRef="//@entities.4" statement="Keep battery temperature between 20 C and 30 C." constraintExpression="temperatureC >= 20.0 and temperatureC &lt;= 30.0" constraintVariables="temperatureC:Real">
-    <stakeholderNeedRefs href="#//@entities.1"/>
-  </entities>
-  <entities xsi:type="lifecycle:Requirement" id="REQ-SENSOR-FAULT" kind="REQUIREMENT" activityId="system-requirements" name="Sensor fault safe-off" status="active" revision="1" conopsRef="//@entities.3" domainRef="//@entities.4" statement="Enter safe-off when a temperature sensor fault is detected." constraintExpression="not sensorValid implies heaterCommand == &quot;SAFE_OFF&quot;" constraintVariables="sensorValid:Boolean,heaterCommand:String">
-    <stakeholderNeedRefs href="#//@entities.2"/>
-  </entities>
-  <entities id="BEH-HEATER-CONTROL" kind="BEHAVIOR" activityId="subsystem-detailed-design" name="Heater state behavior" status="active" revision="1" requirementRef="//@entities.6"/>
-  <entities id="ENTRY-GENERATE-HEATER-COMMAND" kind="ENTRYPOINT" activityId="software-detailed-design" name="generate_heater_command" status="active" revision="1" requirementRef="//@entities.6" behaviorRef="//@entities.8" signature="generate_heater_command(temperatureC: Real, sensorValid: Boolean): HeaterCommand"/>
+  <entities xsi:type="lifecycle:Requirement" id="REQ-TEMP-RANGE" kind="REQUIREMENT" activityId="system-requirements" name="Battery temperature range" status="active" revision="1" conopsRef="//@entities.3" stakeholderNeedRefs="//@entities.1" domainRef="//@entities.4" subsystemRefs="//@entities.5" statement="Keep battery temperature between 20 C and 30 C." constraintExpression="temperatureC >= 20.0 and temperatureC &lt;= 30.0" constraintVariables="temperatureC:Real"/>
+  <entities xsi:type="lifecycle:Requirement" id="REQ-SENSOR-FAULT" kind="REQUIREMENT" activityId="system-requirements" name="Sensor fault safe-off" status="active" revision="1" conopsRef="//@entities.3" stakeholderNeedRefs="//@entities.2" domainRef="//@entities.4" subsystemRefs="//@entities.5" statement="Enter safe-off when a temperature sensor fault is detected." constraintExpression="not sensorValid implies heaterCommand == &quot;SAFE_OFF&quot;" constraintVariables="sensorValid:Boolean,heaterCommand:String"/>
+  <entities id="BEH-HEATER-CONTROL" kind="BEHAVIOR" activityId="subsystem-detailed-design" name="Heater state behavior" status="active" revision="1" subsystemRefs="//@entities.5" requirementRef="//@entities.6"/>
+  <entities id="ENTRY-GENERATE-HEATER-COMMAND" kind="ENTRYPOINT" activityId="software-detailed-design" name="generate_heater_command" status="active" revision="1" subsystemRefs="//@entities.5" requirementRef="//@entities.6" behaviorRef="//@entities.8" signature="generate_heater_command(temperatureC: Real, sensorValid: Boolean): HeaterCommand"/>
   <entities xsi:type="lifecycle:StateMachine" id="SM-GEN-HEATER-COMMAND" kind="CPP_IMPLEMENTATION" activityId="software-implementation" status="active" revision="1" entrypointRef="//@entities.9" language="c++20" functionName="generate_heater_command" outputType="HeaterCommand" initialState="//@entities.10/@states.3">
     <inputs name="temperatureC" type="Real"/>
     <inputs name="sensorValid" type="Boolean"/>
@@ -47,7 +40,9 @@
   <entities id="VAL-BMS-COLD-START" kind="VALIDATION_SCENARIO" activityId="system-validation" name="Cold-start validation" status="active" revision="1" conopsRef="//@entities.3"/>
   <entities id="RELEASE-BMS-THERMAL" kind="RELEASE" activityId="release" name="Battery Thermal v1" status="active" revision="1" buildTargetRef="//@entities.11"/>
   <entities id="BASELINE-BMS-THERMAL" kind="BASELINE" activityId="release" name="Battery thermal baseline" status="active" revision="1" conopsRef="//@entities.3" requirementRef="//@entities.6" releaseRef="//@entities.18"/>
-  <operations operator="CREATE" kind="BASELINE" id="BASELINE-BMS-THERMAL" name="Battery thermal baseline" conopsRef="//@entities.3" requirementRef="//@entities.6" releaseRef="//@entities.18"/>
+  <operations operator="CREATE" kind="BASELINE" id="BASELINE-BMS-THERMAL" name="Battery thermal baseline" conopsRef="//@entities.3" requirementRef="//@entities.6" releaseRef="//@entities.18">
+    <entity id="BASELINE-BMS-THERMAL" kind="BASELINE" name="Battery thermal baseline" status="active" revision="1"/>
+  </operations>
   <cppArtifacts id="SM-GEN-HEATER-COMMAND" entrypointRef="//@entities.9" language="c++20" functionName="generate_heater_command" outputType="HeaterCommand" stateMachine="//@entities.10"/>
   <result success="true" diagnostic=""/>
 </lifecycle:LifecycleWorkspace>

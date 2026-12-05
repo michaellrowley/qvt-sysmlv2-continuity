@@ -1,6 +1,8 @@
 package 'Lifecycle Software Detailed Design' {
     private import ScalarValues::*;
 
+    private import 'Lifecycle Software Implementation'::*;
+
     private import 'Lifecycle System Requirements'::*;
 
     private import 'Lifecycle Subsystem Detailed Design'::*;
@@ -8,13 +10,14 @@ package 'Lifecycle Software Detailed Design' {
     action def <'ENTRY-GENERATE-HEATER-COMMAND'> generate_heater_command {
         doc /* generate_heater_command */
         attribute revision : Integer = 1;
-        attribute signature : String = "generate_heater_command(temperatureC: Real, sensorValid: Boolean): HeaterCommand";
+        in attribute temperatureC : Real;
+        in attribute sensorValid : Boolean;
+        out attribute result : HeaterCommand;
         attribute status : String = "active";
+        perform action Heater_state_behavior_performed : Heater_state_behavior;
     }
 
-    dependency ENTRY_GENERATE_HEATER_COMMAND_requirementRef_REQ_TEMP_RANGE
-        from generate_heater_command to Battery_temperature_range;
+    action generate_heater_command_usage : generate_heater_command;
 
-    dependency ENTRY_GENERATE_HEATER_COMMAND_behaviorRef_BEH_HEATER_CONTROL
-        from generate_heater_command to Heater_state_behavior;
+    satisfy requirement ENTRY_GENERATE_HEATER_COMMAND_satisfies_REQ_TEMP_RANGE : Battery_temperature_range by generate_heater_command_usage;
 }

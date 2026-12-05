@@ -26,6 +26,7 @@ mapping LifecycleRequest::implementStateMachine() : StateMachine {
   language := self.language;
   functionName := self.functionName;
   outputType := self.outputType;
+  outputTypeRef := self.outputTypeRef;
   initialState := self.entity.oclAsType(StateMachine)
     .initialState.map copyStateMachineState();
   fallbackState := self.entity.oclAsType(StateMachine)
@@ -46,6 +47,7 @@ mapping LifecycleRequest::createBuildTarget() : LifecycleEntity {
   activityId := 'software-implementation';
   name := self.name;
   cppImplementationRef := self.cppImplementationRef;
+  allocationRef := self.allocationRef;
   status := 'active';
   revision := 1;
 }
@@ -57,10 +59,12 @@ mapping LifecycleEntity::readImplementationEntity() : LifecycleEntity {
   name := self.name;
   entrypointRef := self.entrypointRef;
   cppImplementationRef := self.cppImplementationRef;
+  allocationRef := self.allocationRef;
   signature := self.signature;
   language := self.language;
   functionName := self.functionName;
   outputType := self.outputType;
+  outputTypeRef := self.outputTypeRef;
   status := self.status;
   revision := self.revision;
 }
@@ -80,6 +84,10 @@ mapping LifecycleEntity::updateImplementationEntity(
     if txn.cppImplementationRef = null
     then self.cppImplementationRef
     else txn.cppImplementationRef endif;
+  allocationRef :=
+    if txn.allocationRef = null
+    then self.allocationRef
+    else txn.allocationRef endif;
   signature :=
     if txn.signature = null
     then self.signature
@@ -96,6 +104,10 @@ mapping LifecycleEntity::updateImplementationEntity(
     if txn.outputType = null
     then self.outputType
     else txn.outputType endif;
+  outputTypeRef :=
+    if txn.outputTypeRef = null
+    then self.outputTypeRef
+    else txn.outputTypeRef endif;
   status := 'active';
   revision := self.revision + 1;
 }
@@ -123,6 +135,10 @@ mapping StateMachine::updateStateMachineEntity(
     if txn.outputType = null
     then self.outputType
     else txn.outputType endif;
+  outputTypeRef :=
+    if txn.outputTypeRef = null
+    then self.outputTypeRef
+    else txn.outputTypeRef endif;
   initialState :=
     if txn.entity = null
       or txn.entity.oclAsType(StateMachine).initialState = null
@@ -163,6 +179,7 @@ mapping StateMachine::deleteStateMachineEntity() : StateMachine {
   language := self.language;
   functionName := self.functionName;
   outputType := self.outputType;
+  outputTypeRef := self.outputTypeRef;
   initialState := self.initialState.map copyStateMachineState();
   fallbackState := self.fallbackState.map copyStateMachineState();
   inputs += self.inputs->map copyStateMachineInput();
@@ -179,10 +196,12 @@ mapping LifecycleEntity::deleteImplementationEntity() : LifecycleEntity {
   name := self.name;
   entrypointRef := self.entrypointRef;
   cppImplementationRef := self.cppImplementationRef;
+  allocationRef := self.allocationRef;
   signature := self.signature;
   language := self.language;
   functionName := self.functionName;
   outputType := self.outputType;
+  outputTypeRef := self.outputTypeRef;
   status := 'deleted';
   revision := self.revision + 1;
 }

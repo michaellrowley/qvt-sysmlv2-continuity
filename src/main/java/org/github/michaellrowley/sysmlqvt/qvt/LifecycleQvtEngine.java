@@ -18,19 +18,27 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class LifecycleQvtEngine {
     private static final Map<String, String> REQUEST_REFERENCE_PROPERTIES =
         Map.ofEntries(
             Map.entry("concernRef", "concern"),
             Map.entry("conopsRef", "conops"),
+            Map.entry("sourcePortRef", "source_port"),
+            Map.entry("targetPortRef", "target_port"),
+            Map.entry("interfaceRef", "interface"),
             Map.entry("stakeholderNeedRefs", "stakeholder_needs"),
             Map.entry("domainRef", "domain"),
             Map.entry("subsystemRef", "subsystem"),
             Map.entry("requirementRef", "requirement"),
+            Map.entry("subjectRef", "subject"),
+            Map.entry("baseTypeRef", "base_type_ref"),
+            Map.entry("outputTypeRef", "output_type_ref"),
             Map.entry("behaviorRef", "behavior"),
             Map.entry("entrypointRef", "entrypoint"),
             Map.entry("cppImplementationRef", "cpp_implementation"),
@@ -117,7 +125,7 @@ public final class LifecycleQvtEngine {
             operations.get(0);
         if ("IMPLEMENT_STATE_MACHINE".equals(operation.operator())) {
             try {
-                validateStateMachine(operation);
+                validateStateMachine(operation, store.workspace());
             } catch (IllegalArgumentException exception) {
                 return new Result(
                     false,
@@ -355,10 +363,14 @@ public final class LifecycleQvtEngine {
             operation.property("functionName"));
         set(request, "outputType",
             operation.property("outputType"));
+        set(request, "baseType",
+            operation.property("base_type"));
         set(request, "expected",
             operation.property("expected"));
         set(request, "result",
             operation.property("result"));
+        set(request, "evidence",
+            operation.property("evidence"));
         set(request, "line", operation.line());
         EObject entity = operation.entity();
         if (entity == null
@@ -373,7 +385,10 @@ public final class LifecycleQvtEngine {
         return request;
     }
 
-    private static void validateStateMachine(LifecycleOperation operation) {
+    private static void validateStateMachine(
+        LifecycleOperation operation,
+        EObject workspace
+    ) {
         EObject machine = operation.entity();
         if (machine == null) {
             new CppStateMachineEmitter().generate(
@@ -382,7 +397,12 @@ public final class LifecycleQvtEngine {
                 operation.property("outputType"),
                 operation.property("initialState"),
                 operation.property("functionName"),
-                lines(operation.property("inputParameters")),
+                lines(operation.property("inputParameters")).stream()
+                    .map(input -> resolveCppInputParameter(
+                        workspace,
+                        input
+                    ))
+                    .toList(),
                 lines(operation.property("outputStates")),
                 lines(operation.property("transitionRules"))
             );
@@ -397,6 +417,7 @@ public final class LifecycleQvtEngine {
         List<String> inputs = list(machine, "inputs").stream()
             .map(input -> string(input, "name") + ":"
                 + string(input, "type"))
+            .map(input -> resolveCppInputParameter(workspace, input))
             .toList();
         List<String> states = list(machine, "states").stream()
             .map(state -> string(state, "name"))
@@ -420,6 +441,93 @@ public final class LifecycleQvtEngine {
             states,
             transitions
         );
+    }
+
+    static String resolveCppInputParameter(
+        EObject workspace,
+        String declaration
+    ) {
+        String[] parts = declaration.split(":", -1);
+        if (parts.length != 2) {
+            return declaration;
+        }
+        String type = parts[1].trim();
+        return parts[0].trim() + ":"
+            + resolveCppInputType(workspace, type, new HashSet<>());
+    }
+
+    private static String resolveCppInputType(
+        EObject workspace,
+        String typeName,
+        Set<String> visited
+    ) {
+        String type = typeName == null ? "" : typeName.trim();
+        if ("Real".equals(type) || "Boolean".equals(type)) {
+            return type;
+        }
+        if ("ScalarValues::Real".equals(type)) {
+            return "Real";
+        }
+        if ("ScalarValues::Boolean".equals(type)) {
+            return "Boolean";
+        }
+        if (!visited.add(type)) {
+            throw new IllegalArgumentException(
+                "Cyclic data type base chain: " + type
+            );
+        }
+        EObject dataType = findDataType(workspace, type);
+        if (dataType == null) {
+            return type;
+        }
+
+        EObject baseTypeRef = reference(dataType, "baseTypeRef");
+        if (baseTypeRef != null) {
+            if (!"DATA_TYPE".equals(string(baseTypeRef, "kind"))) {
+                throw new IllegalArgumentException(
+                    "Data type " + string(dataType, "id")
+                        + " references a non-data-type base"
+                );
+            }
+            return resolveCppInputType(
+                workspace,
+                string(baseTypeRef, "name"),
+                visited
+            );
+        }
+        String baseType = string(dataType, "baseType");
+        return baseType == null || baseType.isBlank()
+            ? type
+            : resolveCppInputType(workspace, baseType, visited);
+    }
+
+    private static EObject findDataType(
+        EObject workspace,
+        String typeName
+    ) {
+        EObject match = null;
+        for (EObject entity : list(workspace, "entities")) {
+            if (!"DATA_TYPE".equals(string(entity, "kind"))
+                || !isCurrentEntity(entity)) {
+                continue;
+            }
+            String name = string(entity, "name");
+            String normalizedName = name == null
+                ? ""
+                : name.replaceAll("[^A-Za-z0-9_]", "_");
+            if (!typeName.equals(name)
+                && !typeName.equals(normalizedName)) {
+                continue;
+            }
+            if (match != null) {
+                throw new IllegalArgumentException(
+                    "Ambiguous data type for state machine input: "
+                        + typeName
+                );
+            }
+            match = entity;
+        }
+        return match;
     }
 
     private static EObject createStateMachinePayload(
@@ -1057,6 +1165,7 @@ public final class LifecycleQvtEngine {
             "MODULE",
             "INTERFACE",
             "PORT",
+            "CONNECTION",
             "ALLOCATION"
         ).contains(kind)) {
             return "SystemArchitectureCrud.qvto";

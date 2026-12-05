@@ -8,6 +8,9 @@ mapping LifecycleRequest::createArchitectureEntity() : LifecycleEntity {
   activityId := 'system-architecture';
   parentRef := self.parentRef;
   name := self.name;
+  sourcePortRef := self.sourcePortRef;
+  targetPortRef := self.targetPortRef;
+  interfaceRef := self.interfaceRef;
   domainRef := self.domainRef;
   conopsRef := self.conopsRef;
   allocationRef := self.allocationRef;
@@ -21,6 +24,9 @@ mapping LifecycleEntity::readArchitectureEntity() : LifecycleEntity {
   activityId := self.activityId;
   parentRef := self.parentRef;
   name := self.name;
+  sourcePortRef := self.sourcePortRef;
+  targetPortRef := self.targetPortRef;
+  interfaceRef := self.interfaceRef;
   domainRef := self.domainRef;
   conopsRef := self.conopsRef;
   allocationRef := self.allocationRef;
@@ -39,6 +45,18 @@ mapping LifecycleEntity::updateArchitectureEntity(
     then self.parentRef
     else txn.parentRef endif;
   name := if txn.name = null then self.name else txn.name endif;
+  sourcePortRef :=
+    if txn.sourcePortRef = null
+    then self.sourcePortRef
+    else txn.sourcePortRef endif;
+  targetPortRef :=
+    if txn.targetPortRef = null
+    then self.targetPortRef
+    else txn.targetPortRef endif;
+  interfaceRef :=
+    if txn.interfaceRef = null
+    then self.interfaceRef
+    else txn.interfaceRef endif;
   domainRef :=
     if txn.domainRef = null
     then self.domainRef
@@ -61,6 +79,9 @@ mapping LifecycleEntity::deleteArchitectureEntity() : LifecycleEntity {
   activityId := self.activityId;
   parentRef := self.parentRef;
   name := self.name;
+  sourcePortRef := self.sourcePortRef;
+  targetPortRef := self.targetPortRef;
+  interfaceRef := self.interfaceRef;
   domainRef := self.domainRef;
   conopsRef := self.conopsRef;
   allocationRef := self.allocationRef;

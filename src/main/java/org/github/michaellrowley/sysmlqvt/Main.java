@@ -473,6 +473,7 @@ public final class Main {
             case "constraint" -> "CONSTRAINT";
             case "interface" -> "INTERFACE";
             case "port" -> "PORT";
+            case "connection" -> "CONNECTION";
             case "behavior" -> "BEHAVIOR";
             case "entrypoint" -> "ENTRYPOINT";
             case "data_type", "datatype" -> "DATA_TYPE";

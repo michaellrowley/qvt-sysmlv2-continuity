@@ -112,10 +112,16 @@ public final class LifecycleEcoreMetamodel {
         string(entity, "updatedAt");
         reference(entity, "concernRef", entity, false, 1);
         reference(entity, "conopsRef", entity, false, 1);
+        reference(entity, "sourcePortRef", entity, false, 1);
+        reference(entity, "targetPortRef", entity, false, 1);
+        reference(entity, "interfaceRef", entity, false, 1);
         reference(entity, "stakeholderNeedRefs", entity, false);
         reference(entity, "domainRef", entity, false, 1);
         reference(entity, "subsystemRefs", entity, false);
         reference(entity, "requirementRef", entity, false, 1);
+        reference(entity, "subjectRef", entity, false, 1);
+        reference(entity, "baseTypeRef", entity, false, 1);
+        reference(entity, "outputTypeRef", entity, false, 1);
         reference(entity, "behaviorRef", entity, false, 1);
         reference(entity, "entrypointRef", entity, false, 1);
         reference(entity, "cppImplementationRef", entity, false, 1);
@@ -137,8 +143,10 @@ public final class LifecycleEcoreMetamodel {
         string(entity, "language");
         string(entity, "functionName");
         string(entity, "outputType");
+        string(entity, "baseType");
         string(entity, "expected");
         string(entity, "result");
+        string(entity, "evidence");
 
         string(trace, "id");
         string(trace, "kind");
@@ -153,10 +161,16 @@ public final class LifecycleEcoreMetamodel {
         string(request, "name");
         reference(request, "concernRef", entity, false, 1);
         reference(request, "conopsRef", entity, false, 1);
+        reference(request, "sourcePortRef", entity, false, 1);
+        reference(request, "targetPortRef", entity, false, 1);
+        reference(request, "interfaceRef", entity, false, 1);
         reference(request, "stakeholderNeedRefs", entity, false);
         reference(request, "domainRef", entity, false, 1);
         reference(request, "subsystemRef", entity, false, 1);
         reference(request, "requirementRef", entity, false, 1);
+        reference(request, "subjectRef", entity, false, 1);
+        reference(request, "baseTypeRef", entity, false, 1);
+        reference(request, "outputTypeRef", entity, false, 1);
         reference(request, "behaviorRef", entity, false, 1);
         reference(request, "entrypointRef", entity, false, 1);
         reference(request, "cppImplementationRef", entity, false, 1);
@@ -178,8 +192,10 @@ public final class LifecycleEcoreMetamodel {
         string(request, "language");
         string(request, "functionName");
         string(request, "outputType");
+        string(request, "baseType");
         string(request, "expected");
         string(request, "result");
+        string(request, "evidence");
         integer(request, "line");
         reference(request, "entity", entity, true, 1);
 

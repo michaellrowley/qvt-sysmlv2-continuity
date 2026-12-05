@@ -12,12 +12,14 @@ mapping LifecycleRequest::createVerificationEntity() : LifecycleEntity {
     else 'component-verification' endif;
   name := self.name;
   requirementRef := self.requirementRef;
+  subjectRef := self.subjectRef;
   testSuiteRef := self.testSuiteRef;
   testCaseRef := self.testCaseRef;
   verificationPlanRef := self.verificationPlanRef;
   verificationEvidenceRef := self.verificationEvidenceRef;
   entrypointRef := self.entrypointRef;
   expected := self.expected;
+  evidence := self.evidence;
   status := 'active';
   revision := 1;
 }
@@ -28,12 +30,14 @@ mapping LifecycleEntity::readVerificationEntity() : LifecycleEntity {
   activityId := self.activityId;
   name := self.name;
   requirementRef := self.requirementRef;
+  subjectRef := self.subjectRef;
   testSuiteRef := self.testSuiteRef;
   testCaseRef := self.testCaseRef;
   verificationPlanRef := self.verificationPlanRef;
   verificationEvidenceRef := self.verificationEvidenceRef;
   entrypointRef := self.entrypointRef;
   expected := self.expected;
+  evidence := self.evidence;
   status := self.status;
   revision := self.revision;
 }
@@ -49,6 +53,10 @@ mapping LifecycleEntity::updateVerificationEntity(
     if txn.requirementRef = null
     then self.requirementRef
     else txn.requirementRef endif;
+  subjectRef :=
+    if txn.subjectRef = null
+    then self.subjectRef
+    else txn.subjectRef endif;
   testSuiteRef :=
     if txn.testSuiteRef = null
     then self.testSuiteRef
@@ -73,6 +81,10 @@ mapping LifecycleEntity::updateVerificationEntity(
     if txn.expected = null
     then self.expected
     else txn.expected endif;
+  evidence :=
+    if txn.evidence = null
+    then self.evidence
+    else txn.evidence endif;
   status := 'active';
   revision := self.revision + 1;
 }
@@ -83,12 +95,14 @@ mapping LifecycleEntity::deleteVerificationEntity() : LifecycleEntity {
   activityId := self.activityId;
   name := self.name;
   requirementRef := self.requirementRef;
+  subjectRef := self.subjectRef;
   testSuiteRef := self.testSuiteRef;
   testCaseRef := self.testCaseRef;
   verificationPlanRef := self.verificationPlanRef;
   verificationEvidenceRef := self.verificationEvidenceRef;
   entrypointRef := self.entrypointRef;
   expected := self.expected;
+  evidence := self.evidence;
   status := 'deleted';
   revision := self.revision + 1;
 }
