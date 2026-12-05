@@ -474,7 +474,6 @@ public final class Main {
             case "interface" -> "INTERFACE";
             case "port" -> "PORT";
             case "behavior" -> "BEHAVIOR";
-            case "entrypoint" -> "ENTRYPOINT";
             case "data_type", "datatype" -> "DATA_TYPE";
             case "cpp_implementation", "cpp", "implementation" ->
                 "CPP_IMPLEMENTATION";

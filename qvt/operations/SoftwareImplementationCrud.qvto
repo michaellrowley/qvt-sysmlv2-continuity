@@ -22,12 +22,10 @@ mapping LifecycleRequest::implementStateMachine() : StateMachine {
   id := self.id;
   kind := 'CPP_IMPLEMENTATION';
   activityId := 'software-implementation';
-  entrypointRef := self.entrypointRef;
+  behaviorRef := self.behaviorRef;
   language := self.language;
-  functionName := self.functionName;
-  outputType := self.outputType;
-  initialState := self.entity.oclAsType(StateMachine)
-    .initialState.map copyStateMachineState();
+  entrypointState := self.entity.oclAsType(StateMachine)
+    .entrypointState.map copyStateMachineState();
   fallbackState := self.entity.oclAsType(StateMachine)
     .fallbackState.map copyStateMachineState();
   inputs += self.entity.oclAsType(StateMachine).inputs
@@ -55,12 +53,9 @@ mapping LifecycleEntity::readImplementationEntity() : LifecycleEntity {
   kind := self.kind;
   activityId := self.activityId;
   name := self.name;
-  entrypointRef := self.entrypointRef;
+  behaviorRef := self.behaviorRef;
   cppImplementationRef := self.cppImplementationRef;
-  signature := self.signature;
   language := self.language;
-  functionName := self.functionName;
-  outputType := self.outputType;
   status := self.status;
   revision := self.revision;
 }
@@ -72,30 +67,18 @@ mapping LifecycleEntity::updateImplementationEntity(
   kind := self.kind;
   activityId := self.activityId;
   name := if txn.name = null then self.name else txn.name endif;
-  entrypointRef :=
-    if txn.entrypointRef = null
-    then self.entrypointRef
-    else txn.entrypointRef endif;
+  behaviorRef :=
+    if txn.behaviorRef = null
+    then self.behaviorRef
+    else txn.behaviorRef endif;
   cppImplementationRef :=
     if txn.cppImplementationRef = null
     then self.cppImplementationRef
     else txn.cppImplementationRef endif;
-  signature :=
-    if txn.signature = null
-    then self.signature
-    else txn.signature endif;
   language :=
     if txn.language = null
     then self.language
     else txn.language endif;
-  functionName :=
-    if txn.functionName = null
-    then self.functionName
-    else txn.functionName endif;
-  outputType :=
-    if txn.outputType = null
-    then self.outputType
-    else txn.outputType endif;
   status := 'active';
   revision := self.revision + 1;
 }
@@ -107,28 +90,20 @@ mapping StateMachine::updateStateMachineEntity(
   kind := self.kind;
   activityId := self.activityId;
   name := if txn.name = null then self.name else txn.name endif;
-  entrypointRef :=
-    if txn.entrypointRef = null
-    then self.entrypointRef
-    else txn.entrypointRef endif;
+  behaviorRef :=
+    if txn.behaviorRef = null
+    then self.behaviorRef
+    else txn.behaviorRef endif;
   language :=
     if txn.language = null
     then self.language
     else txn.language endif;
-  functionName :=
-    if txn.functionName = null
-    then self.functionName
-    else txn.functionName endif;
-  outputType :=
-    if txn.outputType = null
-    then self.outputType
-    else txn.outputType endif;
-  initialState :=
+  entrypointState :=
     if txn.entity = null
-      or txn.entity.oclAsType(StateMachine).initialState = null
-    then self.initialState.map copyStateMachineState()
+      or txn.entity.oclAsType(StateMachine).entrypointState = null
+    then self.entrypointState.map copyStateMachineState()
     else txn.entity.oclAsType(StateMachine)
-      .initialState.map copyStateMachineState() endif;
+      .entrypointState.map copyStateMachineState() endif;
   fallbackState :=
     if txn.entity = null
       or txn.entity.oclAsType(StateMachine).fallbackState = null
@@ -159,11 +134,9 @@ mapping StateMachine::deleteStateMachineEntity() : StateMachine {
   kind := self.kind;
   activityId := self.activityId;
   name := self.name;
-  entrypointRef := self.entrypointRef;
+  behaviorRef := self.behaviorRef;
   language := self.language;
-  functionName := self.functionName;
-  outputType := self.outputType;
-  initialState := self.initialState.map copyStateMachineState();
+  entrypointState := self.entrypointState.map copyStateMachineState();
   fallbackState := self.fallbackState.map copyStateMachineState();
   inputs += self.inputs->map copyStateMachineInput();
   states += self.states->map copyStateMachineState();
@@ -177,12 +150,9 @@ mapping LifecycleEntity::deleteImplementationEntity() : LifecycleEntity {
   kind := self.kind;
   activityId := self.activityId;
   name := self.name;
-  entrypointRef := self.entrypointRef;
+  behaviorRef := self.behaviorRef;
   cppImplementationRef := self.cppImplementationRef;
-  signature := self.signature;
   language := self.language;
-  functionName := self.functionName;
-  outputType := self.outputType;
   status := 'deleted';
   revision := self.revision + 1;
 }
@@ -200,10 +170,7 @@ main() {
     workspace.entities += machine;
     var artifact : CppArtifact := object CppArtifact {};
     artifact.id := txn.id;
-    artifact.entrypointRef := txn.entrypointRef;
     artifact.language := txn.language;
-    artifact.functionName := txn.functionName;
-    artifact.outputType := txn.outputType;
     artifact.stateMachine := machine;
     workspace.cppArtifacts += artifact;
     workspace.result.success := true;

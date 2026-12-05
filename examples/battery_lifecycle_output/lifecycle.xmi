@@ -3,51 +3,45 @@
   <entities id="CONCERN-BMS-SAFETY" kind="CONCERN" activityId="stakeholder-needs" name="Battery thermal safety" status="active" revision="1"/>
   <entities id="NEED-BMS-SAFETY" kind="STAKEHOLDER_NEED" activityId="stakeholder-needs" name="Battery safe operating range" status="active" revision="1" concernRef="//@entities.0"/>
   <entities id="NEED-BMS-SENSOR-FAULT" kind="STAKEHOLDER_NEED" activityId="stakeholder-needs" name="Sensor fault safe-off" status="active" revision="1" concernRef="//@entities.0"/>
-  <entities id="CONOPS-BMS-THERMAL" kind="CONOPS" activityId="concept-of-operations" name="Battery thermal control operations" status="active" revision="1">
-    <stakeholderNeedRefs href="#//@entities.1"/>
-    <stakeholderNeedRefs href="#//@entities.2"/>
-  </entities>
+  <entities id="CONOPS-BMS-THERMAL" kind="CONOPS" activityId="concept-of-operations" name="Battery thermal control operations" status="active" revision="1" stakeholderNeedRefs="//@entities.1 //@entities.2"/>
   <entities id="DOMAIN-BMS" kind="DOMAIN" activityId="system-architecture" name="Battery Management System" status="active" revision="1" conopsRef="//@entities.3"/>
   <entities id="SUB-THERMAL" kind="SUBSYSTEM" activityId="system-architecture" name="Battery Thermal Control" status="active" revision="1" domainRef="//@entities.4"/>
-  <entities xsi:type="lifecycle:Requirement" id="REQ-TEMP-RANGE" kind="REQUIREMENT" activityId="system-requirements" name="Battery temperature range" status="active" revision="1" conopsRef="//@entities.3" domainRef="//@entities.4" statement="Keep battery temperature between 20 C and 30 C." constraintExpression="temperatureC >= 20.0 and temperatureC &lt;= 30.0" constraintVariables="temperatureC:Real">
-    <stakeholderNeedRefs href="#//@entities.1"/>
-  </entities>
-  <entities xsi:type="lifecycle:Requirement" id="REQ-SENSOR-FAULT" kind="REQUIREMENT" activityId="system-requirements" name="Sensor fault safe-off" status="active" revision="1" conopsRef="//@entities.3" domainRef="//@entities.4" statement="Enter safe-off when a temperature sensor fault is detected." constraintExpression="not sensorValid implies heaterCommand == &quot;SAFE_OFF&quot;" constraintVariables="sensorValid:Boolean,heaterCommand:String">
-    <stakeholderNeedRefs href="#//@entities.2"/>
-  </entities>
-  <entities id="BEH-HEATER-CONTROL" kind="BEHAVIOR" activityId="subsystem-detailed-design" name="Heater state behavior" status="active" revision="1" requirementRef="//@entities.6"/>
-  <entities id="ENTRY-GENERATE-HEATER-COMMAND" kind="ENTRYPOINT" activityId="software-detailed-design" name="generate_heater_command" status="active" revision="1" requirementRef="//@entities.6" behaviorRef="//@entities.8" signature="generate_heater_command(temperatureC: Real, sensorValid: Boolean): HeaterCommand"/>
-  <entities xsi:type="lifecycle:StateMachine" id="SM-GEN-HEATER-COMMAND" kind="CPP_IMPLEMENTATION" activityId="software-implementation" status="active" revision="1" entrypointRef="//@entities.9" language="c++20" functionName="generate_heater_command" outputType="HeaterCommand" initialState="//@entities.10/@states.3">
+  <entities xsi:type="lifecycle:Requirement" id="REQ-TEMP-RANGE" kind="REQUIREMENT" activityId="system-requirements" name="Battery temperature range" status="active" revision="1" conopsRef="//@entities.3" stakeholderNeedRefs="//@entities.1" domainRef="//@entities.4" subsystemRefs="//@entities.5" statement="Keep battery temperature between 20 C and 30 C." constraintExpression="temperatureC >= 20.0 and temperatureC &lt;= 30.0" constraintVariables="temperatureC:Real"/>
+  <entities xsi:type="lifecycle:Requirement" id="REQ-SENSOR-FAULT" kind="REQUIREMENT" activityId="system-requirements" name="Sensor fault safe-off" status="active" revision="1" conopsRef="//@entities.3" stakeholderNeedRefs="//@entities.2" domainRef="//@entities.4" subsystemRefs="//@entities.5" statement="Enter safe-off when a temperature sensor fault is detected." constraintExpression="not sensorValid implies heaterCommand == &quot;SAFE_OFF&quot;" constraintVariables="sensorValid:Boolean,heaterCommand:String"/>
+  <entities id="BEH-HEATER-CONTROL" kind="BEHAVIOR" activityId="subsystem-detailed-design" name="Heater state behavior" status="active" revision="1" subsystemRefs="//@entities.5" requirementRef="//@entities.6"/>
+  <entities xsi:type="lifecycle:StateMachine" id="SM-GEN-HEATER-COMMAND" kind="CPP_IMPLEMENTATION" activityId="software-implementation" status="active" revision="1" behaviorRef="//@entities.8" language="c++20" entrypointState="//@entities.9/@states.3">
     <inputs name="temperatureC" type="Real"/>
     <inputs name="sensorValid" type="Boolean"/>
     <states name="SAFE_OFF"/>
     <states name="HEAT"/>
     <states name="OFF"/>
     <states name="HOLD"/>
-    <transitions sourceState="//@entities.10/@states.0" targetState="//@entities.10/@states.0" guard="not sensorValid"/>
-    <transitions sourceState="//@entities.10/@states.0" targetState="//@entities.10/@states.1" guard="temperatureC &lt; 24.0"/>
-    <transitions sourceState="//@entities.10/@states.0" targetState="//@entities.10/@states.2" guard="temperatureC > 26.0"/>
-    <transitions sourceState="//@entities.10/@states.0" targetState="//@entities.10/@states.3" guard="temperatureC >= 24.0 and temperatureC &lt;= 26.0"/>
-    <transitions sourceState="//@entities.10/@states.1" targetState="//@entities.10/@states.0" guard="not sensorValid"/>
-    <transitions sourceState="//@entities.10/@states.1" targetState="//@entities.10/@states.2" guard="temperatureC > 26.0"/>
-    <transitions sourceState="//@entities.10/@states.1" targetState="//@entities.10/@states.3" guard="temperatureC >= 24.0 and temperatureC &lt;= 26.0"/>
-    <transitions sourceState="//@entities.10/@states.2" targetState="//@entities.10/@states.0" guard="not sensorValid"/>
-    <transitions sourceState="//@entities.10/@states.2" targetState="//@entities.10/@states.1" guard="temperatureC &lt; 24.0"/>
-    <transitions sourceState="//@entities.10/@states.2" targetState="//@entities.10/@states.3" guard="temperatureC >= 24.0 and temperatureC &lt;= 26.0"/>
-    <transitions sourceState="//@entities.10/@states.3" targetState="//@entities.10/@states.0" guard="not sensorValid"/>
-    <transitions sourceState="//@entities.10/@states.3" targetState="//@entities.10/@states.1" guard="temperatureC &lt; 24.0"/>
-    <transitions sourceState="//@entities.10/@states.3" targetState="//@entities.10/@states.2" guard="temperatureC > 26.0"/>
+    <transitions sourceState="//@entities.9/@states.0" targetState="//@entities.9/@states.0" guard="not sensorValid"/>
+    <transitions sourceState="//@entities.9/@states.0" targetState="//@entities.9/@states.1" guard="temperatureC &lt; 24.0"/>
+    <transitions sourceState="//@entities.9/@states.0" targetState="//@entities.9/@states.2" guard="temperatureC > 26.0"/>
+    <transitions sourceState="//@entities.9/@states.0" targetState="//@entities.9/@states.3" guard="temperatureC >= 24.0 and temperatureC &lt;= 26.0"/>
+    <transitions sourceState="//@entities.9/@states.1" targetState="//@entities.9/@states.0" guard="not sensorValid"/>
+    <transitions sourceState="//@entities.9/@states.1" targetState="//@entities.9/@states.2" guard="temperatureC > 26.0"/>
+    <transitions sourceState="//@entities.9/@states.1" targetState="//@entities.9/@states.3" guard="temperatureC >= 24.0 and temperatureC &lt;= 26.0"/>
+    <transitions sourceState="//@entities.9/@states.2" targetState="//@entities.9/@states.0" guard="not sensorValid"/>
+    <transitions sourceState="//@entities.9/@states.2" targetState="//@entities.9/@states.1" guard="temperatureC &lt; 24.0"/>
+    <transitions sourceState="//@entities.9/@states.2" targetState="//@entities.9/@states.3" guard="temperatureC >= 24.0 and temperatureC &lt;= 26.0"/>
+    <transitions sourceState="//@entities.9/@states.3" targetState="//@entities.9/@states.0" guard="not sensorValid"/>
+    <transitions sourceState="//@entities.9/@states.3" targetState="//@entities.9/@states.1" guard="temperatureC &lt; 24.0"/>
+    <transitions sourceState="//@entities.9/@states.3" targetState="//@entities.9/@states.2" guard="temperatureC > 26.0"/>
   </entities>
-  <entities id="BUILD-BMS-THERMAL" kind="BUILD_TARGET" activityId="software-implementation" name="Battery Thermal C++20 Build" status="active" revision="1" cppImplementationRef="//@entities.10"/>
-  <entities id="TS-BMS-THERMAL" kind="TEST_SUITE" activityId="component-verification" name="Battery Thermal Component Tests" status="active" revision="1" requirementRef="//@entities.6" entrypointRef="//@entities.9"/>
-  <entities id="TC-LOW-TEMP" kind="TEST_CASE" activityId="component-verification" name="Low temperature requests heat" status="active" revision="1" requirementRef="//@entities.6" entrypointRef="//@entities.9" testSuiteRef="//@entities.12" expected="HEAT"/>
-  <entities id="TC-SENSOR-FAULT" kind="TEST_CASE" activityId="component-verification" name="Sensor fault requests safe-off" status="active" revision="1" requirementRef="//@entities.7" entrypointRef="//@entities.9" testSuiteRef="//@entities.12" expected="SAFE_OFF"/>
+  <entities id="BUILD-BMS-THERMAL" kind="BUILD_TARGET" activityId="software-implementation" name="Battery Thermal C++20 Build" status="active" revision="1" cppImplementationRef="//@entities.9"/>
+  <entities id="TS-BMS-THERMAL" kind="TEST_SUITE" activityId="component-verification" name="Battery Thermal Component Tests" status="active" revision="1" requirementRef="//@entities.6" cppImplementationRef="//@entities.9"/>
+  <entities id="TC-LOW-TEMP" kind="TEST_CASE" activityId="component-verification" name="Low temperature requests heat" status="active" revision="1" requirementRef="//@entities.6" cppImplementationRef="//@entities.9" testSuiteRef="//@entities.11" expected="HEAT"/>
+  <entities id="TC-SENSOR-FAULT" kind="TEST_CASE" activityId="component-verification" name="Sensor fault requests safe-off" status="active" revision="1" requirementRef="//@entities.7" cppImplementationRef="//@entities.9" testSuiteRef="//@entities.11" expected="SAFE_OFF"/>
   <entities id="VP-BMS-THERMAL" kind="VERIFICATION_PLAN" activityId="system-verification" name="Battery Thermal Verification Plan" status="active" revision="1" requirementRef="//@entities.6"/>
-  <entities id="VE-BMS-THERMAL" kind="VERIFICATION_EVIDENCE" activityId="system-verification" name="Battery Thermal Verification Evidence" status="active" revision="1" testCaseRef="//@entities.13" verificationPlanRef="//@entities.15" result="pass"/>
+  <entities id="VE-BMS-THERMAL" kind="VERIFICATION_EVIDENCE" activityId="system-verification" name="Battery Thermal Verification Evidence" status="active" revision="1" testCaseRef="//@entities.12" verificationPlanRef="//@entities.14" result="pass"/>
   <entities id="VAL-BMS-COLD-START" kind="VALIDATION_SCENARIO" activityId="system-validation" name="Cold-start validation" status="active" revision="1" conopsRef="//@entities.3"/>
-  <entities id="RELEASE-BMS-THERMAL" kind="RELEASE" activityId="release" name="Battery Thermal v1" status="active" revision="1" buildTargetRef="//@entities.11"/>
-  <entities id="BASELINE-BMS-THERMAL" kind="BASELINE" activityId="release" name="Battery thermal baseline" status="active" revision="1" conopsRef="//@entities.3" requirementRef="//@entities.6" releaseRef="//@entities.18"/>
-  <operations operator="CREATE" kind="BASELINE" id="BASELINE-BMS-THERMAL" name="Battery thermal baseline" conopsRef="//@entities.3" requirementRef="//@entities.6" releaseRef="//@entities.18"/>
-  <cppArtifacts id="SM-GEN-HEATER-COMMAND" entrypointRef="//@entities.9" language="c++20" functionName="generate_heater_command" outputType="HeaterCommand" stateMachine="//@entities.10"/>
+  <entities id="RELEASE-BMS-THERMAL" kind="RELEASE" activityId="release" name="Battery Thermal v1" status="active" revision="1" buildTargetRef="//@entities.10"/>
+  <entities id="BASELINE-BMS-THERMAL" kind="BASELINE" activityId="release" name="Battery thermal baseline" status="active" revision="1" conopsRef="//@entities.3" requirementRef="//@entities.6" releaseRef="//@entities.17"/>
+  <operations operator="CREATE" kind="BASELINE" id="BASELINE-BMS-THERMAL" name="Battery thermal baseline" conopsRef="//@entities.3" requirementRef="//@entities.6" releaseRef="//@entities.17">
+    <entity id="BASELINE-BMS-THERMAL" kind="BASELINE" name="Battery thermal baseline" status="active" revision="1"/>
+  </operations>
+  <cppArtifacts id="SM-GEN-HEATER-COMMAND" language="c++20" stateMachine="//@entities.9"/>
   <result success="true" diagnostic=""/>
 </lifecycle:LifecycleWorkspace>

@@ -27,6 +27,10 @@ elements when requests are constructed. Persisted lifecycle links, query
 results, and state-machine links are direct EReferences. State-machine
 transitions and entry/fallback states therefore point to their
 `StateMachineState` objects, not state-name strings.
+The entrypoint is the state machine's `entrypointState` reference; it is not a
+separate lifecycle entity. The generator derives the C++ state type and `step`
+signature from the machine ID, typed inputs, and states rather than accepting
+a signature string.
 
 When loading older `lifecycle.xmi` files, legacy ID-valued entity links,
 operation links, and state-name endpoints are migrated to direct references
@@ -66,12 +70,13 @@ can be built with the same typed CRUD pattern.
 ## Stateful C++ generation
 
 `StateMachine` is a `LifecycleEntity` subtype with typed input, state, and
-transition children. It requires an initial state. Every transition names a
-source state, target state, and Boolean guard; wildcard-source rules are not
-accepted. The C++20 emitter generates a machine class with a persistent
-current-state field, an initial state, and a `step` method. On each call it
-evaluates transitions from the current state in order; if none match, the
-machine remains in its current state.
+transition children. It requires an `entrypointState` reference to one of its
+states. Every transition names a source state, target state, and Boolean
+guard; wildcard-source rules are not accepted. The C++20 emitter derives the
+state enum and machine class names from the machine ID, and builds the
+`step(inputs...) -> State` signature from the typed inputs and states. On each
+call it evaluates transitions from the current state in order; if none match,
+the machine remains in its current state.
 
 Guards support declared `Real` and `Boolean` inputs, arithmetic, comparisons,
 parentheses, and Boolean operators. Arbitrary C/C++ source is not accepted or
@@ -93,7 +98,7 @@ and `DELETE` operations:
 
 The stage-specific `qvt/relations/*.qvtr` files assert traceability such as
 requirement-to-stakeholder-need/domain/subsystem and
-implementation-to-entrypoint relations.
+state-machine-to-behavior relations.
 The `relations` command runs QVT-R explicitly; it is not run automatically by
 `qvto`, `script`, or `crud`.
 
@@ -101,13 +106,11 @@ The older `.crud-script` parser remains available through the `script`
 command. Its state-machine syntax is also stateful:
 
 ```text
-state_machine SM-HEATER for ENTRY-HEATER in c++20 {
-    function step_heater
+state_machine SM-HEATER for BEH-HEATER in c++20 {
     input temperatureC : Real
-    output HeaterCommand
     state HEAT
     state HOLD
-    initial HOLD
+    entrypoint HOLD
     transition HOLD -> HEAT when temperatureC < 24.0
     transition HEAT -> HOLD when temperatureC >= 24.0
 }

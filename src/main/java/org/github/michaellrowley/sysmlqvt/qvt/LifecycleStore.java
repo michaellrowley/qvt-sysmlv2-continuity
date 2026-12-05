@@ -152,11 +152,10 @@ public final class LifecycleStore {
                             outputType,
                             outputTypeDefinition
                         );
-                        if (previous != null
-                            && !previous.equals(outputTypeDefinition)) {
+                        if (previous != null) {
                             throw new IllegalStateException(
                                 "State machines in activity " + activityId
-                                    + " define conflicting output type "
+                                    + " produce duplicate state type "
                                     + outputType
                             );
                         }
@@ -346,9 +345,8 @@ public final class LifecycleStore {
             new CppStateMachineEmitter().generate(
                 string(machine, "language"),
                 safeFileName(id) + ".hpp",
-                string(machine, "outputType"),
-                referenceName(machine, "initialState"),
-                string(machine, "functionName"),
+                id,
+                referenceName(machine, "entrypointState"),
                 inputs,
                 states,
                 transitions
@@ -501,9 +499,6 @@ public final class LifecycleStore {
                 "constraintExpression",
                 "constraintVariables"
             ));
-        if ("StateMachine".equals(entity.eClass().getName())) {
-            excludedAttributes.add("outputType");
-        }
         appendAttributes(entity, body, excludedAttributes);
         appendAttribute(
             body,
@@ -801,10 +796,10 @@ public final class LifecycleStore {
                 .append(";\n");
         }
 
-        String initialState = referenceName(entity, "initialState");
-        if (initialState != null && !initialState.isBlank()) {
+        String entrypointState = referenceName(entity, "entrypointState");
+        if (entrypointState != null && !entrypointState.isBlank()) {
             body.append("    entry; then ")
-                .append(sysmlIdentifier(initialState))
+                .append(sysmlIdentifier(entrypointState))
                 .append(";\n");
         }
 
@@ -830,15 +825,11 @@ public final class LifecycleStore {
     }
 
     private static String stateMachineOutputTypeName(EObject entity) {
-        String outputType = string(entity, "outputType");
-        if (outputType == null || outputType.isBlank()) {
+        String id = string(entity, "id");
+        if (id == null || id.isBlank()) {
             return null;
         }
-        String typeName = sysmlIdentifier(outputType);
-        return Set.of("Boolean", "Integer", "Real", "String")
-            .contains(typeName)
-                ? typeName + "States"
-                : typeName;
+        return CppStateMachineEmitter.stateTypeName(id);
     }
 
     private static String stateMachineOutputTypeDefinition(
@@ -873,7 +864,7 @@ public final class LifecycleStore {
         return switch (kind) {
             case "STAKEHOLDER_NEED", "CONCERN",
                  "CHANGE_REQUEST" -> "concern def";
-            case "CONOPS", "BEHAVIOR", "ENTRYPOINT",
+            case "CONOPS", "BEHAVIOR",
                  "VALIDATION_SCENARIO" -> "action def";
             case "REQUIREMENT" -> "requirement def";
             case "CONSTRAINT" -> "constraint def";

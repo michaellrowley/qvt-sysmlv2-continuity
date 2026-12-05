@@ -41,6 +41,9 @@ package 'Lifecycle System Requirements' {
     dependency REQ_TEMP_RANGE_domainRef_DOMAIN_BMS
         from Battery_temperature_range to Battery_Management_System;
 
+    dependency REQ_TEMP_RANGE_subsystemRefs_SUB_THERMAL
+        from Battery_temperature_range to Battery_Thermal_Control;
+
     dependency REQ_SENSOR_FAULT_conopsRef_CONOPS_BMS_THERMAL
         from Sensor_fault_safe_off_REQ_SENSOR_FAULT to Battery_thermal_control_operations;
 
@@ -49,4 +52,7 @@ package 'Lifecycle System Requirements' {
 
     dependency REQ_SENSOR_FAULT_domainRef_DOMAIN_BMS
         from Sensor_fault_safe_off_REQ_SENSOR_FAULT to Battery_Management_System;
+
+    dependency REQ_SENSOR_FAULT_subsystemRefs_SUB_THERMAL
+        from Sensor_fault_safe_off_REQ_SENSOR_FAULT to Battery_Thermal_Control;
 }

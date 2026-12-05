@@ -17,10 +17,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class LifecycleQvtEngine {
     private static final Map<String, String> REQUEST_REFERENCE_PROPERTIES =
@@ -32,7 +34,6 @@ public final class LifecycleQvtEngine {
             Map.entry("subsystemRef", "subsystem"),
             Map.entry("requirementRef", "requirement"),
             Map.entry("behaviorRef", "behavior"),
-            Map.entry("entrypointRef", "entrypoint"),
             Map.entry("cppImplementationRef", "cpp_implementation"),
             Map.entry("buildTargetRef", "build_target"),
             Map.entry("testSuiteRef", "test_suite"),
@@ -347,14 +348,8 @@ public final class LifecycleQvtEngine {
             operation.property("constraint"));
         set(request, "constraintVariables",
             operation.property("constraint_variables"));
-        set(request, "signature",
-            operation.property("signature"));
         set(request, "language",
             operation.property("language"));
-        set(request, "functionName",
-            operation.property("functionName"));
-        set(request, "outputType",
-            operation.property("outputType"));
         set(request, "expected",
             operation.property("expected"));
         set(request, "result",
@@ -379,9 +374,8 @@ public final class LifecycleQvtEngine {
             new CppStateMachineEmitter().generate(
                 operation.property("language"),
                 "Generated.hpp",
-                operation.property("outputType"),
-                operation.property("initialState"),
-                operation.property("functionName"),
+                operation.id(),
+                operation.property("entrypointState"),
                 lines(operation.property("inputParameters")),
                 lines(operation.property("outputStates")),
                 lines(operation.property("transitionRules"))
@@ -410,12 +404,8 @@ public final class LifecycleQvtEngine {
         new CppStateMachineEmitter().generate(
             operation.property("language", string(machine, "language")),
             "Generated.hpp",
-            operation.property("outputType", string(machine, "outputType")),
-            stateName(reference(machine, "initialState")),
-            operation.property(
-                "functionName",
-                string(machine, "functionName")
-            ),
+            string(machine, "id"),
+            stateName(reference(machine, "entrypointState")),
             inputs,
             states,
             transitions
@@ -433,9 +423,6 @@ public final class LifecycleQvtEngine {
         set(machine, "kind", "CPP_IMPLEMENTATION");
         set(machine, "activityId", "software-implementation");
         set(machine, "language", operation.property("language"));
-        set(machine, "functionName",
-            operation.property("functionName"));
-        set(machine, "outputType", operation.property("outputType"));
 
         for (String declaration :
             lines(operation.property("inputParameters"))) {
@@ -471,8 +458,11 @@ public final class LifecycleQvtEngine {
             }
             list(machine, "states").add(state);
         }
-        set(machine, "initialState",
-            requiredState(statesByName, operation.property("initialState")));
+        set(machine, "entrypointState",
+            requiredState(
+                statesByName,
+                operation.property("entrypointState")
+            ));
         set(machine, "fallbackState",
             requiredState(statesByName, operation.property("fallbackState")));
         java.util.regex.Pattern transitionPattern =
@@ -843,6 +833,66 @@ public final class LifecycleQvtEngine {
         for (EObject request : list(workspace, "operations")) {
             rebindReferences(request, replacements);
         }
+        rebindDetachedEntityReferences(workspace);
+    }
+
+    private static void rebindDetachedEntityReferences(EObject workspace) {
+        Set<EObject> workspaceEntities =
+            Collections.newSetFromMap(new IdentityHashMap<>());
+        workspaceEntities.addAll(list(workspace, "entities"));
+        var entityType = LifecycleEcoreMetamodel.classFor(
+            LifecycleEcoreMetamodel.packageModel(),
+            "LifecycleEntity"
+        );
+        rebindDetachedEntityReferences(
+            workspace, workspace, workspaceEntities, entityType
+        );
+        var contents = workspace.eAllContents();
+        while (contents.hasNext()) {
+            EObject object = contents.next();
+            rebindDetachedEntityReferences(
+                workspace, object, workspaceEntities, entityType
+            );
+        }
+    }
+
+    private static void rebindDetachedEntityReferences(
+        EObject workspace,
+        EObject owner,
+        Set<EObject> workspaceEntities,
+        org.eclipse.emf.ecore.EClass entityType
+    ) {
+        for (EReference reference : owner.eClass().getEAllReferences()) {
+            if (reference.isContainment()) {
+                continue;
+            }
+            if (reference.isMany()) {
+                @SuppressWarnings("unchecked")
+                List<EObject> targets =
+                    (List<EObject>) owner.eGet(reference);
+                for (int index = 0; index < targets.size(); index++) {
+                    EObject target = targets.get(index);
+                    if (target != null
+                        && entityType.isSuperTypeOf(target.eClass())
+                        && !workspaceEntities.contains(target)) {
+                        targets.set(
+                            index,
+                            resolveEntityRef(workspace, string(target, "id"))
+                        );
+                    }
+                }
+            } else {
+                EObject target = (EObject) owner.eGet(reference);
+                if (target != null
+                    && entityType.isSuperTypeOf(target.eClass())
+                    && !workspaceEntities.contains(target)) {
+                    owner.eSet(
+                        reference,
+                        resolveEntityRef(workspace, string(target, "id"))
+                    );
+                }
+            }
+        }
     }
 
     private static void rebindReferences(
@@ -1069,7 +1119,6 @@ public final class LifecycleQvtEngine {
         }
         if (List.of(
             "BEHAVIOR",
-            "ENTRYPOINT",
             "DATA_TYPE"
         ).contains(kind)) {
             return "DetailedDesignCrud.qvto";

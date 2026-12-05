@@ -82,9 +82,9 @@ sequenceDiagram
     Operations->>Workspace: createArchitectureEntity() for each
     Systems->>Operations: create requirement
     Operations->>Workspace: createRequirement()
-    Systems->>Operations: create behavior, create entrypoint for requirement
-    Operations->>Workspace: createBehavior(), createEntrypoint()
-    Developer->>Operations: createStateMachine(), add states and transitions
+    Systems->>Operations: create behavior linked to requirement
+    Operations->>Workspace: createBehavior()
+    Developer->>Operations: createStateMachine() with entrypoint state
     Operations->>Workspace: typed state-machine mapping then emit stateful C++20
     Developer->>Operations: create build_target for implementation
     Operations->>Workspace: createBuildTarget()

@@ -79,10 +79,7 @@ public final class LifecycleQvtProgram {
             string(request, "constraintExpression"));
         put(properties, "constraint_variables",
             string(request, "constraintVariables"));
-        put(properties, "signature", string(request, "signature"));
         put(properties, "language", string(request, "language"));
-        put(properties, "functionName", string(request, "functionName"));
-        put(properties, "outputType", string(request, "outputType"));
         put(properties, "expected", string(request, "expected"));
         put(properties, "result", string(request, "result"));
 
@@ -93,10 +90,6 @@ public final class LifecycleQvtProgram {
                 string(entity, "constraintExpression"));
             putIfAbsent(properties, "constraint_variables",
                 string(entity, "constraintVariables"));
-            putIfAbsent(properties, "functionName",
-                string(entity, "functionName"));
-            putIfAbsent(properties, "outputType",
-                string(entity, "outputType"));
             putIfAbsent(properties, "language", string(entity, "language"));
         }
 

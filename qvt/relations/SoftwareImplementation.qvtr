@@ -4,19 +4,19 @@ transformation SoftwareImplementationTraceability(
   lifecycle:lifecycleMM
 )
 {
-  top relation CppImplementationToEntrypoint
+  top relation StateMachineToBehavior
   {
     implementationId : String;
 
-    domain lifecycle implementation : LifecycleEntity
+    domain lifecycle implementation : StateMachine
     {
       id = implementationId,
       kind = 'CPP_IMPLEMENTATION',
-      entrypointRef = entrypoint
+      behaviorRef = behavior
     };
-    domain lifecycle entrypoint : LifecycleEntity
+    domain lifecycle behavior : LifecycleEntity
     {
-      kind = 'ENTRYPOINT',
+      kind = 'BEHAVIOR',
       status = 'active'
     };
   }

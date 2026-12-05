@@ -1,9 +1,9 @@
 package 'Lifecycle Software Implementation' {
     private import ScalarValues::*;
 
-    private import 'Lifecycle Software Detailed Design'::*;
+    private import 'Lifecycle Subsystem Detailed Design'::*;
 
-    enum def HeaterCommand {
+    enum def SmGenHeaterCommandState {
         enum SAFE_OFF;
         enum HEAT;
         enum OFF;
@@ -13,11 +13,10 @@ package 'Lifecycle Software Implementation' {
     state def <'SM-GEN-HEATER-COMMAND'> SM_GEN_HEATER_COMMAND {
         attribute revision : Integer = 1;
         attribute implementationLanguage : String = "c++20";
-        attribute functionName : String = "generate_heater_command";
         attribute status : String = "active";
         in attribute temperatureC : Real;
         in attribute sensorValid : Boolean;
-        out attribute result : HeaterCommand;
+        out attribute result : SmGenHeaterCommandState;
         state SAFE_OFF;
         state HEAT;
         state OFF;
@@ -44,8 +43,8 @@ package 'Lifecycle Software Implementation' {
         attribute status : String = "active";
     }
 
-    dependency SM_GEN_HEATER_COMMAND_entrypointRef_ENTRY_GENERATE_HEATER_COMMAND
-        from SM_GEN_HEATER_COMMAND to generate_heater_command;
+    dependency SM_GEN_HEATER_COMMAND_behaviorRef_BEH_HEATER_CONTROL
+        from SM_GEN_HEATER_COMMAND to Heater_state_behavior;
 
     dependency BUILD_BMS_THERMAL_cppImplementationRef_SM_GEN_HEATER_COMMAND
         from Battery_Thermal_C__20_Build to SM_GEN_HEATER_COMMAND;

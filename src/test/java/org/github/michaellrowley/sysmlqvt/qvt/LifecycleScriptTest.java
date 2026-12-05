@@ -33,6 +33,14 @@ class LifecycleScriptTest {
         assertTrue(
             operation.getEStructuralFeature("subsystemRef") instanceof EReference
         );
+        assertNull(operation.getEStructuralFeature("entrypointRef"));
+        assertNull(operation.getEStructuralFeature("signature"));
+        assertTrue(
+            LifecycleEcoreMetamodel.classFor(
+                LifecycleEcoreMetamodel.packageModel(),
+                "StateMachine"
+            ).getEStructuralFeature("entrypointState") instanceof EReference
+        );
     }
 
     @Test
@@ -40,14 +48,12 @@ class LifecycleScriptTest {
         LifecycleScript script =
             new LifecycleScriptParser().parse("""
 script "State machine" {
-state_machine SM-TEST for ENTRY-TEST in c++20 {
-    function test_entrypoint
+state_machine SM-TEST for BEH-TEST in c++20 {
     input value : Real
     input enabled : Boolean
-    output Result
     state READY
     state SAFE_OFF
-    initial SAFE_OFF
+    entrypoint SAFE_OFF
     transition SAFE_OFF -> READY when enabled and value > 0.0
     transition READY -> SAFE_OFF when not enabled
 }
@@ -58,8 +64,8 @@ state_machine SM-TEST for ENTRY-TEST in c++20 {
         LifecycleOperation operation =
             script.operations().get(0);
         assertTrue("IMPLEMENT_STATE_MACHINE".equals(operation.operator()));
-        assertTrue("test_entrypoint".equals(
-            operation.property("functionName")));
+        assertEquals("BEH-TEST", operation.property("behavior"));
+        assertEquals("SAFE_OFF", operation.property("entrypointState"));
         assertTrue("value:Real\nenabled:Boolean".equals(
             operation.property("inputParameters")));
         assertTrue(operation.property("transitionRules")
@@ -184,11 +190,7 @@ validate
                 java.util.Map.of(
                     "language",
                     "c++20",
-                    "functionName",
-                    "test_entrypoint",
-                    "outputType",
-                    "Result",
-                    "initialState",
+                    "entrypointState",
                     "SAFE_OFF",
                     "inputParameters",
                     "value:Real",
@@ -401,7 +403,7 @@ validate
         assertTrue(
             requirements.contains("RequirementToDomainOrSubsystem"));
         assertTrue(
-            implementation.contains("CppImplementationToEntrypoint"));
+            implementation.contains("StateMachineToBehavior"));
     }
 
     @Test
@@ -432,10 +434,6 @@ create requirement REQ-BMS {
 create behavior BEH-BMS {
     requirement = $REQ-BMS
     subsystem = $SUB-BMS
-}
-create entrypoint ENTRY-BMS {
-    behavior = $BEH-BMS
-    requirement = $REQ-BMS
 }
 validate
 }
@@ -515,11 +513,12 @@ validate
                 "StateMachine".equals(entity.eClass().getName()))
             .findFirst()
             .orElseThrow();
-        EObject initialState = entityReference(machine, "initialState");
-        assertTrue(initialState != null);
-        assertEquals("HOLD", entityString(initialState, "name"));
+        EObject entrypointState =
+            entityReference(machine, "entrypointState");
+        assertTrue(entrypointState != null);
+        assertEquals("HOLD", entityString(entrypointState, "name"));
         List<EObject> states = eobjects(machine, "states");
-        assertTrue(states.contains(initialState));
+        assertTrue(states.contains(entrypointState));
         for (EObject transition : eobjects(machine, "transitions")) {
             assertTrue(states.contains(
                 entityReference(transition, "sourceState")
@@ -528,11 +527,6 @@ validate
                 entityReference(transition, "targetState")
             ));
         }
-        EObject entrypoint = activeEntity(
-            store.workspace(),
-            "ENTRY-GENERATE-HEATER-COMMAND"
-        );
-        assertSame(entrypoint, entityReference(machine, "entrypointRef"));
         EObject subsystem = activeEntity(store.workspace(), "SUB-THERMAL");
         EObject behavior = activeEntity(
             store.workspace(),
@@ -570,18 +564,7 @@ validate
             temperatureRequirement,
             entityReference(behavior, "requirementRef")
         );
-        assertSame(
-            subsystem,
-            eobjects(entrypoint, "subsystemRefs").get(0)
-        );
-        assertSame(
-            behavior,
-            entityReference(entrypoint, "behaviorRef")
-        );
-        assertSame(
-            temperatureRequirement,
-            entityReference(entrypoint, "requirementRef")
-        );
+        assertSame(behavior, entityReference(machine, "behaviorRef"));
         assertSame(
             subsystem,
             eobjects(temperatureRequirement, "subsystemRefs").get(0)
@@ -594,7 +577,9 @@ validate
             .findFirst()
             .orElseThrow();
         assertSame(machine, entityReference(artifact, "stateMachine"));
-        assertSame(entrypoint, entityReference(artifact, "entrypointRef"));
+        assertNull(
+            artifact.eClass().getEStructuralFeature("entrypointRef")
+        );
         assertEquals(4, eobjects(machine, "states").size());
         assertEquals(2, eobjects(machine, "inputs").size());
         assertEquals(13, eobjects(machine, "transitions").size());
@@ -610,7 +595,19 @@ validate
                     + "SM-GEN-HEATER-COMMAND.cpp"
             )
         );
-        assertTrue(generated.contains("state_ == HeaterCommand::HOLD"));
+        assertTrue(generated.contains(
+            "state_ == SmGenHeaterCommandState::HOLD"
+        ));
+        String header = Files.readString(
+            workspacePath.resolve(
+                "software-implementation/cpp_implementation/"
+                    + "SM-GEN-HEATER-COMMAND.hpp"
+            )
+        );
+        assertTrue(header.contains(
+            "SmGenHeaterCommandState step("
+                + "double temperatureC, bool sensorValid)"
+        ));
 
         String requirements = Files.readString(
             workspacePath.resolve(
@@ -670,19 +667,19 @@ validate
             )
         );
         assertTrue(softwareImplementation.contains(
-            "enum def HeaterCommand"));
+            "enum def SmGenHeaterCommandState"));
         assertTrue(softwareImplementation.contains(
             "state def <'SM-GEN-HEATER-COMMAND'> "
                 + "SM_GEN_HEATER_COMMAND"));
         assertTrue(softwareImplementation.contains(
-            "dependency SM_GEN_HEATER_COMMAND_entrypointRef_"
-                + "ENTRY_GENERATE_HEATER_COMMAND"));
+            "dependency SM_GEN_HEATER_COMMAND_behaviorRef_"
+                + "BEH_HEATER_CONTROL"));
         assertFalse(
             softwareImplementation.contains("attribute entrypointRef"));
         assertTrue(softwareImplementation.contains(
             "in attribute temperatureC : Real;"));
         assertTrue(softwareImplementation.contains(
-            "out attribute result : HeaterCommand;"));
+            "out attribute result : SmGenHeaterCommandState;"));
         assertTrue(softwareImplementation.contains(
             "entry; then HOLD;"));
         assertTrue(softwareImplementation.contains(
@@ -710,11 +707,11 @@ validate
                 "StateMachine".equals(entity.eClass().getName()))
             .findFirst()
             .orElseThrow();
-        EObject persistedInitialState =
-            entityReference(persistedMachine, "initialState");
-        assertEquals("HOLD", entityString(persistedInitialState, "name"));
+        EObject persistedEntrypointState =
+            entityReference(persistedMachine, "entrypointState");
+        assertEquals("HOLD", entityString(persistedEntrypointState, "name"));
         assertTrue(eobjects(persistedMachine, "states")
-            .contains(persistedInitialState));
+            .contains(persistedEntrypointState));
         EObject persistedTemperatureRequirement = activeEntity(
             reloaded.workspace(),
             "REQ-TEMP-RANGE"
@@ -894,13 +891,17 @@ validate
             need,
             eobjects(conops, "stakeholderNeedRefs").get(0)
         );
-        EObject initialState = entityReference(machine, "initialState");
-        assertEquals("OFF", entityString(initialState, "name"));
+        EObject entrypointState =
+            entityReference(machine, "entrypointState");
+        assertEquals("OFF", entityString(entrypointState, "name"));
         EObject input = eobjects(machine, "inputs").get(0);
         assertEquals("value", entityString(input, "name"));
         assertEquals("Real", entityString(input, "type"));
         EObject transition = eobjects(machine, "transitions").get(0);
-        assertSame(initialState, entityReference(transition, "sourceState"));
+        assertSame(
+            entrypointState,
+            entityReference(transition, "sourceState")
+        );
         assertSame(
             eobjects(machine, "states").get(1),
             entityReference(transition, "targetState")
@@ -916,7 +917,9 @@ validate
         );
         assertSame(need, entityReference(trace, "sourceRef"));
         assertSame(concern, entityReference(trace, "targetRef"));
-        assertSame(concern, entityReference(artifact, "entrypointRef"));
+        assertNull(
+            artifact.eClass().getEStructuralFeature("entrypointRef")
+        );
         assertSame(machine, entityReference(artifact, "stateMachine"));
         assertSame(need, eobjects(result, "resultEntityRefs").get(0));
 
@@ -948,18 +951,25 @@ validate
             store.workspace(),
             "SM-GEN-HEATER-COMMAND"
         );
+        EObject behavior = activeEntity(
+            store.workspace(),
+            "BEH-HEATER-CONTROL"
+        );
         EObject artifact =
             eobjects(store.workspace(), "cppArtifacts").get(0);
 
         assertSame(concern, entityReference(need, "concernRef"));
+        assertSame(behavior, entityReference(machine, "behaviorRef"));
         assertEquals(
             "HOLD",
-            entityString(
-                entityReference(machine, "initialState"),
-                "name"
-            )
+            entityString(entityReference(machine, "entrypointState"), "name")
         );
         assertSame(machine, entityReference(artifact, "stateMachine"));
+        assertTrue(eobjects(store.workspace(), "entities").stream()
+            .filter(entity ->
+                "ENTRYPOINT".equals(entityString(entity, "kind")))
+            .allMatch(entity ->
+                "deleted".equals(entityString(entity, "status"))));
     }
 
     @Test
@@ -975,9 +985,7 @@ validate
                 "Heater state machine",
                 java.util.Map.of(
                     "language", "c++20",
-                    "functionName", "generate_heater_command",
-                    "outputType", "HeaterCommand",
-                    "initialState", "HOLD",
+                    "entrypointState", "HOLD",
                     "inputParameters",
                         "temperatureC:Real\nsensorValid:Boolean",
                     "outputStates",
@@ -1013,9 +1021,9 @@ validate
         String generated = Files.readString(cpp);
         assertTrue(generated.contains("temperatureC < 24.0"));
         assertTrue(generated.contains(
-            "state_ == HeaterCommand::HOLD"));
+            "state_ == CppTemplateValidState::HOLD"));
         assertTrue(Files.readString(header).contains(
-            "HeaterCommand state() const noexcept"));
+            "CppTemplateValidState state() const noexcept"));
 
         Process clang =
             new ProcessBuilder(
@@ -1067,9 +1075,8 @@ validate
             new CppStateMachineEmitter().generate(
                 "c++20",
                 "Heater.hpp",
-                "HeaterCommand",
+                "Heater",
                 "HOLD",
-                "step",
                 List.of("temperatureC:Real"),
                 List.of("HEAT", "HOLD"),
                 List.of(
@@ -1087,12 +1094,12 @@ validate
 #include <cassert>
 
 int main() {
-    BatteryLifecycle::HeaterCommandMachine machine;
-    using BatteryLifecycle::HeaterCommand;
-    assert(machine.state() == HeaterCommand::HOLD);
-    assert(machine.step(20.0) == HeaterCommand::HEAT);
-    assert(machine.step(22.0) == HeaterCommand::HEAT);
-    assert(machine.step(25.0) == HeaterCommand::HOLD);
+    BatteryLifecycle::HeaterMachine machine;
+    using BatteryLifecycle::HeaterState;
+    assert(machine.state() == HeaterState::HOLD);
+    assert(machine.step(20.0) == HeaterState::HEAT);
+    assert(machine.step(22.0) == HeaterState::HEAT);
+    assert(machine.step(25.0) == HeaterState::HOLD);
     return 0;
 }
 """);
@@ -1136,9 +1143,7 @@ int main() {
             "Invalid state machine",
             java.util.Map.of(
                 "language", "c++20",
-                "functionName", "run",
-                "outputType", "Result",
-                "initialState", "OFF",
+                "entrypointState", "OFF",
                 "inputParameters", "value:Real",
                 "outputStates", "OFF\nON",
                 "transitionRules",

@@ -110,7 +110,7 @@ package 'Lifecycle Behavior' {
     private import ScalarValues::*;
 
     action def GenerateHeaterCommand {
-        doc /* Generated from the lifecycle entrypoint template. */
+        doc /* Generated from the lifecycle behavior template. */
     }
 }
 """

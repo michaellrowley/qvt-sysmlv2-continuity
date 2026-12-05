@@ -2,16 +2,16 @@
 
 namespace BatteryLifecycle {
 
-enum class HeaterCommand { SAFE_OFF, HEAT, OFF, HOLD };
+enum class SmGenHeaterCommandState { SAFE_OFF, HEAT, OFF, HOLD };
 
-class HeaterCommandMachine {
+class SmGenHeaterCommandMachine {
 public:
-    HeaterCommand generate_heater_command(double temperatureC, bool sensorValid);
-    HeaterCommand state() const noexcept {
+    SmGenHeaterCommandState step(double temperatureC, bool sensorValid);
+    SmGenHeaterCommandState state() const noexcept {
         return state_;
     }
 private:
-    HeaterCommand state_{HeaterCommand::HOLD};
+    SmGenHeaterCommandState state_{SmGenHeaterCommandState::HOLD};
 };
 
 } // namespace BatteryLifecycle
