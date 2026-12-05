@@ -1,24 +1,24 @@
 package 'Lifecycle Software Implementation' {
     private import ScalarValues::*;
 
-    private import 'Lifecycle Software Detailed Design'::*;
+    private import 'Lifecycle Subsystem Detailed Design'::*;
 
-    enum def HeaterCommand {
+    enum def SmGenHeaterCommandState {
         enum SAFE_OFF;
         enum HEAT;
         enum OFF;
         enum HOLD;
     }
 
+    metadata def LifecycleStateMachineBehaviorReference;
+
     state def <'SM-GEN-HEATER-COMMAND'> SM_GEN_HEATER_COMMAND {
         attribute revision : Integer = 1;
         attribute implementationLanguage : String = "c++20";
-        attribute functionName : String = "generate_heater_command";
         attribute status : String = "active";
-        perform action generate_heater_command_performed : generate_heater_command;
         in attribute temperatureC : Real;
         in attribute sensorValid : Boolean;
-        out attribute result : HeaterCommand;
+        out attribute result : SmGenHeaterCommandState;
         state SAFE_OFF;
         state HEAT;
         state OFF;
@@ -48,6 +48,8 @@ package 'Lifecycle Software Implementation' {
     part Battery_Thermal_C__20_Build_instance : Battery_Thermal_C__20_Build;
 
     state SM_GEN_HEATER_COMMAND_allocation_source_BUILD_BMS_THERMAL : SM_GEN_HEATER_COMMAND;
+
+    metadata <'SM-GEN-HEATER-COMMAND_behaviorRef_BEH-HEATER-CONTROL'> SM_GEN_HEATER_COMMAND_behaviorRef_BEH_HEATER_CONTROL : LifecycleStateMachineBehaviorReference about SM_GEN_HEATER_COMMAND, Heater_state_behavior;
 
     allocation BUILD_BMS_THERMAL_allocation_SM_GEN_HEATER_COMMAND_to_BUILD_BMS_THERMAL allocate SM_GEN_HEATER_COMMAND_allocation_source_BUILD_BMS_THERMAL to Battery_Thermal_C__20_Build_instance;
 }

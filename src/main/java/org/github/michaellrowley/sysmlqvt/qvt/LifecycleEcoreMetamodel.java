@@ -123,7 +123,6 @@ public final class LifecycleEcoreMetamodel {
         reference(entity, "baseTypeRef", entity, false, 1);
         reference(entity, "outputTypeRef", entity, false, 1);
         reference(entity, "behaviorRef", entity, false, 1);
-        reference(entity, "entrypointRef", entity, false, 1);
         reference(entity, "cppImplementationRef", entity, false, 1);
         reference(entity, "buildTargetRef", entity, false, 1);
         reference(entity, "testSuiteRef", entity, false, 1);
@@ -139,10 +138,7 @@ public final class LifecycleEcoreMetamodel {
         string(entity, "statement");
         string(entity, "constraintExpression");
         string(entity, "constraintVariables");
-        string(entity, "signature");
         string(entity, "language");
-        string(entity, "functionName");
-        string(entity, "outputType");
         string(entity, "baseType");
         string(entity, "expected");
         string(entity, "result");
@@ -172,7 +168,6 @@ public final class LifecycleEcoreMetamodel {
         reference(request, "baseTypeRef", entity, false, 1);
         reference(request, "outputTypeRef", entity, false, 1);
         reference(request, "behaviorRef", entity, false, 1);
-        reference(request, "entrypointRef", entity, false, 1);
         reference(request, "cppImplementationRef", entity, false, 1);
         reference(request, "buildTargetRef", entity, false, 1);
         reference(request, "testSuiteRef", entity, false, 1);
@@ -188,10 +183,7 @@ public final class LifecycleEcoreMetamodel {
         string(request, "statement");
         string(request, "constraintExpression");
         string(request, "constraintVariables");
-        string(request, "signature");
         string(request, "language");
-        string(request, "functionName");
-        string(request, "outputType");
         string(request, "baseType");
         string(request, "expected");
         string(request, "result");
@@ -205,13 +197,10 @@ public final class LifecycleEcoreMetamodel {
         stringList(result, "outputPaths");
 
         string(cppArtifact, "id");
-        reference(cppArtifact, "entrypointRef", entity, false, 1);
         string(cppArtifact, "language");
-        string(cppArtifact, "functionName");
-        string(cppArtifact, "outputType");
         reference(cppArtifact, "stateMachine", stateMachine, false, 1);
 
-        reference(stateMachine, "initialState", stateMachineState, false, 1);
+        reference(stateMachine, "entrypointState", stateMachineState, false, 1);
         reference(stateMachine, "fallbackState", stateMachineState, false, 1);
         reference(stateMachine, "inputs", stateMachineInput, true);
         reference(stateMachine, "states", stateMachineState, true);

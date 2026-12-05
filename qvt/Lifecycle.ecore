@@ -36,7 +36,6 @@
     <eStructuralFeatures xsi:type="ecore:EReference" name="baseTypeRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="outputTypeRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="behaviorRef" eType="#//LifecycleEntity"/>
-    <eStructuralFeatures xsi:type="ecore:EReference" name="entrypointRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="cppImplementationRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="buildTargetRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="testSuiteRef" eType="#//LifecycleEntity"/>
@@ -52,10 +51,7 @@
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="statement" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="constraintExpression" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="constraintVariables" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="signature" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="language" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="functionName" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="outputType" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="baseType" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="expected" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="result" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
@@ -90,7 +86,6 @@
     <eStructuralFeatures xsi:type="ecore:EReference" name="baseTypeRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="outputTypeRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="behaviorRef" eType="#//LifecycleEntity"/>
-    <eStructuralFeatures xsi:type="ecore:EReference" name="entrypointRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="cppImplementationRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="buildTargetRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="testSuiteRef" eType="#//LifecycleEntity"/>
@@ -106,10 +101,7 @@
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="statement" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="constraintExpression" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="constraintVariables" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="signature" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="language" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="functionName" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="outputType" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="baseType" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="expected" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="result" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
@@ -125,10 +117,7 @@
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="CppArtifact">
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="id" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EReference" name="entrypointRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="language" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="functionName" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="outputType" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="stateMachine" eType="#//StateMachine"/>
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="Requirement">
@@ -136,7 +125,7 @@
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="StateMachine">
     <eSuperTypes href="#//LifecycleEntity"/>
-    <eStructuralFeatures xsi:type="ecore:EReference" name="initialState" eType="#//StateMachineState"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="entrypointState" lowerBound="1" eType="#//StateMachineState"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="fallbackState" eType="#//StateMachineState"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="inputs" upperBound="-1" eType="#//StateMachineInput" containment="true"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="states" upperBound="-1" eType="#//StateMachineState" containment="true"/>

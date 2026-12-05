@@ -186,7 +186,7 @@ package 'Lifecycle Behavior' {
     private import ScalarValues::*;
 
     action def GenerateHeaterCommand {
-        doc /* Generated from the lifecycle entrypoint template. */
+        doc /* Generated from the lifecycle behavior template. */
     }
 }
 """
@@ -436,19 +436,6 @@ package 'Lifecycle Behavior' {
                             "temperatureC:Real"
                         ),
                         7
-                    ),
-                    new LifecycleOperation(
-                        "CREATE",
-                        "ENTRYPOINT",
-                        "ENTRYPOINT-PILOT",
-                        null,
-                        "calculate",
-                        Map.of(
-                            "signature",
-                            "calculate(temperatureC: Real, "
-                                + "sensorValid: Boolean): Boolean"
-                        ),
-                        8
                     ),
                     new LifecycleOperation(
                         "CREATE",
@@ -710,10 +697,8 @@ package 'Lifecycle Behavior' {
                             "ThermalController",
                             Map.of(
                                 "language", "c++20",
-                                "functionName", "thermal_controller",
-                                "outputType", "ControllerState",
                                 "inputParameters", "requestedPower:Real",
-                                "initialState", "OFF",
+                                "entrypointState", "OFF",
                                 "outputStates", "OFF\nON",
                                 "transitionRules",
                                 "OFF -> ON when requestedPower > 0.0"
@@ -1151,7 +1136,7 @@ package 'Lifecycle Behavior' {
     }
 
     @Test
-    void pilotAcceptsBehaviorAndEntrypointSatisfaction()
+    void pilotAcceptsBehaviorAndStateMachineTraceability()
         throws Exception {
         Path output = tempDir.resolve("action-satisfaction");
         LifecycleStore store = new LifecycleStore(output);
@@ -1199,18 +1184,18 @@ package 'Lifecycle Behavior' {
                         4
                     ),
                     new LifecycleOperation(
-                        "CREATE",
-                        "ENTRYPOINT",
-                        "ENTRYPOINT-SATISFACTION",
+                        "IMPLEMENT_STATE_MACHINE",
+                        "CPP_IMPLEMENTATION",
+                        "SM-SATISFACTION",
                         null,
-                        "Execute command",
+                        "Command state machine",
                         Map.of(
-                            "requirement",
-                            "REQ-SATISFACTION",
-                            "behavior",
-                            "BEHAVIOR-SATISFACTION",
-                            "subsystem",
-                            "SUBSYSTEM-SATISFACTION"
+                            "behavior", "BEHAVIOR-SATISFACTION",
+                            "language", "c++20",
+                            "entrypointState", "IDLE",
+                            "inputParameters", "command:Real",
+                            "outputStates", "IDLE\nRUNNING",
+                            "transitionRules", "IDLE -> RUNNING when command > 0"
                         ),
                         5
                     )
@@ -1223,8 +1208,8 @@ package 'Lifecycle Behavior' {
                 "subsystem-detailed-design/definitions.sysml"
             )
         );
-        String entrypoint = Files.readString(
-            output.resolve("software-detailed-design/definitions.sysml")
+        String implementation = Files.readString(
+            output.resolve("software-implementation/definitions.sysml")
         );
         String architecture = Files.readString(
             output.resolve("system-architecture/definitions.sysml")
@@ -1235,23 +1220,14 @@ package 'Lifecycle Behavior' {
             "satisfy requirement BEHAVIOR_SATISFACTION_satisfies_"
                 + "REQ_SATISFACTION : Thermal_requirement by "
                 + "Control_behavior_usage;"));
-        assertTrue(entrypoint.contains(
-            "action Execute_command_usage : Execute_command;"));
-        assertTrue(entrypoint.contains(
-            "satisfy requirement ENTRYPOINT_SATISFACTION_satisfies_"
-                + "REQ_SATISFACTION : Thermal_requirement by "
-                + "Execute_command_usage;"));
-        assertTrue(entrypoint.contains(
-            "perform action Control_behavior_performed : Control_behavior;"));
-        assertTrue(architecture.contains(
-            "perform action Control_behavior_performed_by_"
-                + "SUBSYSTEM_SATISFACTION : Control_behavior;"));
-        assertTrue(architecture.contains(
-            "perform action Execute_command_performed_by_"
-                + "SUBSYSTEM_SATISFACTION : Execute_command;"));
+        assertTrue(implementation.contains(
+            "metadata <'SM-SATISFACTION_behaviorRef_BEHAVIOR-SATISFACTION'>"));
+        assertTrue(implementation.contains(
+            "about SM_SATISFACTION, Control_behavior;"));
+        assertTrue(implementation.contains("entry; then IDLE;"));
         assertFalse(behavior.contains("dependency "));
-        assertFalse(entrypoint.contains("dependency "));
         assertFalse(architecture.contains("dependency "));
+        assertFalse(implementation.contains("dependency "));
 
         ValidationResult result = validateGeneratedOutput(output);
         assertTrue(
@@ -1289,12 +1265,18 @@ package 'Lifecycle Behavior' {
                         2
                     ),
                     new LifecycleOperation(
-                        "CREATE",
-                        "ENTRYPOINT",
-                        "ENTRYPOINT-VERIFY",
+                        "IMPLEMENT_STATE_MACHINE",
+                        "CPP_IMPLEMENTATION",
+                        "SM-VERIFY",
                         null,
-                        "Verification entrypoint",
-                        Map.of(),
+                        "Verification state machine",
+                        Map.of(
+                            "language", "c++20",
+                            "entrypointState", "IDLE",
+                            "inputParameters", "command:Real",
+                            "outputStates", "IDLE\nRUNNING",
+                            "transitionRules", "IDLE -> RUNNING when command > 0"
+                        ),
                         3
                     ),
                     new LifecycleOperation(
@@ -1305,7 +1287,7 @@ package 'Lifecycle Behavior' {
                         "System test suite",
                         Map.of(
                             "requirement", "REQ-VERIFY",
-                            "entrypoint", "ENTRYPOINT-VERIFY"
+                            "cpp_implementation", "SM-VERIFY"
                         ),
                         4
                     ),
@@ -1318,7 +1300,7 @@ package 'Lifecycle Behavior' {
                         Map.of(
                             "requirement", "REQ-VERIFY",
                             "test_suite", "SUITE-VERIFY",
-                            "entrypoint", "ENTRYPOINT-VERIFY"
+                            "cpp_implementation", "SM-VERIFY"
                         ),
                         5
                     ),
@@ -1394,9 +1376,9 @@ package 'Lifecycle Behavior' {
         assertTrue(componentVerification.contains(
             "verification Cold_start_test_in_suite : Cold_start_test;"));
         assertTrue(componentVerification.contains(
-            "perform action Verification_entrypoint_performed"));
+            "metadata <'SUITE-VERIFY_cppImplementationRef_SM-VERIFY'>"));
         assertTrue(componentVerification.contains(
-            "perform action Verification_entrypoint_performed_2"));
+            "metadata <'CASE-VERIFY_cppImplementationRef_SM-VERIFY'>"));
         assertFalse(componentVerification.contains(
             "dependency CASE_VERIFY_testSuiteRef_SUITE_VERIFY"));
         assertTrue(systemVerification.contains(
@@ -1541,19 +1523,6 @@ package 'Lifecycle Behavior' {
                     ),
                     new LifecycleOperation(
                         "CREATE",
-                        "ENTRYPOINT",
-                        "ENTRYPOINT-THERMAL-VALUE",
-                        null,
-                        "setThermalValue",
-                        Map.of(
-                            "signature",
-                            "setThermalValue(target:ThermalValue)"
-                                + ":ThermalValue"
-                        ),
-                        3
-                    ),
-                    new LifecycleOperation(
-                        "CREATE",
                         "CONSTRAINT",
                         "CONSTRAINT-THERMAL-VALUE",
                         null,
@@ -1574,12 +1543,8 @@ package 'Lifecycle Behavior' {
                         "ThermalStateMachine",
                         Map.of(
                             "language", "c++20",
-                            "functionName", "thermal_command",
-                            "outputType", "ThermalCommand",
-                            "output_type_ref", "TYPE-THERMAL-VALUE",
-                            "entrypoint", "ENTRYPOINT-THERMAL-VALUE",
-                            "inputParameters", "target:ThermalValue",
-                            "initialState", "OFF",
+                            "inputParameters", "target:Real",
+                            "entrypointState", "OFF",
                             "fallbackState", "SAFE_OFF",
                             "outputStates", "OFF\nON\nSAFE_OFF",
                             "transitionRules",
@@ -1595,9 +1560,6 @@ package 'Lifecycle Behavior' {
             output.resolve(
                 "subsystem-detailed-design/definitions.sysml"
             )
-        );
-        String entrypoints = Files.readString(
-            output.resolve("software-detailed-design/definitions.sysml")
         );
         String requirements = Files.readString(
             output.resolve("system-requirements/definitions.sysml")
@@ -1630,25 +1592,15 @@ package 'Lifecycle Behavior' {
             "attribute def <'TYPE-NUMERIC-VALUE'> NumericValue :> Real"));
         assertTrue(dataTypes.contains(
             "attribute def <'TYPE-THERMAL-VALUE'> ThermalValue :> NumericValue"));
-        assertTrue(entrypoints.contains(
-            "private import 'Lifecycle Subsystem Detailed Design'::*;"));
-        assertTrue(entrypoints.contains(
-            "in attribute target : ThermalValue;"));
-        assertTrue(entrypoints.contains(
-            "out attribute result : ThermalValue;"));
         assertTrue(requirements.contains(
             "attribute thermalValue : ThermalValue;"));
         assertTrue(requirements.contains(
             "private import 'Lifecycle Subsystem Detailed Design'::*;"));
         assertTrue(implementation.contains(
-            "out attribute result : ThermalValue;"));
+            "in attribute target : Real;"));
         assertTrue(implementation.contains(
-            "private import 'Lifecycle Subsystem Detailed Design'::*;"));
-        assertTrue(implementation.contains(
-            "perform action setThermalValue_performed : setThermalValue;"));
-        assertFalse(implementation.contains(
-            "dependency STATE-MACHINE-THERMAL-VALUE_entrypointRef_"
-                + "ENTRYPOINT-THERMAL-VALUE"));
+            "out attribute result : StateMachineThermalValueState;"));
+        assertFalse(implementation.contains("setThermalValue"));
         assertTrue(implementation.contains(
             "transition first OFF if not (target > 0.0) "
                 + "then SAFE_OFF;"));
@@ -1657,7 +1609,7 @@ package 'Lifecycle Behavior' {
         assertFalse(implementation.contains(
             "enum def ThermalCommand"));
         assertTrue(cppHeader.contains(
-            "ThermalCommand thermal_command(double target);"));
+            "StateMachineThermalValueState step(double target);"));
         assertTrue(cppSource.contains("return state_;"));
         assertFalse(cppSource.contains(
             "state_ = ThermalCommand::SAFE_OFF;"));

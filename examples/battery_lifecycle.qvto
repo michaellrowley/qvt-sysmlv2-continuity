@@ -81,53 +81,43 @@ mapping LifecycleWorkspace::deleteRequirement(reqId : String)
 
 mapping LifecycleWorkspace::createStateMachine(
   machineId : String,
-  entryRef : LifecycleEntity,
+  behavior : LifecycleEntity,
   targetLanguage : String,
-  entryFunction : String,
-  resultType : String,
-  startState : StateMachineState
+  entryState : StateMachineState
 ) : LifecycleOperation {
   operator := 'IMPLEMENT_STATE_MACHINE';
   kind := 'CPP_IMPLEMENTATION';
   id := machineId;
-  entrypointRef := entryRef;
+  behaviorRef := behavior;
   language := targetLanguage;
-  functionName := entryFunction;
-  outputType := resultType;
   entity := object StateMachine {
     id := machineId;
     kind := 'CPP_IMPLEMENTATION';
     activityId := 'software-implementation';
+    behaviorRef := behavior;
     language := targetLanguage;
-    functionName := entryFunction;
-    outputType := resultType;
-    initialState := startState;
+    entrypointState := entryState;
   };
 }
 
 mapping LifecycleWorkspace::updateStateMachine(
   machineId : String,
-  entryRef : LifecycleEntity,
+  behavior : LifecycleEntity,
   targetLanguage : String,
-  entryFunction : String,
-  resultType : String,
-  startState : StateMachineState
+  entryState : StateMachineState
 ) : LifecycleOperation {
   operator := 'UPDATE';
   kind := 'CPP_IMPLEMENTATION';
   id := machineId;
-  entrypointRef := entryRef;
+  behaviorRef := behavior;
   language := targetLanguage;
-  functionName := entryFunction;
-  outputType := resultType;
   entity := object StateMachine {
     id := machineId;
     kind := 'CPP_IMPLEMENTATION';
     activityId := 'software-implementation';
+    behaviorRef := behavior;
     language := targetLanguage;
-    functionName := entryFunction;
-    outputType := resultType;
-    initialState := startState;
+    entrypointState := entryState;
   };
 }
 
@@ -254,18 +244,6 @@ main() {
   behavior.requirementRef := temperatureRequirement.entity;
   workspace.operations += behavior;
 
-  var entrypoint : LifecycleOperation :=
-    workspace.map createEntity(
-      'ENTRYPOINT',
-      'ENTRY-GENERATE-HEATER-COMMAND',
-      'generate_heater_command');
-  entrypoint.subsystemRef := subsystem.entity;
-  entrypoint.behaviorRef := behavior.entity;
-  entrypoint.requirementRef := temperatureRequirement.entity;
-  entrypoint.signature :=
-    'generate_heater_command(temperatureC: Real, sensorValid: Boolean): HeaterCommand';
-  workspace.operations += entrypoint;
-
   var safeOffState : StateMachineState :=
     workspace.map newStateMachineState('SAFE_OFF');
   var heatState : StateMachineState :=
@@ -277,10 +255,8 @@ main() {
   var stateMachineOperation : LifecycleOperation :=
     workspace.map createStateMachine(
       'SM-GEN-HEATER-COMMAND',
-      entrypoint.entity,
+      behavior.entity,
       'c++20',
-      'generate_heater_command',
-      'HeaterCommand',
       holdState);
   var machine : StateMachine :=
     stateMachineOperation.entity.oclAsType(StateMachine);
@@ -337,7 +313,7 @@ main() {
       'TS-BMS-THERMAL',
       'Battery Thermal Component Tests');
   testSuite.requirementRef := temperatureRequirement.entity;
-  testSuite.entrypointRef := entrypoint.entity;
+  testSuite.cppImplementationRef := stateMachineOperation.entity;
   workspace.operations += testSuite;
 
   var lowTempTest : LifecycleOperation :=
@@ -345,7 +321,7 @@ main() {
       'TEST_CASE', 'TC-LOW-TEMP', 'Low temperature requests heat');
   lowTempTest.testSuiteRef := testSuite.entity;
   lowTempTest.requirementRef := temperatureRequirement.entity;
-  lowTempTest.entrypointRef := entrypoint.entity;
+  lowTempTest.cppImplementationRef := stateMachineOperation.entity;
   lowTempTest.expected := 'HEAT';
   workspace.operations += lowTempTest;
 
@@ -355,7 +331,7 @@ main() {
       'Sensor fault requests safe-off');
   sensorFaultTest.testSuiteRef := testSuite.entity;
   sensorFaultTest.requirementRef := sensorFaultRequirement.entity;
-  sensorFaultTest.entrypointRef := entrypoint.entity;
+  sensorFaultTest.cppImplementationRef := stateMachineOperation.entity;
   sensorFaultTest.expected := 'SAFE_OFF';
   workspace.operations += sensorFaultTest;
 

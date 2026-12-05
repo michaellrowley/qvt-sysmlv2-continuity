@@ -43,7 +43,6 @@ final class LifecycleXmiMigration {
             Map.entry("subsystemId", "subsystemRef"),
             Map.entry("requirementId", "requirementRef"),
             Map.entry("behaviorId", "behaviorRef"),
-            Map.entry("entrypointId", "entrypointRef"),
             Map.entry("cppImplementationId", "cppImplementationRef"),
             Map.entry("buildTargetId", "buildTargetRef"),
             Map.entry("testSuiteId", "testSuiteRef"),
@@ -64,6 +63,7 @@ final class LifecycleXmiMigration {
     static byte[] migrate(byte[] xmi) {
         Document document = parse(xmi);
         Element root = document.getDocumentElement();
+        migrateLegacyEntrypoints(root);
         Map<String, String> entityUris = entityUris(root);
         Map<String, String> stateMachineUris =
             stateMachineUris(root, entityUris);
@@ -99,6 +99,160 @@ final class LifecycleXmiMigration {
         }
 
         return serialize(document);
+    }
+
+    private static void migrateLegacyEntrypoints(Element root) {
+        List<Element> entities = children(root, "entities");
+
+        Map<String, Element> machinesByEntrypoint = new LinkedHashMap<>();
+        for (Element entity : entities) {
+            if (!isStateMachine(entity)) {
+                continue;
+            }
+            String oldEntrypoint = featureValue(entity, "entrypointRef");
+            Element entrypoint = referencedEntity(
+                oldEntrypoint,
+                entities,
+                root
+            );
+            if (entrypoint != null
+                && "ENTRYPOINT".equals(entrypoint.getAttribute("kind"))) {
+                String entrypointId = entrypoint.getAttribute("id").trim();
+                String behavior = featureValue(entrypoint, "behaviorRef");
+                if (!behavior.isEmpty()
+                    && featureValue(entity, "behaviorRef").isEmpty()) {
+                    entity.setAttribute("behaviorRef", behavior);
+                }
+                if (!entrypointId.isEmpty()) {
+                    Element previous = machinesByEntrypoint.putIfAbsent(
+                        entrypointId,
+                        entity
+                    );
+                    if (previous != null) {
+                        throw new IllegalStateException(
+                            "Multiple state machines use legacy entrypoint "
+                                + entrypointId
+                        );
+                    }
+                }
+            }
+            removeFeature(entity, "entrypointRef");
+        }
+
+        for (Element entity : entities) {
+            if ("ENTRYPOINT".equals(entity.getAttribute("kind"))) {
+                continue;
+            }
+            String oldEntrypoint = featureValue(entity, "entrypointRef");
+            Element entrypoint = referencedEntity(
+                oldEntrypoint,
+                entities,
+                root
+            );
+            if (entrypoint != null) {
+                Element machine = machinesByEntrypoint.get(
+                    entrypoint.getAttribute("id").trim()
+                );
+                String kind = entity.getAttribute("kind");
+                if (machine != null
+                    && ("TEST_CASE".equals(kind)
+                        || "TEST_SUITE".equals(kind))) {
+                    entity.setAttribute(
+                        "cppImplementationRef",
+                        machine.getAttribute("id")
+                    );
+                }
+            }
+            removeFeature(entity, "entrypointRef");
+        }
+
+        List<Element> operations = children(root, "operations");
+        for (Element operation : operations) {
+            if ("ENTRYPOINT".equals(operation.getAttribute("kind"))) {
+                root.removeChild(operation);
+                continue;
+            }
+            String oldEntrypoint = featureValue(operation, "entrypointRef");
+            if (oldEntrypoint.isEmpty()) {
+                oldEntrypoint = operation.getAttribute("entrypointId").trim();
+            }
+            Element entrypoint = referencedEntity(
+                oldEntrypoint,
+                entities,
+                root
+            );
+            if (entrypoint != null) {
+                Element machine = machinesByEntrypoint.get(
+                    entrypoint.getAttribute("id").trim()
+                );
+                if (machine != null) {
+                    operation.setAttribute(
+                        "cppImplementationRef",
+                        machine.getAttribute("id")
+                    );
+                }
+            }
+            removeFeature(operation, "entrypointRef");
+            operation.removeAttribute("entrypointId");
+            removeFeature(operation, "signature");
+            operation.removeAttribute("functionName");
+            operation.removeAttribute("outputType");
+        }
+
+        for (Element entity : entities) {
+            removeFeature(entity, "signature");
+            entity.removeAttribute("functionName");
+            entity.removeAttribute("outputType");
+            if ("ENTRYPOINT".equals(entity.getAttribute("kind"))) {
+                entity.setAttribute("status", "deleted");
+            }
+        }
+        for (Element artifact : children(root, "cppArtifacts")) {
+            removeFeature(artifact, "entrypointRef");
+            artifact.removeAttribute("functionName");
+            artifact.removeAttribute("outputType");
+        }
+    }
+
+    private static String featureValue(Element owner, String feature) {
+        String attribute = owner.getAttribute(feature).trim();
+        if (!attribute.isEmpty()) {
+            return attribute;
+        }
+        List<Element> values = children(owner, feature);
+        if (values.isEmpty()) {
+            return "";
+        }
+        String href = values.get(0).getAttribute("href").trim();
+        return href.isEmpty() ? values.get(0).getTextContent().trim() : href;
+    }
+
+    private static void removeFeature(Element owner, String feature) {
+        owner.removeAttribute(feature);
+        for (Element child : children(owner, feature)) {
+            owner.removeChild(child);
+        }
+    }
+
+    private static Element referencedEntity(
+        String reference,
+        List<Element> entities,
+        Element root
+    ) {
+        String value = reference == null ? "" : reference.trim();
+        if (value.isEmpty()) {
+            return null;
+        }
+        if (value.startsWith("#")) {
+            value = value.substring(1);
+        }
+        for (Element entity : entities) {
+            if (value.equals(entity.getAttribute("id").trim())
+                || value.equals(xmiPath(entity, root))) {
+                return entity;
+            }
+        }
+        return null;
     }
 
     private static void migrateLegacyOperationReferences(
@@ -283,6 +437,14 @@ final class LifecycleXmiMigration {
         Element root,
         Document document
     ) {
+        if (!machine.hasAttribute("entrypointState")
+            && machine.hasAttribute("initialState")) {
+            machine.setAttribute(
+                "entrypointState",
+                machine.getAttribute("initialState")
+            );
+            machine.removeAttribute("initialState");
+        }
         List<Element> legacyInputs = children(machine, "inputParameters");
         List<Element> legacyOutputs = children(machine, "outputStates");
         List<Element> legacyRules = children(machine, "transitionRules");
@@ -297,7 +459,7 @@ final class LifecycleXmiMigration {
         for (Element output : legacyOutputs) {
             addName(stateNames, output.getTextContent());
         }
-        addName(stateNames, machine.getAttribute("initialState"));
+        addName(stateNames, machine.getAttribute("entrypointState"));
         addName(stateNames, machine.getAttribute("fallbackState"));
         for (Element transition : children(machine, "transitions")) {
             addName(stateNames, transition.getAttribute("sourceState"));
@@ -384,7 +546,7 @@ final class LifecycleXmiMigration {
                 root
             );
         }
-        convertStateReference(machine, "initialState", statesByName, root);
+        convertStateReference(machine, "entrypointState", statesByName, root);
         convertStateReference(machine, "fallbackState", statesByName, root);
 
         for (Element oldFeature : concat(legacyInputs, legacyOutputs, legacyRules)) {
@@ -411,6 +573,9 @@ final class LifecycleXmiMigration {
         }
 
         for (String legacyAttribute : List.of(
+            "entrypointRef",
+            "functionName",
+            "outputType",
             "initialState",
             "inputParameters",
             "outputStates",

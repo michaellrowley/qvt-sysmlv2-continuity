@@ -21,26 +21,4 @@ transformation DetailedDesignTraceability(
     };
   }
 
-  top relation EntrypointToBehaviorAndRequirement
-  {
-    entrypointId : String;
-
-    domain lifecycle entrypoint : LifecycleEntity
-    {
-      id = entrypointId,
-      kind = 'ENTRYPOINT',
-      behaviorRef = behavior,
-      requirementRef = requirement
-    };
-    domain lifecycle behavior : LifecycleEntity
-    {
-      kind = 'BEHAVIOR',
-      status = 'active'
-    };
-    domain lifecycle requirement : LifecycleEntity
-    {
-      kind = 'REQUIREMENT',
-      status = 'active'
-    };
-  }
 }

@@ -39,9 +39,8 @@ public final class CppStateMachineEmitter {
     public GeneratedFiles generate(
         String language,
         String headerName,
-        String outputType,
-        String initialState,
-        String functionName,
+        String machineId,
+        String entrypointState,
         List<String> inputParameters,
         List<String> states,
         List<String> transitionRules
@@ -51,8 +50,10 @@ public final class CppStateMachineEmitter {
                 "Unsupported state machine target: " + language
             );
         }
-        requireIdentifier(outputType, "output type");
-        requireIdentifier(functionName, "function name");
+        String typePrefix = typeIdentifier(machineId);
+        String outputType = typePrefix + "State";
+        String machineClass = typePrefix + "Machine";
+        String functionName = "step";
 
         Map<String, ValueType> inputs = new HashMap<>();
         List<String> declarations = new ArrayList<>();
@@ -101,13 +102,11 @@ public final class CppStateMachineEmitter {
                 "State machine requires at least one output state"
             );
         }
-        if (!declaredStates.contains(initialState)) {
+        if (!declaredStates.contains(entrypointState)) {
             throw new IllegalArgumentException(
-                "Initial state is not declared: " + initialState
+                "Entrypoint state is not declared: " + entrypointState
             );
         }
-        String machineClass = outputType + "Machine";
-        requireIdentifier(machineClass, "state machine class");
 
         StringBuilder function = new StringBuilder();
         function.append(outputType).append(' ')
@@ -170,7 +169,7 @@ public final class CppStateMachineEmitter {
             + "    }\n"
             + "private:\n"
             + "    " + outputType + " state_{"
-            + outputType + "::" + initialState + "};\n"
+            + outputType + "::" + entrypointState + "};\n"
             + "};\n\n"
             + "} // namespace BatteryLifecycle\n";
         String source = "#include \"" + headerName
@@ -178,6 +177,40 @@ public final class CppStateMachineEmitter {
             + function
             + "\n} // namespace BatteryLifecycle\n";
         return new GeneratedFiles(header, source);
+    }
+
+    static String stateTypeName(String machineId) {
+        return typeIdentifier(machineId) + "State";
+    }
+
+    private static String typeIdentifier(String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(
+                "State machine id is required for generated C++ names"
+            );
+        }
+        StringBuilder result = new StringBuilder();
+        boolean capitalize = true;
+        for (int index = 0; index < value.length(); index++) {
+            char character = value.charAt(index);
+            if (!Character.isLetterOrDigit(character)) {
+                capitalize = true;
+                continue;
+            }
+            result.append(capitalize
+                ? Character.toUpperCase(character)
+                : Character.toLowerCase(character));
+            capitalize = false;
+        }
+        if (result.isEmpty()) {
+            throw new IllegalArgumentException(
+                "State machine id cannot produce a C++ identifier: " + value
+            );
+        }
+        if (Character.isDigit(result.charAt(0))) {
+            result.insert(0, "Machine");
+        }
+        return result.toString();
     }
 
     private static void requireIdentifier(String value, String description) {

@@ -17,7 +17,7 @@ mapping LifecycleRequest::createVerificationEntity() : LifecycleEntity {
   testCaseRef := self.testCaseRef;
   verificationPlanRef := self.verificationPlanRef;
   verificationEvidenceRef := self.verificationEvidenceRef;
-  entrypointRef := self.entrypointRef;
+  cppImplementationRef := self.cppImplementationRef;
   expected := self.expected;
   evidence := self.evidence;
   status := 'active';
@@ -35,7 +35,7 @@ mapping LifecycleEntity::readVerificationEntity() : LifecycleEntity {
   testCaseRef := self.testCaseRef;
   verificationPlanRef := self.verificationPlanRef;
   verificationEvidenceRef := self.verificationEvidenceRef;
-  entrypointRef := self.entrypointRef;
+  cppImplementationRef := self.cppImplementationRef;
   expected := self.expected;
   evidence := self.evidence;
   status := self.status;
@@ -73,10 +73,10 @@ mapping LifecycleEntity::updateVerificationEntity(
     if txn.verificationEvidenceRef = null
     then self.verificationEvidenceRef
     else txn.verificationEvidenceRef endif;
-  entrypointRef :=
-    if txn.entrypointRef = null
-    then self.entrypointRef
-    else txn.entrypointRef endif;
+  cppImplementationRef :=
+    if txn.cppImplementationRef = null
+    then self.cppImplementationRef
+    else txn.cppImplementationRef endif;
   expected :=
     if txn.expected = null
     then self.expected
@@ -100,7 +100,7 @@ mapping LifecycleEntity::deleteVerificationEntity() : LifecycleEntity {
   testCaseRef := self.testCaseRef;
   verificationPlanRef := self.verificationPlanRef;
   verificationEvidenceRef := self.verificationEvidenceRef;
-  entrypointRef := self.entrypointRef;
+  cppImplementationRef := self.cppImplementationRef;
   expected := self.expected;
   evidence := self.evidence;
   status := 'deleted';

@@ -2,57 +2,57 @@
 
 namespace BatteryLifecycle {
 
-HeaterCommand HeaterCommandMachine::generate_heater_command(double temperatureC, bool sensorValid) {
-    if (state_ == HeaterCommand::SAFE_OFF && ((!sensorValid))) {
-        state_ = HeaterCommand::SAFE_OFF;
+SmGenHeaterCommandState SmGenHeaterCommandMachine::step(double temperatureC, bool sensorValid) {
+    if (state_ == SmGenHeaterCommandState::SAFE_OFF && ((!sensorValid))) {
+        state_ = SmGenHeaterCommandState::SAFE_OFF;
         return state_;
     }
-    if (state_ == HeaterCommand::SAFE_OFF && ((temperatureC < 24.0))) {
-        state_ = HeaterCommand::HEAT;
+    if (state_ == SmGenHeaterCommandState::SAFE_OFF && ((temperatureC < 24.0))) {
+        state_ = SmGenHeaterCommandState::HEAT;
         return state_;
     }
-    if (state_ == HeaterCommand::SAFE_OFF && ((temperatureC > 26.0))) {
-        state_ = HeaterCommand::OFF;
+    if (state_ == SmGenHeaterCommandState::SAFE_OFF && ((temperatureC > 26.0))) {
+        state_ = SmGenHeaterCommandState::OFF;
         return state_;
     }
-    if (state_ == HeaterCommand::SAFE_OFF && (((temperatureC >= 24.0) && (temperatureC <= 26.0)))) {
-        state_ = HeaterCommand::HOLD;
+    if (state_ == SmGenHeaterCommandState::SAFE_OFF && (((temperatureC >= 24.0) && (temperatureC <= 26.0)))) {
+        state_ = SmGenHeaterCommandState::HOLD;
         return state_;
     }
-    if (state_ == HeaterCommand::HEAT && ((!sensorValid))) {
-        state_ = HeaterCommand::SAFE_OFF;
+    if (state_ == SmGenHeaterCommandState::HEAT && ((!sensorValid))) {
+        state_ = SmGenHeaterCommandState::SAFE_OFF;
         return state_;
     }
-    if (state_ == HeaterCommand::HEAT && ((temperatureC > 26.0))) {
-        state_ = HeaterCommand::OFF;
+    if (state_ == SmGenHeaterCommandState::HEAT && ((temperatureC > 26.0))) {
+        state_ = SmGenHeaterCommandState::OFF;
         return state_;
     }
-    if (state_ == HeaterCommand::HEAT && (((temperatureC >= 24.0) && (temperatureC <= 26.0)))) {
-        state_ = HeaterCommand::HOLD;
+    if (state_ == SmGenHeaterCommandState::HEAT && (((temperatureC >= 24.0) && (temperatureC <= 26.0)))) {
+        state_ = SmGenHeaterCommandState::HOLD;
         return state_;
     }
-    if (state_ == HeaterCommand::OFF && ((!sensorValid))) {
-        state_ = HeaterCommand::SAFE_OFF;
+    if (state_ == SmGenHeaterCommandState::OFF && ((!sensorValid))) {
+        state_ = SmGenHeaterCommandState::SAFE_OFF;
         return state_;
     }
-    if (state_ == HeaterCommand::OFF && ((temperatureC < 24.0))) {
-        state_ = HeaterCommand::HEAT;
+    if (state_ == SmGenHeaterCommandState::OFF && ((temperatureC < 24.0))) {
+        state_ = SmGenHeaterCommandState::HEAT;
         return state_;
     }
-    if (state_ == HeaterCommand::OFF && (((temperatureC >= 24.0) && (temperatureC <= 26.0)))) {
-        state_ = HeaterCommand::HOLD;
+    if (state_ == SmGenHeaterCommandState::OFF && (((temperatureC >= 24.0) && (temperatureC <= 26.0)))) {
+        state_ = SmGenHeaterCommandState::HOLD;
         return state_;
     }
-    if (state_ == HeaterCommand::HOLD && ((!sensorValid))) {
-        state_ = HeaterCommand::SAFE_OFF;
+    if (state_ == SmGenHeaterCommandState::HOLD && ((!sensorValid))) {
+        state_ = SmGenHeaterCommandState::SAFE_OFF;
         return state_;
     }
-    if (state_ == HeaterCommand::HOLD && ((temperatureC < 24.0))) {
-        state_ = HeaterCommand::HEAT;
+    if (state_ == SmGenHeaterCommandState::HOLD && ((temperatureC < 24.0))) {
+        state_ = SmGenHeaterCommandState::HEAT;
         return state_;
     }
-    if (state_ == HeaterCommand::HOLD && ((temperatureC > 26.0))) {
-        state_ = HeaterCommand::OFF;
+    if (state_ == SmGenHeaterCommandState::HOLD && ((temperatureC > 26.0))) {
+        state_ = SmGenHeaterCommandState::OFF;
         return state_;
     }
     return state_;

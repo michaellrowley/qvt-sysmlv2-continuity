@@ -1144,9 +1144,8 @@ public final class LifecycleStore {
             new CppStateMachineEmitter().generate(
                 string(machine, "language"),
                 safeFileName(id) + ".hpp",
-                string(machine, "outputType"),
-                referenceName(machine, "initialState"),
-                string(machine, "functionName"),
+                id,
+                referenceName(machine, "entrypointState"),
                 inputs,
                 states,
                 transitions
@@ -1245,16 +1244,20 @@ public final class LifecycleStore {
     }
 
     private static String string(EObject object, String featureName) {
-        Object value = object.eGet(
-            object.eClass().getEStructuralFeature(featureName)
-        );
+        var feature = object.eClass().getEStructuralFeature(featureName);
+        if (feature == null) {
+            return null;
+        }
+        Object value = object.eGet(feature);
         return value == null ? null : String.valueOf(value);
     }
 
     private static EObject reference(EObject object, String featureName) {
-        Object value = object.eGet(
-            object.eClass().getEStructuralFeature(featureName)
-        );
+        var feature = object.eClass().getEStructuralFeature(featureName);
+        if (feature == null) {
+            return null;
+        }
+        Object value = object.eGet(feature);
         return value instanceof EObject target ? target : null;
     }
 
@@ -2792,11 +2795,15 @@ public final class LifecycleStore {
         if (!"cppImplementationRef".equals(featureName)) {
             return false;
         }
-        if (!"BUILD_TARGET".equals(string(source, "kind"))) {
+        String sourceKind = string(source, "kind");
+        if (!"BUILD_TARGET".equals(sourceKind)
+            && !"TEST_SUITE".equals(sourceKind)
+            && !"TEST_CASE".equals(sourceKind)) {
             throw new IllegalStateException(
                 "Cannot render SysML implementation allocation "
                     + string(source, "id") + "." + featureName
-                    + ": owner must be a BUILD_TARGET"
+                    + ": owner must be a BUILD_TARGET, TEST_SUITE, or "
+                    + "TEST_CASE"
             );
         }
         if (!"CPP_IMPLEMENTATION".equals(string(target, "kind"))) {
@@ -2854,7 +2861,11 @@ public final class LifecycleStore {
         String sourceKind = string(source, "kind");
         String expectedKind;
         String roleName;
-        if ("concernRef".equals(featureName)) {
+        if ("StateMachine".equals(source.eClass().getName())
+            && "behaviorRef".equals(featureName)) {
+            expectedKind = "BEHAVIOR";
+            roleName = "LifecycleStateMachineBehaviorReference";
+        } else if ("concernRef".equals(featureName)) {
             if (!"STAKEHOLDER_NEED".equals(sourceKind)
                 && !"CHANGE_REQUEST".equals(sourceKind)) {
                 throw new IllegalStateException(
@@ -2911,6 +2922,11 @@ public final class LifecycleStore {
             }
             expectedKind = "BASELINE";
             roleName = "LifecycleReleaseBaselineReference";
+        } else if ("cppImplementationRef".equals(featureName)
+            && ("TEST_SUITE".equals(sourceKind)
+                || "TEST_CASE".equals(sourceKind))) {
+            expectedKind = "CPP_IMPLEMENTATION";
+            roleName = "LifecycleVerificationImplementationReference";
         } else if ("releaseRef".equals(featureName)) {
             if (!"BASELINE".equals(sourceKind)) {
                 throw new IllegalStateException(
@@ -3639,6 +3655,23 @@ public final class LifecycleStore {
                 .append(";\n");
         }
 
+        String entrypointState = referenceName(entity, "entrypointState");
+        if (entrypointState != null && !entrypointState.isBlank()) {
+            boolean declared = false;
+            for (EObject state : list(entity, "states")) {
+                if (entrypointState.equals(string(state, "name"))) {
+                    declared = true;
+                    break;
+                }
+            }
+            if (!declared) {
+                throw new IllegalStateException(
+                    "State machine entrypoint state is not declared: "
+                        + string(entity, "id") + " -> " + entrypointState
+                );
+            }
+        }
+
         String fallbackState = referenceName(entity, "fallbackState");
         if (fallbackState != null && !fallbackState.isBlank()) {
             String fallbackStateName = sysmlIdentifier(fallbackState);
@@ -3660,10 +3693,9 @@ public final class LifecycleStore {
             fallbackState = fallbackStateName;
         }
 
-        String initialState = referenceName(entity, "initialState");
-        if (initialState != null && !initialState.isBlank()) {
+        if (entrypointState != null && !entrypointState.isBlank()) {
             body.append("    entry; then ")
-                .append(sysmlIdentifier(initialState))
+                .append(sysmlIdentifier(entrypointState))
                 .append(";\n");
         }
 
@@ -3752,25 +3784,11 @@ public final class LifecycleStore {
         Map<String, String> declarationNamesById,
         Map<String, EObject> currentEntitiesById
     ) {
-        EObject outputTypeRef = reference(entity, "outputTypeRef");
-        if (outputTypeRef != null) {
-            return referencedDataTypeName(
-                entity,
-                "outputTypeRef",
-                outputTypeRef,
-                declarationNamesById,
-                currentEntitiesById
-            );
-        }
-        String outputType = string(entity, "outputType");
-        if (outputType == null || outputType.isBlank()) {
+        String id = string(entity, "id");
+        if (id == null || id.isBlank()) {
             return null;
         }
-        String typeName = sysmlIdentifier(outputType);
-        return Set.of("Boolean", "Integer", "Real", "String")
-            .contains(typeName)
-                ? typeName + "States"
-                : typeName;
+        return CppStateMachineEmitter.stateTypeName(id);
     }
 
     private static String stateMachineOutputTypeDefinition(
@@ -3778,9 +3796,6 @@ public final class LifecycleStore {
         Map<String, String> declarationNamesById,
         Map<String, EObject> currentEntitiesById
     ) {
-        if (reference(entity, "outputTypeRef") != null) {
-            return null;
-        }
         String typeName = stateMachineOutputTypeName(
             entity,
             declarationNamesById,
@@ -3888,8 +3903,7 @@ public final class LifecycleStore {
         return switch (kind) {
             case "STAKEHOLDER_NEED", "CONCERN",
                  "CHANGE_REQUEST" -> "concern def";
-            case "CONOPS", "BEHAVIOR", "ENTRYPOINT",
-                 "CPP_IMPLEMENTATION" ->
+            case "CONOPS", "BEHAVIOR", "CPP_IMPLEMENTATION" ->
                 "action def";
             case "REQUIREMENT" -> "requirement def";
             case "CONSTRAINT" -> "constraint def";

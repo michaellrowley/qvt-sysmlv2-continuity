@@ -15,21 +15,6 @@ mapping LifecycleRequest::createBehavior() : LifecycleEntity {
   revision := 1;
 }
 
-mapping LifecycleRequest::createEntrypoint() : LifecycleEntity {
-  id := self.id;
-  kind := 'ENTRYPOINT';
-  activityId := 'software-detailed-design';
-  name := self.name;
-  if self.subsystemRef <> null then {
-    subsystemRefs += self.subsystemRef;
-  } endif;
-  behaviorRef := self.behaviorRef;
-  requirementRef := self.requirementRef;
-  signature := self.signature;
-  status := 'active';
-  revision := 1;
-}
-
 mapping LifecycleRequest::createDataType() : LifecycleEntity {
   id := self.id;
   kind := 'DATA_TYPE';
@@ -49,7 +34,6 @@ mapping LifecycleEntity::readDesignEntity() : LifecycleEntity {
   subsystemRefs += self.subsystemRefs;
   behaviorRef := self.behaviorRef;
   requirementRef := self.requirementRef;
-  signature := self.signature;
   baseType := self.baseType;
   baseTypeRef := self.baseTypeRef;
   status := self.status;
@@ -76,10 +60,6 @@ mapping LifecycleEntity::updateDesignEntity(
     if txn.requirementRef = null
     then self.requirementRef
     else txn.requirementRef endif;
-  signature :=
-    if txn.signature = null
-    then self.signature
-    else txn.signature endif;
   baseType :=
     if txn.baseType = null
     then self.baseType
@@ -100,7 +80,6 @@ mapping LifecycleEntity::deleteDesignEntity() : LifecycleEntity {
   subsystemRefs += self.subsystemRefs;
   behaviorRef := self.behaviorRef;
   requirementRef := self.requirementRef;
-  signature := self.signature;
   baseType := self.baseType;
   baseTypeRef := self.baseTypeRef;
   status := 'deleted';
@@ -117,10 +96,6 @@ main() {
 
   if txn.operator = 'CREATE' and txn.kind = 'BEHAVIOR' then {
     workspace.entities += txn.map createBehavior();
-    workspace.result.success := true;
-  } endif;
-  if txn.operator = 'CREATE' and txn.kind = 'ENTRYPOINT' then {
-    workspace.entities += txn.map createEntrypoint();
     workspace.result.success := true;
   } endif;
   if txn.operator = 'CREATE' and txn.kind = 'DATA_TYPE' then {

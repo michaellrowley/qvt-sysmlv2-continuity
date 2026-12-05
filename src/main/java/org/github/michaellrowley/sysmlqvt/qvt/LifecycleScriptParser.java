@@ -212,7 +212,7 @@ public final class LifecycleScriptParser {
             || !"in".equalsIgnoreCase(parts[4])) {
             diagnostics.add(
                 "Line " + (startLine + 1) +
-                    ": state machine syntax is state_machine ID for ENTRYPOINT in c++20 {"
+                    ": state machine syntax is state_machine ID for BEHAVIOR in c++20 {"
             );
             return new BlockResult(
                 new LifecycleOperation(
@@ -229,11 +229,11 @@ public final class LifecycleScriptParser {
             );
         }
         String id = unquote(parts[1]);
-        String entrypoint = unquote(parts[3]);
+        String behavior = unquote(parts[3]);
         String language = unquote(parts[5]);
 
         Map<String, String> properties = new LinkedHashMap<>();
-        properties.put("entrypoint", entrypoint);
+        properties.put("behavior", behavior);
         properties.put("language", language);
         List<String> inputs = new ArrayList<>();
         List<String> states = new ArrayList<>();
@@ -257,19 +257,6 @@ public final class LifecycleScriptParser {
                 }
                 continue;
             }
-            if (bodyLine.startsWith("output ")) {
-                String declaration = bodyLine.substring("output ".length());
-                java.util.regex.Matcher output = java.util.regex.Pattern
-                    .compile("[A-Za-z_][A-Za-z_0-9]*")
-                    .matcher(declaration);
-                if (!output.matches()) {
-                    diagnostics.add("Line " + (end + 1)
-                        + ": output syntax is output Type");
-                } else {
-                    properties.put("outputType", declaration.trim());
-                }
-                continue;
-            }
             if (bodyLine.startsWith("state ")) {
                 String state = bodyLine.substring("state ".length()).trim();
                 if (!state.matches("[A-Za-z_][A-Za-z_0-9]*")) {
@@ -284,14 +271,13 @@ public final class LifecycleScriptParser {
                 transitions.add(bodyLine.substring("transition ".length()));
                 continue;
             }
-            if (bodyLine.startsWith("initial ")) {
-                properties.put("initialState",
-                    bodyLine.substring("initial ".length()).trim());
-                continue;
-            }
-            if (bodyLine.startsWith("function ")) {
-                properties.put("functionName",
-                    bodyLine.substring("function ".length()).trim());
+            if (bodyLine.startsWith("entrypoint ")
+                || bodyLine.startsWith("initial ")) {
+                String prefix = bodyLine.startsWith("entrypoint ")
+                    ? "entrypoint "
+                    : "initial ";
+                properties.put("entrypointState",
+                    bodyLine.substring(prefix.length()).trim());
                 continue;
             }
             diagnostics.add("Line " + (end + 1)
@@ -318,17 +304,9 @@ public final class LifecycleScriptParser {
             diagnostics.add("Line " + (startLine + 1)
                 + ": state machine requires at least one transition");
         }
-        if (properties.get("outputType") == null) {
+        if (properties.get("entrypointState") == null) {
             diagnostics.add("Line " + (startLine + 1)
-                + ": state machine requires an output type");
-        }
-        if (properties.get("functionName") == null) {
-            diagnostics.add("Line " + (startLine + 1)
-                + ": state machine requires a function name");
-        }
-        if (properties.get("initialState") == null) {
-            diagnostics.add("Line " + (startLine + 1)
-                + ": state machine requires an initial state");
+                + ": state machine requires an entrypoint state");
         }
 
         return new BlockResult(
@@ -392,7 +370,6 @@ public final class LifecycleScriptParser {
             case "port" -> "PORT";
             case "connection" -> "CONNECTION";
             case "behavior" -> "BEHAVIOR";
-            case "entrypoint" -> "ENTRYPOINT";
             case "data_type", "datatype" -> "DATA_TYPE";
             case "cpp_implementation", "cpp", "implementation" ->
                 "CPP_IMPLEMENTATION";
