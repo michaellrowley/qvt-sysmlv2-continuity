@@ -1,15 +1,24 @@
 package org.github.michaellrowley.sysmlqvt.qvt;
 
+import org.eclipse.emf.common.util.Diagnostic;
+import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.EClass;
+import org.eclipse.emf.ecore.EEnum;
+import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EPackage;
+import org.eclipse.emf.ecore.EReference;
+import org.eclipse.m2m.qvt.oml.BasicModelExtent;
+import org.eclipse.m2m.qvt.oml.ExecutionContextImpl;
+import org.eclipse.m2m.qvt.oml.ExecutionDiagnostic;
+import org.eclipse.m2m.qvt.oml.ModelExtent;
+import org.eclipse.m2m.qvt.oml.TransformationExecutor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.eclipse.emf.ecore.EClass;
-import org.eclipse.emf.ecore.EObject;
-import org.eclipse.emf.ecore.EReference;
 
-import java.nio.file.Path;
-import java.nio.file.Files;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -664,6 +673,152 @@ validate
                 operation.kind() + ": " + result.diagnostic()
             );
         }
+    }
+
+    @Test
+    void qvtoCopiesStateMachineVariablesGuardsAndAssignmentsThroughXmi()
+        throws Exception {
+        LifecycleStore store =
+            new LifecycleStore(tempDir.resolve("state-machine-variables"));
+        EPackage pkg = LifecycleEcoreMetamodel.packageModel();
+        EObject machine = createLifecycleObject(pkg, "StateMachine");
+        EObject input = createLifecycleObject(pkg, "StateMachineInput");
+        EObject total = createLifecycleObject(pkg, "StateMachineVariable");
+        EObject enabled = createLifecycleObject(pkg, "StateMachineVariable");
+        EObject idle = createLifecycleObject(pkg, "StateMachineState");
+        EObject running = createLifecycleObject(pkg, "StateMachineState");
+        EObject transition =
+            createLifecycleObject(pkg, "StateMachineTransition");
+        EObject increment =
+            createLifecycleObject(pkg, "StateMachineAssignment");
+        EObject disable =
+            createLifecycleObject(pkg, "StateMachineAssignment");
+        EEnum variableType = (EEnum)
+            total.eClass().getEStructuralFeature("type").getEType();
+
+        setLifecycleFeature(machine, "id", "SM-VARIABLES");
+        setLifecycleFeature(machine, "kind", "CPP_IMPLEMENTATION");
+        setLifecycleFeature(machine, "activityId", "software-implementation");
+        setLifecycleFeature(machine, "language", "c++20");
+        setLifecycleFeature(machine, "entrypointState", idle);
+        setLifecycleFeature(input, "name", "input");
+        setLifecycleFeature(input, "type", "Real");
+        setLifecycleFeature(total, "name", "total");
+        setLifecycleFeature(
+            total,
+            "type",
+            variableType.getEEnumLiteral("Real").getInstance()
+        );
+        setLifecycleFeature(total, "initialValue", "0.0");
+        setLifecycleFeature(enabled, "name", "enabled");
+        setLifecycleFeature(
+            enabled,
+            "type",
+            variableType.getEEnumLiteral("Boolean").getInstance()
+        );
+        setLifecycleFeature(enabled, "initialValue", "true");
+        setLifecycleFeature(idle, "name", "IDLE");
+        setLifecycleFeature(running, "name", "RUNNING");
+        setLifecycleFeature(transition, "sourceState", idle);
+        setLifecycleFeature(transition, "targetState", running);
+        setLifecycleFeature(transition, "guard", "enabled and input > total");
+        setLifecycleFeature(increment, "variableRef", total);
+        setLifecycleFeature(increment, "value", "total + input");
+        setLifecycleFeature(disable, "variableRef", enabled);
+        setLifecycleFeature(disable, "value", "false");
+        addLifecycleObject(machine, "inputs", input);
+        addLifecycleObject(machine, "variables", total);
+        addLifecycleObject(machine, "variables", enabled);
+        addLifecycleObject(machine, "states", idle);
+        addLifecycleObject(machine, "states", running);
+        addLifecycleObject(transition, "assignments", increment);
+        addLifecycleObject(transition, "assignments", disable);
+        addLifecycleObject(machine, "transitions", transition);
+
+        EObject request = createLifecycleObject(pkg, "LifecycleRequest");
+        setLifecycleFeature(request, "operator", "IMPLEMENT_STATE_MACHINE");
+        setLifecycleFeature(request, "kind", "CPP_IMPLEMENTATION");
+        setLifecycleFeature(request, "id", "SM-VARIABLES");
+        setLifecycleFeature(request, "language", "c++20");
+        setLifecycleFeature(request, "entity", machine);
+        addLifecycleObject(store.workspace(), "operations", request);
+
+        TransformationExecutor executor = new TransformationExecutor(
+            URI.createFileURI(
+                Path.of("qvt/operations/SoftwareImplementationCrud.qvto")
+                    .toAbsolutePath()
+                    .toString()
+            ),
+            store.resourceSet().getPackageRegistry()
+        );
+        Diagnostic load = executor.loadTransformation();
+        assertTrue(load.getSeverity() < Diagnostic.ERROR, load.getMessage());
+        ModelExtent extent = new BasicModelExtent(
+            new ArrayList<>(List.of(store.workspace()))
+        );
+        ExecutionContextImpl context = new ExecutionContextImpl();
+        context.setConfigProperty("keepModeling", true);
+        ExecutionDiagnostic execution = executor.execute(
+            context,
+            new ModelExtent[]{extent}
+        );
+        executor.cleanup();
+        assertEquals(
+            Diagnostic.OK,
+            execution.getSeverity(),
+            execution.getMessage()
+        );
+        EObject result = (EObject) store.workspace().eGet(
+            store.workspace().eClass().getEStructuralFeature("result")
+        );
+        assertTrue(Boolean.TRUE.equals(
+            result.eGet(result.eClass().getEStructuralFeature("success"))
+        ));
+
+        store.save();
+        LifecycleStore reloaded = new LifecycleStore(store.root());
+        EObject persistedMachine =
+            activeEntity(reloaded.workspace(), "SM-VARIABLES");
+        List<EObject> persistedVariables =
+            eobjects(persistedMachine, "variables");
+        EObject persistedTotal = persistedVariables.stream()
+            .filter(variable -> "total".equals(entityString(variable, "name")))
+            .findFirst()
+            .orElseThrow();
+        EObject persistedEnabled = persistedVariables.stream()
+            .filter(variable -> "enabled".equals(entityString(variable, "name")))
+            .findFirst()
+            .orElseThrow();
+        EObject persistedTransition =
+            eobjects(persistedMachine, "transitions").get(0);
+        List<EObject> persistedAssignments =
+            eobjects(persistedTransition, "assignments");
+
+        assertEquals("Real", entityString(persistedTotal, "type"));
+        assertEquals("0.0", entityString(persistedTotal, "initialValue"));
+        assertEquals("Boolean", entityString(persistedEnabled, "type"));
+        assertEquals("true", entityString(persistedEnabled, "initialValue"));
+        assertEquals(
+            "enabled and input > total",
+            entityString(persistedTransition, "guard")
+        );
+        assertEquals(2, persistedAssignments.size());
+        assertSame(
+            persistedTotal,
+            entityReference(persistedAssignments.get(0), "variableRef")
+        );
+        assertEquals(
+            "total + input",
+            entityString(persistedAssignments.get(0), "value")
+        );
+        assertSame(
+            persistedEnabled,
+            entityReference(persistedAssignments.get(1), "variableRef")
+        );
+        assertEquals(
+            "false",
+            entityString(persistedAssignments.get(1), "value")
+        );
     }
 
     @Test
@@ -2005,6 +2160,13 @@ validate
         String cpp = Files.readString(generated);
         assertTrue(cpp.contains("temperatureC < 24.0"));
         assertTrue(cpp.contains("(!sensorValid)"));
+        assertTrue(
+            cpp.contains("stateMachineVariable_heatCycleCount_"),
+            cpp
+        );
+        assertTrue(cpp.contains(
+            "stateMachineVariable_sensorFaultLatched_ = nextValue"
+        ));
         String requirements = Files.readString(
             workspace.resolve(
                 "system-requirements/definitions.sysml"
@@ -2112,7 +2274,90 @@ validate
         );
         assertEquals(4, eobjects(machine, "states").size());
         assertEquals(2, eobjects(machine, "inputs").size());
-        assertEquals(13, eobjects(machine, "transitions").size());
+        List<EObject> variables = eobjects(machine, "variables");
+        assertEquals(2, variables.size());
+        EObject heatCycleCount = variables.stream()
+            .filter(variable ->
+                "heatCycleCount".equals(entityString(variable, "name")))
+            .findFirst()
+            .orElseThrow();
+        EObject sensorFaultLatched = variables.stream()
+            .filter(variable ->
+                "sensorFaultLatched".equals(entityString(variable, "name")))
+            .findFirst()
+            .orElseThrow();
+        assertEquals("Real", entityString(heatCycleCount, "type"));
+        assertEquals("0.0", entityString(heatCycleCount, "initialValue"));
+        assertEquals("Boolean", entityString(sensorFaultLatched, "type"));
+        assertEquals(
+            "false",
+            entityString(sensorFaultLatched, "initialValue")
+        );
+        EObject holdToHeat = eobjects(machine, "transitions").stream()
+            .filter(transition ->
+                "HOLD".equals(entityString(
+                    entityReference(transition, "sourceState"),
+                    "name"
+                ))
+                    && "HEAT".equals(entityString(
+                        entityReference(transition, "targetState"),
+                        "name"
+                    ))
+            )
+            .findFirst()
+            .orElseThrow();
+        List<EObject> holdToHeatAssignments =
+            eobjects(holdToHeat, "assignments");
+        assertEquals(2, holdToHeatAssignments.size());
+        assertSame(
+            heatCycleCount,
+            entityReference(holdToHeatAssignments.get(0), "variableRef")
+        );
+        assertEquals(
+            "heatCycleCount + 1.0",
+            entityString(holdToHeatAssignments.get(0), "value")
+        );
+        assertSame(
+            sensorFaultLatched,
+            entityReference(holdToHeatAssignments.get(1), "variableRef")
+        );
+        assertEquals(
+            "false",
+            entityString(holdToHeatAssignments.get(1), "value")
+        );
+        LifecycleStore variableRoundTrip = new LifecycleStore(workspacePath);
+        EObject reloadedMachine = activeEntity(
+            variableRoundTrip.workspace(),
+            "SM-GEN-HEATER-COMMAND"
+        );
+        EObject reloadedHeatCycleCount =
+            eobjects(reloadedMachine, "variables").stream()
+                .filter(variable ->
+                    "heatCycleCount".equals(entityString(variable, "name")))
+                .findFirst()
+                .orElseThrow();
+        EObject reloadedHoldToHeat =
+            eobjects(reloadedMachine, "transitions").stream()
+                .filter(transition ->
+                    "HOLD".equals(entityString(
+                        entityReference(transition, "sourceState"),
+                        "name"
+                    ))
+                        && "HEAT".equals(entityString(
+                            entityReference(transition, "targetState"),
+                            "name"
+                        ))
+                )
+                .findFirst()
+                .orElseThrow();
+        assertSame(
+            reloadedHeatCycleCount,
+            entityReference(
+                eobjects(reloadedHoldToHeat, "assignments").get(0),
+                "variableRef"
+            )
+        );
+        assertEquals(14, eobjects(machine, "transitions").size());
         assertTrue(Files.isRegularFile(
             workspacePath.resolve(
                 "software-implementation/cpp_implementation/"
@@ -2728,6 +2973,106 @@ int main() {
     }
 
     @Test
+    void generatedStateMachineAppliesVariableUpdatesSimultaneously()
+        throws Exception {
+        Path directory = tempDir.resolve("stateful-cpp-variables");
+        Files.createDirectories(directory);
+        CppStateMachineEmitter.GeneratedFiles generated =
+            new CppStateMachineEmitter().generate(
+                "c++20",
+                "Counter.hpp",
+                "Counter",
+                "IDLE",
+                List.of("increment:Real", "permitted:Boolean"),
+                List.of("IDLE", "DONE"),
+                List.of(
+                    new CppStateMachineEmitter.VariableDeclaration(
+                        "count", "Real", "1.0"),
+                    new CppStateMachineEmitter.VariableDeclaration(
+                        "limit", "Real", "5.0"),
+                    new CppStateMachineEmitter.VariableDeclaration(
+                        "active", "Boolean", "true")
+                ),
+                List.of(
+                    new CppStateMachineEmitter.Transition(
+                        "IDLE",
+                        "DONE",
+                        "permitted and active and count < limit",
+                        List.of(
+                            new CppStateMachineEmitter.Assignment(
+                                "count", "count + increment"),
+                            new CppStateMachineEmitter.Assignment(
+                                "limit", "count + 5.0"),
+                            new CppStateMachineEmitter.Assignment(
+                                "active", "false")
+                        )
+                    ),
+                    new CppStateMachineEmitter.Transition(
+                        "DONE",
+                        "IDLE",
+                        "count == 2.0 and limit == 6.0 and not active",
+                        List.of(
+                            new CppStateMachineEmitter.Assignment(
+                                "count", "count + increment"),
+                            new CppStateMachineEmitter.Assignment(
+                                "limit", "limit + 1.0"),
+                            new CppStateMachineEmitter.Assignment(
+                                "active", "true")
+                        )
+                    )
+                )
+            );
+        Files.writeString(
+            directory.resolve("Counter.hpp"),
+            generated.header()
+        );
+        Files.writeString(
+            directory.resolve("Counter.cpp"),
+            generated.source()
+        );
+        Path harness = directory.resolve("variable_test.cpp");
+        Files.writeString(harness, """
+#include "Counter.hpp"
+#include <cassert>
+
+int main() {
+    BatteryLifecycle::CounterMachine machine;
+    using BatteryLifecycle::CounterState;
+    assert(machine.step(1.0, true) == CounterState::DONE);
+    assert(machine.step(1.0, true) == CounterState::IDLE);
+    assert(machine.step(1.0, true) == CounterState::DONE);
+    return 0;
+}
+""");
+        Path executable = directory.resolve("variable_test");
+        Process compile = new ProcessBuilder(
+            "/opt/homebrew/opt/llvm/bin/clang++",
+            "-std=c++20",
+            directory.resolve("Counter.cpp").toString(),
+            harness.toString(),
+            "-o",
+            executable.toString()
+        ).redirectErrorStream(true).start();
+        String compileOutput;
+        try (var reader = new BufferedReader(
+            new InputStreamReader(compile.getInputStream()))) {
+            compileOutput = reader.lines().collect(
+                java.util.stream.Collectors.joining("\n"));
+        }
+        assertEquals(0, compile.waitFor(), compileOutput);
+
+        Process run = new ProcessBuilder(executable.toString())
+            .redirectErrorStream(true).start();
+        String runOutput;
+        try (var reader = new BufferedReader(
+            new InputStreamReader(run.getInputStream()))) {
+            runOutput = reader.lines().collect(
+                java.util.stream.Collectors.joining("\n"));
+        }
+        assertEquals(0, run.waitFor(), runOutput);
+    }
+
+    @Test
     void rejectsNonMathematicalTransitionSyntaxBeforePersisting() {
         Path workspace = tempDir.resolve("invalid-state-machine");
         LifecycleStore store = new LifecycleStore(workspace);
@@ -2768,6 +3113,37 @@ int main() {
             java.util.Map.of(),
             1
         );
+    }
+
+    private static EObject createLifecycleObject(
+        EPackage pkg,
+        String className
+    ) {
+        return pkg.getEFactoryInstance().create(
+            LifecycleEcoreMetamodel.classFor(pkg, className)
+        );
+    }
+
+    private static void setLifecycleFeature(
+        EObject object,
+        String featureName,
+        Object value
+    ) {
+        object.eSet(
+            object.eClass().getEStructuralFeature(featureName),
+            value
+        );
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void addLifecycleObject(
+        EObject object,
+        String featureName,
+        EObject value
+    ) {
+        ((List<EObject>) object.eGet(
+            object.eClass().getEStructuralFeature(featureName)
+        )).add(value);
     }
 
     @SuppressWarnings("unchecked")

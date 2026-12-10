@@ -3,6 +3,7 @@ package org.github.michaellrowley.sysmlqvt.qvt;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.emf.ecore.EClass;
+import org.eclipse.emf.ecore.EEnum;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.EcoreFactory;
@@ -94,8 +95,17 @@ public final class LifecycleEcoreMetamodel {
         EClass stateMachine = clazz(pkg, "StateMachine");
         EClass stateMachineInput = clazz(pkg, "StateMachineInput");
         EClass stateMachineState = clazz(pkg, "StateMachineState");
+        EClass stateMachineVariable = clazz(pkg, "StateMachineVariable");
         EClass stateMachineTransition =
             clazz(pkg, "StateMachineTransition");
+        EClass stateMachineAssignment =
+            clazz(pkg, "StateMachineAssignment");
+        EEnum stateMachineValueType = enumeration(
+            pkg,
+            "StateMachineValueType",
+            "Real",
+            "Boolean"
+        );
 
         requirement.getESuperTypes().add(entity);
         stateMachine.getESuperTypes().add(entity);
@@ -203,15 +213,37 @@ public final class LifecycleEcoreMetamodel {
         reference(stateMachine, "entrypointState", stateMachineState, false, 1);
         reference(stateMachine, "fallbackState", stateMachineState, false, 1);
         reference(stateMachine, "inputs", stateMachineInput, true);
+        reference(stateMachine, "variables", stateMachineVariable, true);
         reference(stateMachine, "states", stateMachineState, true);
         reference(stateMachine, "transitions", stateMachineTransition, true);
 
         string(stateMachineInput, "name");
         string(stateMachineInput, "type");
         string(stateMachineState, "name");
+        requiredString(stateMachineVariable, "name");
+        enumerationAttribute(
+            stateMachineVariable,
+            "type",
+            stateMachineValueType
+        );
+        requiredString(stateMachineVariable, "initialValue");
         reference(stateMachineTransition, "sourceState", stateMachineState, false, 1);
         reference(stateMachineTransition, "targetState", stateMachineState, false, 1);
         string(stateMachineTransition, "guard");
+        reference(
+            stateMachineTransition,
+            "assignments",
+            stateMachineAssignment,
+            true
+        );
+        reference(
+            stateMachineAssignment,
+            "variableRef",
+            stateMachineVariable,
+            false,
+            1
+        );
+        requiredString(stateMachineAssignment, "value");
 
         reference(workspace, "entities", entity, true);
         reference(workspace, "traces", trace, true);
@@ -239,6 +271,24 @@ public final class LifecycleEcoreMetamodel {
         clazz.setName(name);
         pkg.getEClassifiers().add(clazz);
         return clazz;
+    }
+
+    private static EEnum enumeration(
+        EPackage pkg,
+        String name,
+        String... values
+    ) {
+        EEnum enumeration = EcoreFactory.eINSTANCE.createEEnum();
+        enumeration.setName(name);
+        for (int index = 0; index < values.length; index++) {
+            var literal = EcoreFactory.eINSTANCE.createEEnumLiteral();
+            literal.setName(values[index]);
+            literal.setLiteral(values[index]);
+            literal.setValue(index);
+            enumeration.getELiterals().add(literal);
+        }
+        pkg.getEClassifiers().add(enumeration);
+        return enumeration;
     }
 
     private static EReference reference(
@@ -282,6 +332,27 @@ public final class LifecycleEcoreMetamodel {
         attribute.setName(name);
         attribute.setEType(EcorePackage.eINSTANCE.getEString());
         attribute.setChangeable(true);
+        owner.getEStructuralFeatures().add(attribute);
+        return attribute;
+    }
+
+    private static EAttribute requiredString(EClass owner, String name) {
+        EAttribute attribute = string(owner, name);
+        attribute.setLowerBound(1);
+        return attribute;
+    }
+
+    private static EAttribute enumerationAttribute(
+        EClass owner,
+        String name,
+        EEnum type
+    ) {
+        EAttribute attribute =
+            EcoreFactory.eINSTANCE.createEAttribute();
+        attribute.setName(name);
+        attribute.setEType(type);
+        attribute.setChangeable(true);
+        attribute.setLowerBound(1);
         owner.getEStructuralFeatures().add(attribute);
         return attribute;
     }

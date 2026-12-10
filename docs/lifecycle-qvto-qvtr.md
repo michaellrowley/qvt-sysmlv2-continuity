@@ -62,8 +62,12 @@ State machines are composed through their own typed mappings:
 
 - `createStateMachine` and `updateStateMachine` create machine requests.
 - `newStateMachineInput` creates a typed input declaration.
+- `newStateMachineVariable` creates a machine-scoped variable declaration
+  with a `Real` or `Boolean` type and an initial value.
 - `newStateMachineState` creates an individual state.
 - `newStateMachineTransition` creates an explicit source/target transition.
+- `newStateMachineAssignment` creates an update for a transition; attach it to
+  the transition's `assignments` collection.
 - `fallbackState`, when set to one of the machine's states, is emitted in
   SysML by the reference provider as a transition for each other state when
   none of that state's explicit transitions is enabled.
@@ -73,6 +77,19 @@ State machines are composed through their own typed mappings:
 `StateMachine` request, adds its inputs, states, and transitions, then submits
 it to the software-implementation QVT-O operations. Other lifecycle entities
 can be built with the same typed CRUD pattern.
+
+State-machine variables are scoped to one machine. Their `type` is the
+`StateMachineValueType` enum (`Real` or `Boolean`), and `initialValue` stores
+the corresponding literal as text (`Real`: numeric text; `Boolean`: `true` or
+`false`). Variable names must be distinct from each other and from input names.
+A transition guard can refer to an input value or the current value of a
+declared variable by name. When a transition is enabled, all of its assignment
+expressions are evaluated against the pre-transition inputs and variable
+values, and each expression must produce its target variable's type; their
+results are then committed simultaneously with the state change. Thus one
+assignment cannot observe another assignment from the same transition. A
+transition must not assign the same variable more than once. If no transition
+is taken, variable values remain unchanged.
 
 ## SysML data types
 
