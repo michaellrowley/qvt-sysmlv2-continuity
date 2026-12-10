@@ -2160,6 +2160,10 @@ validate
         String cpp = Files.readString(generated);
         assertTrue(cpp.contains("temperatureC < 24.0"));
         assertTrue(cpp.contains("(!sensorValid)"));
+        assertTrue(cpp.contains("stateMachineVariable_heatCycleCount_"));
+        assertTrue(cpp.contains(
+            "stateMachineVariable_sensorFaultLatched_ = nextValue"
+        ));
         String requirements = Files.readString(
             workspace.resolve(
                 "system-requirements/definitions.sysml"
@@ -2267,7 +2271,90 @@ validate
         );
         assertEquals(4, eobjects(machine, "states").size());
         assertEquals(2, eobjects(machine, "inputs").size());
-        assertEquals(13, eobjects(machine, "transitions").size());
+        List<EObject> variables = eobjects(machine, "variables");
+        assertEquals(2, variables.size());
+        EObject heatCycleCount = variables.stream()
+            .filter(variable ->
+                "heatCycleCount".equals(entityString(variable, "name")))
+            .findFirst()
+            .orElseThrow();
+        EObject sensorFaultLatched = variables.stream()
+            .filter(variable ->
+                "sensorFaultLatched".equals(entityString(variable, "name")))
+            .findFirst()
+            .orElseThrow();
+        assertEquals("Real", entityString(heatCycleCount, "type"));
+        assertEquals("0.0", entityString(heatCycleCount, "initialValue"));
+        assertEquals("Boolean", entityString(sensorFaultLatched, "type"));
+        assertEquals(
+            "false",
+            entityString(sensorFaultLatched, "initialValue")
+        );
+        EObject holdToHeat = eobjects(machine, "transitions").stream()
+            .filter(transition ->
+                "HOLD".equals(entityString(
+                    entityReference(transition, "sourceState"),
+                    "name"
+                ))
+                    && "HEAT".equals(entityString(
+                        entityReference(transition, "targetState"),
+                        "name"
+                    ))
+            )
+            .findFirst()
+            .orElseThrow();
+        List<EObject> holdToHeatAssignments =
+            eobjects(holdToHeat, "assignments");
+        assertEquals(2, holdToHeatAssignments.size());
+        assertSame(
+            heatCycleCount,
+            entityReference(holdToHeatAssignments.get(0), "variableRef")
+        );
+        assertEquals(
+            "heatCycleCount + 1.0",
+            entityString(holdToHeatAssignments.get(0), "value")
+        );
+        assertSame(
+            sensorFaultLatched,
+            entityReference(holdToHeatAssignments.get(1), "variableRef")
+        );
+        assertEquals(
+            "false",
+            entityString(holdToHeatAssignments.get(1), "value")
+        );
+        LifecycleStore reloaded = new LifecycleStore(workspacePath);
+        EObject reloadedMachine = activeEntity(
+            reloaded.workspace(),
+            "SM-GEN-HEATER-COMMAND"
+        );
+        EObject reloadedHeatCycleCount =
+            eobjects(reloadedMachine, "variables").stream()
+                .filter(variable ->
+                    "heatCycleCount".equals(entityString(variable, "name")))
+                .findFirst()
+                .orElseThrow();
+        EObject reloadedHoldToHeat =
+            eobjects(reloadedMachine, "transitions").stream()
+                .filter(transition ->
+                    "HOLD".equals(entityString(
+                        entityReference(transition, "sourceState"),
+                        "name"
+                    ))
+                        && "HEAT".equals(entityString(
+                            entityReference(transition, "targetState"),
+                            "name"
+                        ))
+                )
+                .findFirst()
+                .orElseThrow();
+        assertSame(
+            reloadedHeatCycleCount,
+            entityReference(
+                eobjects(reloadedHoldToHeat, "assignments").get(0),
+                "variableRef"
+            )
+        );
+        assertEquals(14, eobjects(machine, "transitions").size());
         assertTrue(Files.isRegularFile(
             workspacePath.resolve(
                 "software-implementation/cpp_implementation/"
