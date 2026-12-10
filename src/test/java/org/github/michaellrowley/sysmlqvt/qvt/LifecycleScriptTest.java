@@ -2160,7 +2160,10 @@ validate
         String cpp = Files.readString(generated);
         assertTrue(cpp.contains("temperatureC < 24.0"));
         assertTrue(cpp.contains("(!sensorValid)"));
-        assertTrue(cpp.contains("stateMachineVariable_heatCycleCount_"));
+        assertTrue(
+            cpp.contains("stateMachineVariable_heatCycleCount_"),
+            cpp
+        );
         assertTrue(cpp.contains(
             "stateMachineVariable_sensorFaultLatched_ = nextValue"
         ));
@@ -2322,9 +2325,9 @@ validate
             "false",
             entityString(holdToHeatAssignments.get(1), "value")
         );
-        LifecycleStore reloaded = new LifecycleStore(workspacePath);
+        LifecycleStore variableRoundTrip = new LifecycleStore(workspacePath);
         EObject reloadedMachine = activeEntity(
-            reloaded.workspace(),
+            variableRoundTrip.workspace(),
             "SM-GEN-HEATER-COMMAND"
         );
         EObject reloadedHeatCycleCount =
