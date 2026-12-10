@@ -146,11 +146,11 @@ mapping LifecycleWorkspace::newStateMachineInput(
 mapping LifecycleWorkspace::newStateMachineVariable(
   variableName : String,
   variableType : StateMachineValueType,
-  initialValue : String
+  variableInitialValue : String
 ) : StateMachineVariable {
   name := variableName;
   type := variableType;
-  initialValue := initialValue;
+  initialValue := variableInitialValue;
 }
 
 mapping LifecycleWorkspace::newStateMachineAssignment(
