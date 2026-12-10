@@ -121,13 +121,29 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
             List<String> states = list(machine, "states").stream()
                 .map(state -> string(state, "name"))
                 .toList();
-            List<String> transitions =
+            List<CppStateMachineEmitter.VariableDeclaration> variables =
+                list(machine, "variables").stream()
+                    .map(variable ->
+                        new CppStateMachineEmitter.VariableDeclaration(
+                            string(variable, "name"),
+                            string(variable, "type"),
+                            string(variable, "initialValue")
+                        ))
+                    .toList();
+            List<CppStateMachineEmitter.Transition> transitions =
                 list(machine, "transitions").stream()
-                    .map(transition ->
-                        referenceName(transition, "sourceState")
-                            + " -> "
-                            + referenceName(transition, "targetState")
-                            + " when " + string(transition, "guard"))
+                    .map(transition -> new CppStateMachineEmitter.Transition(
+                        referenceName(transition, "sourceState"),
+                        referenceName(transition, "targetState"),
+                        string(transition, "guard"),
+                        list(transition, "assignments").stream()
+                            .map(assignment ->
+                                new CppStateMachineEmitter.Assignment(
+                                    referenceName(assignment, "variableRef"),
+                                    string(assignment, "value")
+                                ))
+                            .toList()
+                    ))
                     .toList();
             new CppStateMachineEmitter().generate(
                 operation.property("language", string(machine, "language")),
@@ -136,6 +152,7 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
                 referenceName(machine, "entrypointState"),
                 inputs,
                 states,
+                variables,
                 transitions
             );
         }

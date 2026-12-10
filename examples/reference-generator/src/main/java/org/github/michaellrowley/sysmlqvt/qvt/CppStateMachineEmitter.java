@@ -13,6 +13,27 @@ public final class CppStateMachineEmitter {
     public record GeneratedFiles(String header, String source) {
     }
 
+    public record VariableDeclaration(
+        String name,
+        String type,
+        String initialValue
+    ) {
+    }
+
+    public record Assignment(String variable, String expression) {
+    }
+
+    public record Transition(
+        String source,
+        String target,
+        String guard,
+        List<Assignment> assignments
+    ) {
+        public Transition {
+            assignments = List.copyOf(assignments);
+        }
+    }
+
     private static final Pattern IDENTIFIER =
         Pattern.compile("[A-Za-z_][A-Za-z_0-9]*");
     private static final Pattern TRANSITION =
@@ -45,6 +66,44 @@ public final class CppStateMachineEmitter {
         List<String> states,
         List<String> transitionRules
     ) {
+        List<Transition> transitions = transitionRules.stream()
+            .map(rule -> {
+                Matcher transition = TRANSITION.matcher(rule);
+                if (!transition.matches()) {
+                    throw new IllegalArgumentException(
+                        "Invalid transition rule: " + rule
+                    );
+                }
+                return new Transition(
+                    transition.group(1),
+                    transition.group(2),
+                    transition.group(3),
+                    List.of()
+                );
+            })
+            .toList();
+        return generate(
+            language,
+            headerName,
+            machineId,
+            entrypointState,
+            inputParameters,
+            states,
+            List.of(),
+            transitions
+        );
+    }
+
+    public GeneratedFiles generate(
+        String language,
+        String headerName,
+        String machineId,
+        String entrypointState,
+        List<String> inputParameters,
+        List<String> states,
+        List<VariableDeclaration> variables,
+        List<Transition> transitions
+    ) {
         if (!"c++20".equalsIgnoreCase(language)) {
             throw new IllegalArgumentException(
                 "Unsupported state machine target: " + language
@@ -56,6 +115,7 @@ public final class CppStateMachineEmitter {
         String functionName = "step";
 
         Map<String, ValueType> inputs = new HashMap<>();
+        Set<String> declaredNames = new HashSet<>();
         List<String> declarations = new ArrayList<>();
         for (String parameter : inputParameters) {
             String[] parts = parameter.split(":", -1);
@@ -66,6 +126,11 @@ public final class CppStateMachineEmitter {
             }
             String name = parts[0].trim();
             requireIdentifier(name, "input name");
+            if (!declaredNames.add(name)) {
+                throw new IllegalArgumentException(
+                    "Duplicate state machine input: " + name
+                );
+            }
             ValueType type = switch (parts[1].trim()) {
                 case "Real" -> ValueType.REAL;
                 case "Boolean" -> ValueType.BOOLEAN;
@@ -73,15 +138,29 @@ public final class CppStateMachineEmitter {
                     "Unsupported input type: " + parts[1]
                 );
             };
-            if (inputs.putIfAbsent(name, type) != null) {
-                throw new IllegalArgumentException(
-                    "Duplicate state machine input: " + name
-                );
-            }
+            inputs.put(name, type);
             declarations.add(
                 (type == ValueType.REAL ? "double " : "bool ") + name
             );
         }
+
+        Map<String, ValueType> expressionValues = new HashMap<>(inputs);
+        Set<String> variableNames = new HashSet<>();
+        for (VariableDeclaration variable : variables) {
+            requireIdentifier(variable.name(), "variable name");
+            if (!declaredNames.add(variable.name())) {
+                throw new IllegalArgumentException(
+                    "Duplicate state machine input or variable: "
+                        + variable.name()
+                );
+            }
+            ValueType type = valueType(variable.type());
+            validateInitialValue(variable, type);
+            expressionValues.put(variable.name(), type);
+            variableNames.add(variable.name());
+        }
+        String temporaryPrefix = temporaryPrefix(declaredNames);
+
         if (inputs.isEmpty()) {
             throw new IllegalArgumentException(
                 "State machine requires at least one input"
@@ -113,15 +192,12 @@ public final class CppStateMachineEmitter {
             .append(machineClass).append("::")
             .append(functionName).append('(')
             .append(String.join(", ", declarations)).append(") {\n");
-        for (String rule : transitionRules) {
-            Matcher transition = TRANSITION.matcher(rule);
-            if (!transition.matches()) {
-                throw new IllegalArgumentException(
-                    "Invalid transition rule: " + rule
-                );
-            }
-            String source = transition.group(1);
-            String target = transition.group(2);
+        for (int transitionIndex = 0;
+             transitionIndex < transitions.size();
+             transitionIndex++) {
+            Transition transition = transitions.get(transitionIndex);
+            String source = transition.source();
+            String target = transition.target();
             if (!declaredStates.contains(source)) {
                 throw new IllegalArgumentException(
                     "Transition starts at undeclared state: " + source
@@ -133,24 +209,68 @@ public final class CppStateMachineEmitter {
                 );
             }
             Expr guard = new ExpressionParser(
-                transition.group(3),
-                inputs
+                transition.guard(),
+                expressionValues,
+                variableNames
             ).parse();
             if (guard.type() != ValueType.BOOLEAN) {
                 throw new IllegalArgumentException(
                     "Transition guard must be Boolean: "
-                        + transition.group(3)
+                        + transition.guard()
                 );
             }
             function.append("    if (state_ == ").append(outputType)
                 .append("::").append(source).append(" && (")
-                .append(guard.cpp()).append(")) {\n")
+                .append(guard.cpp()).append(")) {\n");
+            Set<String> assignedVariables = new HashSet<>();
+            List<String> assignments = new ArrayList<>();
+            for (int assignmentIndex = 0;
+                 assignmentIndex < transition.assignments().size();
+                 assignmentIndex++) {
+                Assignment assignment =
+                    transition.assignments().get(assignmentIndex);
+                ValueType variableType =
+                    expressionValues.get(assignment.variable());
+                if (variableType == null
+                    || inputs.containsKey(assignment.variable())) {
+                    throw new IllegalArgumentException(
+                        "Unknown state machine variable in assignment: "
+                            + assignment.variable()
+                    );
+                }
+                if (!assignedVariables.add(assignment.variable())) {
+                    throw new IllegalArgumentException(
+                        "Transition assigns variable more than once: "
+                            + assignment.variable()
+                    );
+                }
+                Expr value = new ExpressionParser(
+                    assignment.expression(),
+                    expressionValues,
+                    variableNames
+                ).parse();
+                if (value.type() != variableType) {
+                    throw new IllegalArgumentException(
+                        "Assignment type does not match variable "
+                            + assignment.variable()
+                    );
+                }
+                String nextValue =
+                    temporaryPrefix + transitionIndex + "_" + assignmentIndex;
+                function.append("        const auto ").append(nextValue)
+                    .append(" = ").append(value.cpp()).append(";\n");
+                assignments.add(
+                    "        this->stateMachineVariable_"
+                        + assignment.variable() + "_ = " + nextValue + ";\n"
+                );
+            }
+            function.append(String.join("", assignments))
                 .append("        state_ = ").append(outputType)
                 .append("::").append(target).append(";\n")
                 .append("        return state_;\n")
                 .append("    }\n");
         }
-        if (transitionRules.isEmpty()) {
+        if (transitions.isEmpty()) {
             throw new IllegalArgumentException(
                 "State machine requires at least one transition"
             );
@@ -170,6 +290,7 @@ public final class CppStateMachineEmitter {
             + "private:\n"
             + "    " + outputType + " state_{"
             + outputType + "::" + entrypointState + "};\n"
+            + variableMembers(variables)
             + "};\n\n"
             + "} // namespace BatteryLifecycle\n";
         String source = "#include \"" + headerName
@@ -177,6 +298,64 @@ public final class CppStateMachineEmitter {
             + function
             + "\n} // namespace BatteryLifecycle\n";
         return new GeneratedFiles(header, source);
+    }
+
+    private static ValueType valueType(String type) {
+        return switch (type) {
+            case "Real" -> ValueType.REAL;
+            case "Boolean" -> ValueType.BOOLEAN;
+            default -> throw new IllegalArgumentException(
+                "Unsupported state machine variable type: " + type
+            );
+        };
+    }
+
+    private static void validateInitialValue(
+        VariableDeclaration variable,
+        ValueType type
+    ) {
+        String value = variable.initialValue().trim();
+        boolean valid = type == ValueType.REAL
+            ? value.matches("-?\\d+(?:\\.\\d+)?")
+            : "true".equals(value) || "false".equals(value);
+        if (!valid) {
+            throw new IllegalArgumentException(
+                "Invalid initial value for state machine variable "
+                    + variable.name() + ": " + variable.initialValue()
+            );
+        }
+    }
+
+    private static String variableMembers(
+        List<VariableDeclaration> variables
+    ) {
+        StringBuilder members = new StringBuilder();
+        for (VariableDeclaration variable : variables) {
+            members.append("    ")
+                .append(valueType(variable.type()) == ValueType.REAL
+                    ? "double "
+                    : "bool ")
+                .append("stateMachineVariable_")
+                .append(variable.name()).append("_ {")
+                .append(variable.initialValue()).append("};\n");
+        }
+        return members.toString();
+    }
+
+    private static String temporaryPrefix(Set<String> declaredNames) {
+        String prefix = "nextValue";
+        boolean collision = true;
+        while (collision) {
+            collision = false;
+            for (String name : declaredNames) {
+                if (name.startsWith(prefix)) {
+                    collision = true;
+                    prefix += "_";
+                    break;
+                }
+            }
+        }
+        return prefix;
     }
 
     static String stateTypeName(String machineId) {
@@ -233,10 +412,16 @@ public final class CppStateMachineEmitter {
     private static final class ExpressionParser {
         private final List<String> tokens = new ArrayList<>();
         private final Map<String, ValueType> inputs;
+        private final Set<String> variables;
         private int index;
 
-        ExpressionParser(String expression, Map<String, ValueType> inputs) {
+        ExpressionParser(
+            String expression,
+            Map<String, ValueType> inputs,
+            Set<String> variables
+        ) {
             this.inputs = inputs;
+            this.variables = variables;
             Matcher matcher = TOKEN.matcher(expression);
             int position = 0;
             while (position < expression.length()) {
@@ -376,10 +561,14 @@ public final class CppStateMachineEmitter {
             ValueType type = inputs.get(token);
             if (type == null) {
                 throw new IllegalArgumentException(
-                    "Unknown input in transition guard: " + token
+                    "Unknown input or state variable in transition expression: "
+                        + token
                 );
             }
-            return new Expr(token, type);
+            String cpp = variables.contains(token)
+                ? "this->stateMachineVariable_" + token + "_"
+                : token;
+            return new Expr(cpp, type);
         }
 
         private void expect(String token) {

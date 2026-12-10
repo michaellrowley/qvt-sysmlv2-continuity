@@ -2883,6 +2883,106 @@ int main() {
     }
 
     @Test
+    void generatedStateMachineAppliesVariableUpdatesSimultaneously()
+        throws Exception {
+        Path directory = tempDir.resolve("stateful-cpp-variables");
+        Files.createDirectories(directory);
+        CppStateMachineEmitter.GeneratedFiles generated =
+            new CppStateMachineEmitter().generate(
+                "c++20",
+                "Counter.hpp",
+                "Counter",
+                "IDLE",
+                List.of("increment:Real", "permitted:Boolean"),
+                List.of("IDLE", "DONE"),
+                List.of(
+                    new CppStateMachineEmitter.VariableDeclaration(
+                        "count", "Real", "1.0"),
+                    new CppStateMachineEmitter.VariableDeclaration(
+                        "limit", "Real", "5.0"),
+                    new CppStateMachineEmitter.VariableDeclaration(
+                        "active", "Boolean", "true")
+                ),
+                List.of(
+                    new CppStateMachineEmitter.Transition(
+                        "IDLE",
+                        "DONE",
+                        "permitted and active and count < limit",
+                        List.of(
+                            new CppStateMachineEmitter.Assignment(
+                                "count", "count + increment"),
+                            new CppStateMachineEmitter.Assignment(
+                                "limit", "count + 5.0"),
+                            new CppStateMachineEmitter.Assignment(
+                                "active", "false")
+                        )
+                    ),
+                    new CppStateMachineEmitter.Transition(
+                        "DONE",
+                        "IDLE",
+                        "count == 2.0 and limit == 6.0 and not active",
+                        List.of(
+                            new CppStateMachineEmitter.Assignment(
+                                "count", "count + increment"),
+                            new CppStateMachineEmitter.Assignment(
+                                "limit", "limit + 1.0"),
+                            new CppStateMachineEmitter.Assignment(
+                                "active", "true")
+                        )
+                    )
+                )
+            );
+        Files.writeString(
+            directory.resolve("Counter.hpp"),
+            generated.header()
+        );
+        Files.writeString(
+            directory.resolve("Counter.cpp"),
+            generated.source()
+        );
+        Path harness = directory.resolve("variable_test.cpp");
+        Files.writeString(harness, """
+#include "Counter.hpp"
+#include <cassert>
+
+int main() {
+    BatteryLifecycle::CounterMachine machine;
+    using BatteryLifecycle::CounterState;
+    assert(machine.step(1.0, true) == CounterState::DONE);
+    assert(machine.step(1.0, true) == CounterState::IDLE);
+    assert(machine.step(1.0, true) == CounterState::DONE);
+    return 0;
+}
+""");
+        Path executable = directory.resolve("variable_test");
+        Process compile = new ProcessBuilder(
+            "/opt/homebrew/opt/llvm/bin/clang++",
+            "-std=c++20",
+            directory.resolve("Counter.cpp").toString(),
+            harness.toString(),
+            "-o",
+            executable.toString()
+        ).redirectErrorStream(true).start();
+        String compileOutput;
+        try (var reader = new BufferedReader(
+            new InputStreamReader(compile.getInputStream()))) {
+            compileOutput = reader.lines().collect(
+                java.util.stream.Collectors.joining("\n"));
+        }
+        assertEquals(0, compile.waitFor(), compileOutput);
+
+        Process run = new ProcessBuilder(executable.toString())
+            .redirectErrorStream(true).start();
+        String runOutput;
+        try (var reader = new BufferedReader(
+            new InputStreamReader(run.getInputStream()))) {
+            runOutput = reader.lines().collect(
+                java.util.stream.Collectors.joining("\n"));
+        }
+        assertEquals(0, run.waitFor(), runOutput);
+    }
+
+    @Test
     void rejectsNonMathematicalTransitionSyntaxBeforePersisting() {
         Path workspace = tempDir.resolve("invalid-state-machine");
         LifecycleStore store = new LifecycleStore(workspace);
