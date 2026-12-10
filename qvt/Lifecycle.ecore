@@ -6,6 +6,10 @@
   name="Lifecycle"
   nsURI="urn:qvt:lifecycle"
   nsPrefix="lifecycle">
+  <eClassifiers xsi:type="ecore:EEnum" name="StateMachineValueType">
+    <eLiterals name="Real" value="0"/>
+    <eLiterals name="Boolean" value="1"/>
+  </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="LifecycleWorkspace">
     <eStructuralFeatures xsi:type="ecore:EReference" name="entities" upperBound="-1" eType="#//LifecycleEntity" containment="true"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="traces" upperBound="-1" eType="#//LifecycleTrace" containment="true"/>
@@ -128,6 +132,7 @@
     <eStructuralFeatures xsi:type="ecore:EReference" name="entrypointState" lowerBound="1" eType="#//StateMachineState"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="fallbackState" eType="#//StateMachineState"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="inputs" upperBound="-1" eType="#//StateMachineInput" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="variables" upperBound="-1" eType="#//StateMachineVariable" containment="true"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="states" upperBound="-1" eType="#//StateMachineState" containment="true"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="transitions" upperBound="-1" eType="#//StateMachineTransition" containment="true"/>
   </eClassifiers>
@@ -138,9 +143,19 @@
   <eClassifiers xsi:type="ecore:EClass" name="StateMachineState">
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
   </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="StateMachineVariable">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" lowerBound="1" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="type" lowerBound="1" eType="#//StateMachineValueType"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="initialValue" lowerBound="1" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="StateMachineTransition">
     <eStructuralFeatures xsi:type="ecore:EReference" name="sourceState" eType="#//StateMachineState"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="targetState" eType="#//StateMachineState"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="guard" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="assignments" upperBound="-1" eType="#//StateMachineAssignment" containment="true"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="StateMachineAssignment">
+    <eStructuralFeatures xsi:type="ecore:EReference" name="variableRef" lowerBound="1" eType="#//StateMachineVariable"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="value" lowerBound="1" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
   </eClassifiers>
 </ecore:EPackage>

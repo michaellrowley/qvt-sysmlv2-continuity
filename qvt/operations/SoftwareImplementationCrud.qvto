@@ -11,11 +11,25 @@ mapping StateMachineState::copyStateMachineState() : StateMachineState {
   name := self.name;
 }
 
+mapping StateMachineVariable::copyStateMachineVariable()
+  : StateMachineVariable {
+  name := self.name;
+  type := self.type;
+  initialValue := self.initialValue;
+}
+
+mapping StateMachineAssignment::copyStateMachineAssignment()
+  : StateMachineAssignment {
+  variableRef := self.variableRef.map copyStateMachineVariable();
+  value := self.value;
+}
+
 mapping StateMachineTransition::copyStateMachineTransition()
   : StateMachineTransition {
   sourceState := self.sourceState.map copyStateMachineState();
   targetState := self.targetState.map copyStateMachineState();
   guard := self.guard;
+  assignments += self.assignments->map copyStateMachineAssignment();
 }
 
 mapping LifecycleRequest::implementStateMachine() : StateMachine {
@@ -30,6 +44,8 @@ mapping LifecycleRequest::implementStateMachine() : StateMachine {
     .fallbackState.map copyStateMachineState();
   inputs += self.entity.oclAsType(StateMachine).inputs
     ->map copyStateMachineInput();
+  variables += self.entity.oclAsType(StateMachine).variables
+    ->map copyStateMachineVariable();
   states += self.entity.oclAsType(StateMachine).states
     ->map copyStateMachineState();
   transitions += self.entity.oclAsType(StateMachine).transitions
@@ -121,6 +137,11 @@ mapping StateMachine::updateStateMachineEntity(
     then self.inputs->map copyStateMachineInput()
     else txn.entity.oclAsType(StateMachine).inputs
       ->map copyStateMachineInput() endif);
+  variables += (if txn.entity = null
+      or txn.entity.oclAsType(StateMachine).variables->isEmpty()
+    then self.variables->map copyStateMachineVariable()
+    else txn.entity.oclAsType(StateMachine).variables
+      ->map copyStateMachineVariable() endif);
   states += (if txn.entity = null
       or txn.entity.oclAsType(StateMachine).states->isEmpty()
     then self.states->map copyStateMachineState()
@@ -145,6 +166,7 @@ mapping StateMachine::deleteStateMachineEntity() : StateMachine {
   entrypointState := self.entrypointState.map copyStateMachineState();
   fallbackState := self.fallbackState.map copyStateMachineState();
   inputs += self.inputs->map copyStateMachineInput();
+  variables += self.variables->map copyStateMachineVariable();
   states += self.states->map copyStateMachineState();
   transitions += self.transitions->map copyStateMachineTransition();
   status := 'deleted';
