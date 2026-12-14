@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 690" width="1200" height="690" role="img" aria-labelledby="t d" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="t">QVTo as a common lifecycle backbone</title>
+  <desc id="d">One shared lifecycle backbone, made of QVT-O transformations, the Lifecycle Ecore model and QVT-R traceability checks, feeds the LifecycleArtifactGenerator extension point. Project-specific harnesses plug into that extension point to generate different artefact types, such as SysML v2 definitions, C++20 state machines, other languages, documents and reports.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/>
+    </marker>
+    <linearGradient id="spine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#17304f"/><stop offset="1" stop-color="#27507f"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="1198" height="688" rx="16" fill="#f8fafc" stroke="#d0d7de" stroke-width="2"/>
+  <text x="40" y="52" font-size="26" font-weight="700" fill="#17304f">QVTo as a common lifecycle backbone</text>
+  <text x="40" y="78" font-size="14.5" fill="#57606a">Author the lifecycle once; plug in project-specific harnesses to generate whichever artefact types a project needs.</text>
+
+  <rect x="40" y="100" width="1120" height="190" rx="18" fill="url(#spine)"/>
+  <text x="64" y="132" font-size="12.5" font-weight="700" letter-spacing="1.6" fill="#f2b84b">COMMON LIFECYCLE BACKBONE</text>
+  <text x="1136" y="132" font-size="12.5" text-anchor="end" fill="#c9d8ec">defined once in qvt/ · unchanged by harness choice</text>
+  <line x1="124" y1="174" x2="1076" y2="174" stroke="#f2b84b" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="124" cy="174" r="14" fill="#f2b84b" stroke="#17304f" stroke-width="3"/>
+  <text x="124" y="178.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#17304f">1</text>
+  <text x="124" y="212" font-size="12.5" text-anchor="middle" fill="#ffffff">Stakeholder needs</text>
+  <circle cx="260" cy="174" r="14" fill="#f2b84b" stroke="#17304f" stroke-width="3"/>
+  <text x="260" y="178.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#17304f">2</text>
+  <text x="260" y="212" font-size="12.5" text-anchor="middle" fill="#ffffff">Concept of operations</text>
+  <circle cx="396" cy="174" r="14" fill="#f2b84b" stroke="#17304f" stroke-width="3"/>
+  <text x="396" y="178.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#17304f">3</text>
+  <text x="396" y="212" font-size="12.5" text-anchor="middle" fill="#ffffff">Requirements</text>
+  <circle cx="532" cy="174" r="14" fill="#f2b84b" stroke="#17304f" stroke-width="3"/>
+  <text x="532" y="178.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#17304f">4</text>
+  <text x="532" y="212" font-size="12.5" text-anchor="middle" fill="#ffffff">Architecture</text>
+  <circle cx="668" cy="174" r="14" fill="#f2b84b" stroke="#17304f" stroke-width="3"/>
+  <text x="668" y="178.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#17304f">5</text>
+  <text x="668" y="212" font-size="12.5" text-anchor="middle" fill="#ffffff">Detailed design</text>
+  <circle cx="804" cy="174" r="14" fill="#f2b84b" stroke="#17304f" stroke-width="3"/>
+  <text x="804" y="178.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#17304f">6</text>
+  <text x="804" y="212" font-size="12.5" text-anchor="middle" fill="#ffffff">Implementation</text>
+  <circle cx="940" cy="174" r="14" fill="#f2b84b" stroke="#17304f" stroke-width="3"/>
+  <text x="940" y="178.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#17304f">7</text>
+  <text x="940" y="212" font-size="12.5" text-anchor="middle" fill="#ffffff">Verification</text>
+  <circle cx="1076" cy="174" r="14" fill="#f2b84b" stroke="#17304f" stroke-width="3"/>
+  <text x="1076" y="178.5" font-size="12.5" font-weight="700" text-anchor="middle" fill="#17304f">8</text>
+  <text x="1076" y="212" font-size="12.5" text-anchor="middle" fill="#ffffff">Validation &amp; release</text>
+  <rect x="60" y="236" width="340" height="32" rx="16" fill="#ffffff" fill-opacity="0.13" stroke="#ffffff" stroke-opacity="0.35"/>
+  <text x="230" y="256.5" font-size="12.5" text-anchor="middle" fill="#ffffff">QVT-O transformations apply lifecycle changes</text>
+  <rect x="430" y="236" width="340" height="32" rx="16" fill="#ffffff" fill-opacity="0.13" stroke="#ffffff" stroke-opacity="0.35"/>
+  <text x="600" y="256.5" font-size="12.5" text-anchor="middle" fill="#ffffff">Lifecycle.ecore model saved as lifecycle.xmi</text>
+  <rect x="800" y="236" width="340" height="32" rx="16" fill="#ffffff" fill-opacity="0.13" stroke="#ffffff" stroke-opacity="0.35"/>
+  <text x="970" y="256.5" font-size="12.5" text-anchor="middle" fill="#ffffff">QVT-R relations check lifecycle traceability</text>
+
+  <line x1="600" y1="290" x2="600" y2="318" stroke="#27507f" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="612" y="309" font-size="11.5" fill="#57606a">lifecycle model</text>
+  <rect x="40" y="320" width="1120" height="38" rx="10" fill="#e3ebf6" stroke="#8fa9cc" stroke-width="1.5"/>
+  <text x="600" y="344" font-size="13" text-anchor="middle" fill="#17304f"><tspan font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-weight="700">LifecycleArtifactGenerator</tspan> extension point · providers discovered with Java ServiceLoader</text>
+
+  <line x1="144" y1="358" x2="144" y2="392" stroke="#1a7f5a" stroke-width="2.5"/>
+  <circle cx="144" cy="358" r="5.5" fill="#f8fafc" stroke="#1a7f5a" stroke-width="2.5"/>
+  <rect x="40" y="394" width="208" height="86" rx="12" fill="#ffffff" stroke="#1a7f5a" stroke-width="2"/>
+  <text x="144" y="416" font-size="9.5" font-weight="700" letter-spacing="0.9" text-anchor="middle" fill="#1a7f5a">HARNESS · SHIPS IN THIS REPO</text>
+  <text x="144" y="441" font-size="16" font-weight="700" text-anchor="middle" fill="#1f2328">Reference harness</text>
+  <text x="144" y="462" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" fill="#57606a">examples/reference-generator</text>
+  <line x1="144" y1="480" x2="144" y2="506" stroke="#1a7f5a" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <rect x="40" y="510" width="208" height="54" rx="10" fill="#e3f4ec" stroke="#1a7f5a" stroke-width="1.5"/>
+  <rect x="40" y="510" width="7" height="54" rx="3.5" fill="#1a7f5a"/>
+  <text x="147" y="533" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1f2328">SysML v2 definitions</text>
+  <text x="147" y="551" font-size="11.5" text-anchor="middle" fill="#57606a">definitions.sysml per activity</text>
+  <rect x="40" y="574" width="208" height="54" rx="10" fill="#e3f4ec" stroke="#1a7f5a" stroke-width="1.5"/>
+  <rect x="40" y="574" width="7" height="54" rx="3.5" fill="#1a7f5a"/>
+  <text x="147" y="597" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1f2328">C++20 state machines</text>
+  <text x="147" y="615" font-size="11.5" text-anchor="middle" fill="#57606a">generated headers and sources</text>
+
+  <line x1="372" y1="358" x2="372" y2="392" stroke="#7c4dbe" stroke-width="2.5"/>
+  <circle cx="372" cy="358" r="5.5" fill="#f8fafc" stroke="#7c4dbe" stroke-width="2.5"/>
+  <rect x="268" y="394" width="208" height="86" rx="12" fill="#ffffff" stroke="#7c4dbe" stroke-width="2" stroke-dasharray="7 5"/>
+  <text x="372" y="416" font-size="9.5" font-weight="700" letter-spacing="0.9" text-anchor="middle" fill="#7c4dbe">HARNESS · PROJECT-SPECIFIC</text>
+  <text x="372" y="441" font-size="16" font-weight="700" text-anchor="middle" fill="#1f2328">Modelling harness</text>
+  <text x="372" y="462" font-size="12" text-anchor="middle" fill="#57606a">your SysML metamodel or tool</text>
+  <line x1="372" y1="480" x2="372" y2="506" stroke="#7c4dbe" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <rect x="268" y="510" width="208" height="54" rx="10" fill="#f0e9fa" stroke="#7c4dbe" stroke-width="1.5" stroke-dasharray="7 5"/>
+  <rect x="268" y="510" width="7" height="54" rx="3.5" fill="#7c4dbe"/>
+  <text x="375" y="533" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1f2328">Alternative SysML models</text>
+  <text x="375" y="551" font-size="11.5" text-anchor="middle" fill="#57606a">another metamodel or tool</text>
+  <rect x="268" y="574" width="208" height="54" rx="10" fill="#f0e9fa" stroke="#7c4dbe" stroke-width="1.5" stroke-dasharray="7 5"/>
+  <rect x="268" y="574" width="7" height="54" rx="3.5" fill="#7c4dbe"/>
+  <text x="375" y="597" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1f2328">Architecture views</text>
+  <text x="375" y="615" font-size="11.5" text-anchor="middle" fill="#57606a">diagrams, interface tables</text>
+
+  <line x1="600" y1="358" x2="600" y2="392" stroke="#c2571a" stroke-width="2.5"/>
+  <circle cx="600" cy="358" r="5.5" fill="#f8fafc" stroke="#c2571a" stroke-width="2.5"/>
+  <rect x="496" y="394" width="208" height="86" rx="12" fill="#ffffff" stroke="#c2571a" stroke-width="2" stroke-dasharray="7 5"/>
+  <text x="600" y="416" font-size="9.5" font-weight="700" letter-spacing="0.9" text-anchor="middle" fill="#c2571a">HARNESS · PROJECT-SPECIFIC</text>
+  <text x="600" y="441" font-size="16" font-weight="700" text-anchor="middle" fill="#1f2328">Software harness</text>
+  <text x="600" y="462" font-size="12" text-anchor="middle" fill="#57606a">your language and toolchain</text>
+  <line x1="600" y1="480" x2="600" y2="506" stroke="#c2571a" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <rect x="496" y="510" width="208" height="54" rx="10" fill="#fbece2" stroke="#c2571a" stroke-width="1.5" stroke-dasharray="7 5"/>
+  <rect x="496" y="510" width="7" height="54" rx="3.5" fill="#c2571a"/>
+  <text x="603" y="533" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1f2328">Other languages</text>
+  <text x="603" y="551" font-size="11.5" text-anchor="middle" fill="#57606a">Rust, Ada, C, PLC, …</text>
+  <rect x="496" y="574" width="208" height="54" rx="10" fill="#fbece2" stroke="#c2571a" stroke-width="1.5" stroke-dasharray="7 5"/>
+  <rect x="496" y="574" width="7" height="54" rx="3.5" fill="#c2571a"/>
+  <text x="603" y="597" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1f2328">Build and config files</text>
+  <text x="603" y="615" font-size="11.5" text-anchor="middle" fill="#57606a">toolchain-specific outputs</text>
+
+  <line x1="828" y1="358" x2="828" y2="392" stroke="#1f6feb" stroke-width="2.5"/>
+  <circle cx="828" cy="358" r="5.5" fill="#f8fafc" stroke="#1f6feb" stroke-width="2.5"/>
+  <rect x="724" y="394" width="208" height="86" rx="12" fill="#ffffff" stroke="#1f6feb" stroke-width="2" stroke-dasharray="7 5"/>
+  <text x="828" y="416" font-size="9.5" font-weight="700" letter-spacing="0.9" text-anchor="middle" fill="#1f6feb">HARNESS · PROJECT-SPECIFIC</text>
+  <text x="828" y="441" font-size="16" font-weight="700" text-anchor="middle" fill="#1f2328">Assurance harness</text>
+  <text x="828" y="462" font-size="12" text-anchor="middle" fill="#57606a">your process and evidence</text>
+  <line x1="828" y1="480" x2="828" y2="506" stroke="#1f6feb" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <rect x="724" y="510" width="208" height="54" rx="10" fill="#e5effd" stroke="#1f6feb" stroke-width="1.5" stroke-dasharray="7 5"/>
+  <rect x="724" y="510" width="7" height="54" rx="3.5" fill="#1f6feb"/>
+  <text x="831" y="533" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1f2328">Specifications and reports</text>
+  <text x="831" y="551" font-size="11.5" text-anchor="middle" fill="#57606a">requirements, test procedures</text>
+  <rect x="724" y="574" width="208" height="54" rx="10" fill="#e5effd" stroke="#1f6feb" stroke-width="1.5" stroke-dasharray="7 5"/>
+  <rect x="724" y="574" width="7" height="54" rx="3.5" fill="#1f6feb"/>
+  <text x="831" y="597" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1f2328">Traceability matrices</text>
+  <text x="831" y="615" font-size="11.5" text-anchor="middle" fill="#57606a">audit and certification evidence</text>
+
+  <line x1="1056" y1="358" x2="1056" y2="392" stroke="#57606a" stroke-width="2.5"/>
+  <circle cx="1056" cy="358" r="5.5" fill="#f8fafc" stroke="#57606a" stroke-width="2.5"/>
+  <rect x="952" y="394" width="208" height="86" rx="12" fill="#ffffff" stroke="#57606a" stroke-width="2" stroke-dasharray="7 5"/>
+  <text x="1056" y="416" font-size="9.5" font-weight="700" letter-spacing="0.9" text-anchor="middle" fill="#57606a">HARNESS · PROJECT-SPECIFIC</text>
+  <text x="1056" y="441" font-size="16" font-weight="700" text-anchor="middle" fill="#1f2328">Your harness</text>
+  <text x="1056" y="462" font-size="12" text-anchor="middle" fill="#57606a">whatever a project needs</text>
+  <line x1="1056" y1="480" x2="1056" y2="506" stroke="#57606a" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <rect x="952" y="510" width="208" height="118" rx="10" fill="#eceff2" stroke="#57606a" stroke-width="1.5" stroke-dasharray="7 5"/>
+  <text x="1056" y="556" font-size="30" font-weight="300" text-anchor="middle" fill="#57606a">+</text>
+  <text x="1056" y="584" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1f2328">Any artefact type</text>
+  <text x="1056" y="603" font-size="11.5" text-anchor="middle" fill="#57606a">from the same lifecycle model</text>
+
+  <text x="600" y="662" font-size="12" text-anchor="middle" fill="#57606a">Solid outline: included in this repository. Dashed outline: illustrative examples of harnesses a project could supply.</text>
+</svg>
