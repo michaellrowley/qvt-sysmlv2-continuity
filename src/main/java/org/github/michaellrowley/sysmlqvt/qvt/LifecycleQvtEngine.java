@@ -311,6 +311,10 @@ public final class LifecycleQvtEngine {
         set(request, "kind", operation.kind());
         set(request, "id", operation.id());
         set(request, "name", operation.name());
+        String concern = operation.property("concern");
+        boolean clearConcerns = "STAKEHOLDER_NEED".equals(operation.kind())
+            && concern != null && concern.trim().matches("\\[\\s*\\]");
+        set(request, "clearConcerns", clearConcerns);
         for (EReference feature : request.eClass().getEAllReferences()) {
             if (feature.isContainment()) {
                 continue;
@@ -319,17 +323,27 @@ public final class LifecycleQvtEngine {
             String propertyName =
                 REQUEST_REFERENCE_PROPERTIES.get(featureName);
             if (feature.isMany()) {
-                setReferenceList(
-                    request,
+                List<EObject> targets = resolveRequestReferences(
+                    workspace,
+                    operation,
                     featureName,
-                    resolveRequestReferences(
-                        workspace,
-                        operation,
-                        featureName,
-                        propertyName,
-                        referenceAliases
-                    )
+                    propertyName,
+                    referenceAliases
                 );
+                if ("concernRef".equals(featureName)) {
+                    if (!"STAKEHOLDER_NEED".equals(operation.kind())
+                        && targets.size() > 1) {
+                        throw new IllegalArgumentException(
+                            "Only stakeholder needs can reference multiple concerns"
+                        );
+                    }
+                    if (clearConcerns && !targets.isEmpty()) {
+                        throw new IllegalArgumentException(
+                            "Cannot clear concerns and supply concernRef targets"
+                        );
+                    }
+                }
+                setReferenceList(request, featureName, targets);
             } else {
                 String fallbackId = "parentRef".equals(featureName)
                     ? operation.parentId()

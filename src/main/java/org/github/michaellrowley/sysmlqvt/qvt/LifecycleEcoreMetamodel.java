@@ -120,7 +120,7 @@ public final class LifecycleEcoreMetamodel {
         integer(entity, "revision");
         string(entity, "createdAt");
         string(entity, "updatedAt");
-        reference(entity, "concernRef", entity, false, 1);
+        reference(entity, "concernRef", entity, false);
         reference(entity, "conopsRef", entity, false, 1);
         reference(entity, "sourcePortRef", entity, false, 1);
         reference(entity, "targetPortRef", entity, false, 1);
@@ -165,7 +165,8 @@ public final class LifecycleEcoreMetamodel {
         string(request, "id");
         reference(request, "parentRef", entity, false, 1);
         string(request, "name");
-        reference(request, "concernRef", entity, false, 1);
+        reference(request, "concernRef", entity, false);
+        bool(request, "clearConcerns");
         reference(request, "conopsRef", entity, false, 1);
         reference(request, "sourcePortRef", entity, false, 1);
         reference(request, "targetPortRef", entity, false, 1);
@@ -250,6 +251,37 @@ public final class LifecycleEcoreMetamodel {
         reference(workspace, "operations", request, true);
         reference(workspace, "cppArtifacts", cppArtifact, true);
         reference(workspace, "result", result, true, 1);
+
+        EClass scenario = clazz(pkg, "ExecutableScenario");
+        EClass step = clazz(pkg, "ScenarioStep");
+        EClass input = clazz(pkg, "ScenarioInput");
+        EClass assertion = clazz(pkg, "ScenarioAssertion");
+        EClass endpoint = clazz(pkg, "RequestEndpoint");
+        EClass domainConopsLink = clazz(pkg, "DomainConopsLink");
+        string(scenario, "id");
+        string(scenario, "name");
+        string(scenario, "machineId");
+        reference(scenario, "steps", step, true);
+        string(step, "id");
+        string(step, "fixture");
+        reference(step, "inputs", input, true);
+        reference(step, "assertions", assertion, true);
+        string(input, "input");
+        string(input, "value");
+        string(assertion, "id");
+        string(assertion, "check");
+        string(assertion, "value");
+        string(assertion, "requirementId");
+        string(endpoint, "id");
+        string(endpoint, "name");
+        string(endpoint, "subsystemId");
+        string(endpoint, "requestType");
+        string(endpoint, "replyType");
+        string(domainConopsLink, "domainId");
+        string(domainConopsLink, "conopsId");
+        reference(workspace, "scenarios", scenario, true);
+        reference(workspace, "requestEndpoints", endpoint, true);
+        reference(workspace, "domainConopsLinks", domainConopsLink, true);
 
         EPackage.Registry.INSTANCE.put(NS_URI, pkg);
         EPackage.Registry.INSTANCE.put("lifecycle", pkg);

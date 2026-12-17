@@ -609,7 +609,7 @@ final class LifecycleXmiMigration {
             if (value.isEmpty()) {
                 continue;
             }
-            if (name.endsWith("Refs")) {
+            if (name.endsWith("Refs") || "concernRef".equals(name)) {
                 String converted = Arrays.stream(value.split("\\s+"))
                     .map(reference -> entityUri(reference, entityUris))
                     .reduce((left, right) -> left + " " + right)

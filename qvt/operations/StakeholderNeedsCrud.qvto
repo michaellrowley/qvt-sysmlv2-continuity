@@ -51,9 +51,13 @@ mapping LifecycleEntity::updateStakeholderEntity(
   activityId := self.activityId;
   name := if txn.name = null then self.name else txn.name endif;
   concernRef :=
-    if txn.concernRef = null
-    then self.concernRef
-    else txn.concernRef endif;
+    if self.kind = 'STAKEHOLDER_NEED' and txn.clearConcerns
+    then OrderedSet{}
+    else
+      if txn.concernRef->isEmpty()
+      then self.concernRef
+      else txn.concernRef endif
+    endif;
   changeRequestRef :=
     if txn.changeRequestRef = null
     then self.changeRequestRef

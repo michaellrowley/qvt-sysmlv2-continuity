@@ -206,8 +206,9 @@ dependencies.
 
 Concern, operational-context, and lifecycle associations use typed SysML
 metadata usages whose `about` clause names both relationship endpoints:
-`STAKEHOLDER_NEED.concernRef` and `CHANGE_REQUEST.concernRef` point to a
-`CONCERN`; `CONOPS.stakeholderNeedRefs` links a CONOPS definition to each
+`STAKEHOLDER_NEED.concernRef` links to zero or more `CONCERN` entities.
+Change requests still accept at most one concern. `CONOPS.stakeholderNeedRefs`
+links a CONOPS definition to each
 stakeholder need; `REQUIREMENT`, `RELEASE`, and `BASELINE` `conopsRef` links
 retain their operational context; `RELEASE.requirementRef` and
 `BASELINE.requirementRef` use owner-specific typed roles to associate a
@@ -219,6 +220,33 @@ model, while authoring scripts use lifecycle IDs. Unsupported owners and
 wrong target kinds are rejected rather than emitted as generic dependencies.
 Any other unmapped lifecycle reference fails generation with a diagnostic
 identifying its source, feature, and target.
+
+`concernRef` keeps its XMI name and now reads as a collection on
+`LifecycleEntity` and `LifecycleRequest`; existing single-reference XMI
+loads as a one-element list. QVTo authors can add targets with
+`concernRef += target`; existing `concernRef := target` assignments still
+work for one target. Text scripts accept `concern = $CONCERN-A` or
+`concern = [$CONCERN-A, $CONCERN-B]`. On a stakeholder-need update, a supplied
+list replaces the previous links; omission preserves them. Use
+`concern = []` in a text script or `clearConcerns := true` on a QVTo request
+to remove all links.
+
+## Workspace payloads
+
+Native QVTo programs can populate three workspace containment lists before
+CRUD operations materialize lifecycle entities:
+
+| Workspace feature | Contained payload |
+| --- | --- |
+| `scenarios` | `ExecutableScenario` (`id`, `name`, `machineId`) contains `ScenarioStep` objects (`id`, `fixture`). Each step contains `ScenarioInput` (`input`, `value`) and `ScenarioAssertion` (`id`, `check`, `value`, `requirementId`). |
+| `requestEndpoints` | `RequestEndpoint` (`id`, `name`, `subsystemId`, `requestType`, `replyType`). |
+| `domainConopsLinks` | `DomainConopsLink` (`domainId`, `conopsId`) records additional links without replacing the Domain's primary `conopsRef`. |
+
+These payloads preserve the T4X Dev schema and round-trip through
+`lifecycle.xmi`. Payload IDs are strings so they can refer to entities that
+have not been materialized yet. The runner persists the payloads; consumers
+still interpret and validate them. T4X Dev must stop applying its runtime
+`scenarioMetamodel` extension when it adopts this native schema.
 
 ## SysML verification objectives
 
