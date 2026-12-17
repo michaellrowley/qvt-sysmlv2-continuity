@@ -255,26 +255,8 @@ public final class LifecycleEcoreMetamodel {
         reference(workspace, "cppArtifacts", cppArtifact, true);
         reference(workspace, "result", result, true, 1);
 
-        EClass scenario = clazz(pkg, "ExecutableScenario");
-        EClass step = clazz(pkg, "ScenarioStep");
-        EClass input = clazz(pkg, "ScenarioInput");
-        EClass assertion = clazz(pkg, "ScenarioAssertion");
         EClass endpoint = clazz(pkg, "RequestEndpoint");
         EClass domainConopsLink = clazz(pkg, "DomainConopsLink");
-        string(scenario, "id");
-        string(scenario, "name");
-        string(scenario, "machineId");
-        reference(scenario, "steps", step, true);
-        string(step, "id");
-        string(step, "fixture");
-        reference(step, "inputs", input, true);
-        reference(step, "assertions", assertion, true);
-        string(input, "input");
-        string(input, "value");
-        string(assertion, "id");
-        string(assertion, "check");
-        string(assertion, "value");
-        string(assertion, "requirementId");
         string(endpoint, "id");
         string(endpoint, "name");
         string(endpoint, "subsystemId");
@@ -282,7 +264,6 @@ public final class LifecycleEcoreMetamodel {
         string(endpoint, "replyType");
         string(domainConopsLink, "domainId");
         string(domainConopsLink, "conopsId");
-        reference(workspace, "scenarios", scenario, true);
         reference(workspace, "requestEndpoints", endpoint, true);
         reference(workspace, "domainConopsLinks", domainConopsLink, true);
 

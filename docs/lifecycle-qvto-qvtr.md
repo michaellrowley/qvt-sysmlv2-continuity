@@ -104,26 +104,6 @@ writes only the native collection for that Behavior. Other entity kinds keep
 their singular `requirementRef`. XMI consumers should read `requirementRefs`
 on Behavior and accept `requirementRef` when reading older files.
 
-### Migrating authored executable scenarios
-
-`LifecycleWorkspace.scenarios` and its `ExecutableScenario`, `ScenarioStep`,
-`ScenarioInput`, and `ScenarioAssertion` types remain loadable and are not
-automatically removed or converted. The [T4X middleware default-branch
-scenario code](https://github.com/michaellrowley/T4X-middleware/blob/HEAD/T4X-DEV/src/scenarios.js)
-still reads and writes this format, so removing these types now would break
-existing projects. This does not affect the separate `VALIDATION_SCENARIO`
-lifecycle entity.
-
-For each authored scenario, create one `REQUIREMENT` with a Gherkin
-`statement`. Identify the machine from the legacy `machineId`, follow its
-`behaviorRef`, and add the requirement to that Behavior's `requirementRefs`
-without dropping its other links. Translate fixture setup, ordered inputs,
-and expected assertions into the corresponding Gherkin steps using T4X Dev's
-supported vocabulary. Preserve any original trace intent in the migrated
-requirements. Confirm T4X Dev derives and runs an equivalent test from the
-requirement alone before removing the old authored scenario. Retire the
-legacy metamodel only once consumers and existing projects have migrated.
-
 State-machine variables are scoped to one machine. Their `type` is the
 `StateMachineValueType` enum (`Real` or `Boolean`), and `initialValue` stores
 the corresponding literal as text (`Real`: numeric text; `Boolean`: `true` or
@@ -279,20 +259,35 @@ to remove all links.
 
 ## Workspace payloads
 
-Native QVTo programs can populate three workspace containment lists before
+Native QVTo programs can populate two workspace containment lists before
 CRUD operations materialize lifecycle entities:
 
 | Workspace feature | Contained payload |
 | --- | --- |
-| `scenarios` | `ExecutableScenario` (`id`, `name`, `machineId`) contains `ScenarioStep` objects (`id`, `fixture`). Each step contains `ScenarioInput` (`input`, `value`) and `ScenarioAssertion` (`id`, `check`, `value`, `requirementId`). |
 | `requestEndpoints` | `RequestEndpoint` (`id`, `name`, `subsystemId`, `requestType`, `replyType`). |
 | `domainConopsLinks` | `DomainConopsLink` (`domainId`, `conopsId`) records additional links without replacing the Domain's primary `conopsRef`. |
 
 These payloads preserve the T4X Dev schema and round-trip through
 `lifecycle.xmi`. Payload IDs are strings so they can refer to entities that
 have not been materialized yet. The runner persists the payloads; consumers
-still interpret and validate them. T4X Dev must stop applying its runtime
-`scenarioMetamodel` extension when it adopts this native schema.
+still interpret and validate them.
+
+### Migrating authored executable scenarios
+
+`LifecycleWorkspace.scenarios` and the `ExecutableScenario`, `ScenarioStep`,
+`ScenarioInput`, and `ScenarioAssertion` types have been removed. QVT-O
+programs that use them no longer compile, and workspaces containing
+`<scenarios>` fail to load rather than silently dropping the data. There is
+no automatic migration. The separate `VALIDATION_SCENARIO` lifecycle entity
+is unchanged.
+
+For each old scenario, create one `REQUIREMENT` with a Gherkin `statement`.
+Find the machine by its old `machineId`, follow its `behaviorRef`, and add the
+requirement to that Behavior's `requirementRefs` without replacing its other
+links. Translate fixture setup, ordered inputs, and expected assertions into
+T4X Dev's supported Gherkin steps and preserve the original trace intent.
+Re-materialize the migrated QVT-O in a fresh workspace and verify that T4X Dev
+derives an equivalent test. QVTo only stores the text and links.
 
 ## SysML verification objectives
 

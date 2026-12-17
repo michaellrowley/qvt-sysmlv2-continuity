@@ -2678,20 +2678,6 @@ validate
                 lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
               var first := object LifecycleEntity { id := 'CONCERN-A'; };
               var second := object LifecycleEntity { id := 'CONCERN-B'; };
-              workspace.scenarios += object ExecutableScenario {
-                id := 'SCENARIO-1';
-                name := 'Warmup';
-                machineId := 'SM-LATER';
-                steps += object ScenarioStep {
-                  id := 'STEP-1';
-                  fixture := 'reset';
-                  inputs += object ScenarioInput { input := 'temperature'; value := '18'; };
-                  assertions += object ScenarioAssertion {
-                    id := 'ASSERT-1'; check := 'heater'; value := 'on';
-                    requirementId := 'REQ-LATER';
-                  };
-                };
-              };
               workspace.requestEndpoints += object RequestEndpoint {
                 id := 'ENDPOINT-1'; name := 'Read'; subsystemId := 'SUB-LATER';
                 requestType := 'ReadTemperature'; replyType := 'Temperature';
@@ -2735,15 +2721,6 @@ validate
         assertTrue(sysml.contains("NEED-1_concernRef_CONCERN-A"));
         assertTrue(sysml.contains("NEED-1_concernRef_CONCERN-B"));
 
-        EObject scenario = eobjects(workspace, "scenarios").get(0);
-        assertEquals("SM-LATER", entityString(scenario, "machineId"));
-        EObject step = eobjects(scenario, "steps").get(0);
-        assertEquals("reset", entityString(step, "fixture"));
-        EObject input = eobjects(step, "inputs").get(0);
-        assertEquals("temperature", entityString(input, "input"));
-        assertEquals("18", entityString(input, "value"));
-        EObject assertion = eobjects(step, "assertions").get(0);
-        assertEquals("REQ-LATER", entityString(assertion, "requirementId"));
         EObject endpoint = eobjects(workspace, "requestEndpoints").get(0);
         assertEquals("SUB-LATER", entityString(endpoint, "subsystemId"));
         assertEquals("ReadTemperature", entityString(endpoint, "requestType"));
@@ -2751,6 +2728,23 @@ validate
         EObject link = eobjects(workspace, "domainConopsLinks").get(0);
         assertEquals("DOMAIN-LATER", entityString(link, "domainId"));
         assertEquals("CONOPS-LATER", entityString(link, "conopsId"));
+    }
+
+    @Test
+    void rejectsLegacyAuthoredScenarioXmiWithoutChangingIt() throws Exception {
+        Path index = tempDir.resolve("lifecycle.xmi");
+        String oldXmi = """
+            <lifecycle:LifecycleWorkspace xmlns:lifecycle="urn:qvt:lifecycle">
+              <scenarios id="SCENARIO-1" machineId="SM-1"/>
+            </lifecycle:LifecycleWorkspace>
+            """;
+        Files.writeString(index, oldXmi);
+
+        var failure = assertThrows(IllegalStateException.class,
+            () -> new LifecycleStore(tempDir));
+        assertTrue(failure.getCause().getMessage().contains("Feature 'scenarios' not found"),
+            failure.toString());
+        assertEquals(oldXmi, Files.readString(index));
     }
 
     @Test
