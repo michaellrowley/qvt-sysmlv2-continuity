@@ -2520,6 +2520,150 @@ validate
     }
 
     @Test
+    void persistsNativeWorkspaceExtensionsAndMultipleConcernReferences()
+        throws Exception {
+        Path source = tempDir.resolve("workspace-extensions.qvto");
+        Files.writeString(source, """
+            modeltype LIFECYCLE uses lifecycle('urn:qvt:lifecycle');
+            transformation WorkspaceExtensions(inout lifecycle : LIFECYCLE);
+
+            main() {
+              var workspace : LifecycleWorkspace :=
+                lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
+              var first := object LifecycleEntity { id := 'CONCERN-A'; };
+              var second := object LifecycleEntity { id := 'CONCERN-B'; };
+              workspace.scenarios += object ExecutableScenario {
+                id := 'SCENARIO-1';
+                name := 'Warmup';
+                machineId := 'SM-LATER';
+                steps += object ScenarioStep {
+                  id := 'STEP-1';
+                  fixture := 'reset';
+                  inputs += object ScenarioInput { input := 'temperature'; value := '18'; };
+                  assertions += object ScenarioAssertion {
+                    id := 'ASSERT-1'; check := 'heater'; value := 'on';
+                    requirementId := 'REQ-LATER';
+                  };
+                };
+              };
+              workspace.requestEndpoints += object RequestEndpoint {
+                id := 'ENDPOINT-1'; name := 'Read'; subsystemId := 'SUB-LATER';
+                requestType := 'ReadTemperature'; replyType := 'Temperature';
+              };
+              workspace.domainConopsLinks += object DomainConopsLink {
+                domainId := 'DOMAIN-LATER'; conopsId := 'CONOPS-LATER';
+              };
+              workspace.operations += object LifecycleRequest {
+                operator := 'CREATE'; kind := 'CONCERN'; id := first.id;
+                name := 'Temperature'; entity := first;
+              };
+              workspace.operations += object LifecycleRequest {
+                operator := 'CREATE'; kind := 'CONCERN'; id := second.id;
+                name := 'Energy'; entity := second;
+              };
+              workspace.operations += object LifecycleRequest {
+                operator := 'CREATE'; kind := 'STAKEHOLDER_NEED'; id := 'NEED-1';
+                name := 'Warm efficiently'; concernRef += first; concernRef += second;
+              };
+            }
+            """);
+        Path workspacePath = tempDir.resolve("workspace-extensions");
+        LifecycleQvtEngine.Result result = new LifecycleQvtProgram().execute(
+            new LifecycleStore(workspacePath), source, false
+        );
+        assertTrue(result.successful(), result.diagnostic());
+
+        EObject workspace = new LifecycleStore(workspacePath).workspace();
+        EObject need = activeEntity(workspace, "NEED-1");
+        List<EObject> concerns = List.of(
+            activeEntity(workspace, "CONCERN-A"),
+            activeEntity(workspace, "CONCERN-B")
+        );
+        assertEquals(concerns, eobjects(need, "concernRef"));
+        assertEquals(concerns, eobjects(
+            eobjects(workspace, "operations").get(0), "concernRef"
+        ));
+        String sysml = Files.readString(workspacePath.resolve(
+            "stakeholder-needs/definitions.sysml"
+        ));
+        assertTrue(sysml.contains("NEED-1_concernRef_CONCERN-A"));
+        assertTrue(sysml.contains("NEED-1_concernRef_CONCERN-B"));
+
+        EObject scenario = eobjects(workspace, "scenarios").get(0);
+        assertEquals("SM-LATER", entityString(scenario, "machineId"));
+        EObject step = eobjects(scenario, "steps").get(0);
+        assertEquals("reset", entityString(step, "fixture"));
+        EObject input = eobjects(step, "inputs").get(0);
+        assertEquals("temperature", entityString(input, "input"));
+        assertEquals("18", entityString(input, "value"));
+        EObject assertion = eobjects(step, "assertions").get(0);
+        assertEquals("REQ-LATER", entityString(assertion, "requirementId"));
+        EObject endpoint = eobjects(workspace, "requestEndpoints").get(0);
+        assertEquals("SUB-LATER", entityString(endpoint, "subsystemId"));
+        assertEquals("ReadTemperature", entityString(endpoint, "requestType"));
+        assertEquals("Temperature", entityString(endpoint, "replyType"));
+        EObject link = eobjects(workspace, "domainConopsLinks").get(0);
+        assertEquals("DOMAIN-LATER", entityString(link, "domainId"));
+        assertEquals("CONOPS-LATER", entityString(link, "conopsId"));
+    }
+
+    @Test
+    void updatesStakeholderConcernListsWithoutChangingChangeRequestCardinality() {
+        LifecycleStore store = new LifecycleStore(tempDir.resolve("concern-lists"));
+        LifecycleQvtEngine engine = new LifecycleQvtEngine();
+        LifecycleScript script = new LifecycleScriptParser().parse("""
+            create concern CONCERN-A {
+              name = Temperature
+            }
+            create concern CONCERN-B {
+              name = Energy
+            }
+            create stakeholder_need NEED-1 {
+              name = Warm efficiently
+            }
+            update stakeholder_need NEED-1 {
+              concern = [$CONCERN-A, $CONCERN-B]
+            }
+            update stakeholder_need NEED-1 {
+              name = Warm safely and efficiently
+            }
+            """);
+        assertTrue(script.diagnostics().isEmpty(), script.diagnostics().toString());
+        LifecycleQvtEngine.Result result = engine.execute(store, script.operations());
+        assertTrue(result.successful(), result.diagnostic());
+        assertEquals(List.of(
+            activeEntity(store.workspace(), "CONCERN-A"),
+            activeEntity(store.workspace(), "CONCERN-B")
+        ), eobjects(activeEntity(store.workspace(), "NEED-1"), "concernRef"));
+
+        result = engine.execute(store, List.of(new LifecycleOperation(
+            "UPDATE", "STAKEHOLDER_NEED", "NEED-1", null, null,
+            Map.of("concern", "$CONCERN-B"), 1
+        )));
+        assertTrue(result.successful(), result.diagnostic());
+        assertEquals(List.of(activeEntity(store.workspace(), "CONCERN-B")),
+            eobjects(activeEntity(store.workspace(), "NEED-1"), "concernRef"));
+
+        LifecycleScript clear = new LifecycleScriptParser().parse("""
+            update stakeholder_need NEED-1 {
+              concern = []
+            }
+            """);
+        assertTrue(clear.diagnostics().isEmpty(), clear.diagnostics().toString());
+        result = engine.execute(store, clear.operations());
+        assertTrue(result.successful(), result.diagnostic());
+        assertTrue(eobjects(activeEntity(store.workspace(), "NEED-1"), "concernRef")
+            .isEmpty());
+
+        result = engine.execute(store, List.of(new LifecycleOperation(
+            "CREATE", "CHANGE_REQUEST", "CHANGE-1", null, "Change",
+            Map.of("concern", "[$CONCERN-A, $CONCERN-B]"), 1
+        )));
+        assertFalse(result.successful());
+        assertTrue(result.diagnostic().contains("Only stakeholder needs"));
+    }
+
+    @Test
     void resolvesBoundaryIdsIntoDirectReferencesAndRebindsRevisions() {
         LifecycleStore store =
             new LifecycleStore(tempDir.resolve("direct-references"));
@@ -2547,7 +2691,7 @@ validate
         EObject activeNeed = activeEntity(store.workspace(), "NEED-DIRECT");
         assertSame(
             previousConcern,
-            entityReference(activeNeed, "concernRef")
+            eobjects(activeNeed, "concernRef").get(0)
         );
 
         LifecycleQvtEngine.Result updated = engine.execute(
@@ -2559,7 +2703,7 @@ validate
             activeEntity(store.workspace(), "CONCERN-DIRECT");
         activeNeed = activeEntity(store.workspace(), "NEED-DIRECT");
         assertTrue(previousConcern != currentConcern);
-        assertSame(currentConcern, entityReference(activeNeed, "concernRef"));
+        assertEquals(List.of(currentConcern), eobjects(activeNeed, "concernRef"));
 
         LifecycleQvtEngine.Result requested = engine.execute(
             store,
@@ -2723,7 +2867,7 @@ validate
             store.workspace().eClass().getEStructuralFeature("result")
         );
 
-        assertSame(concern, entityReference(need, "concernRef"));
+        assertEquals(List.of(concern), eobjects(need, "concernRef"));
         assertSame(
             activeEntity(store.workspace(), "DOMAIN-LEGACY"),
             entityReference(subsystem, "parentRef")
@@ -2751,7 +2895,7 @@ validate
             activeEntity(store.workspace(), "DOMAIN-LEGACY"),
             entityReference(operation, "parentRef")
         );
-        assertSame(concern, entityReference(operation, "concernRef"));
+        assertEquals(List.of(concern), eobjects(operation, "concernRef"));
         assertSame(
             subsystem,
             entityReference(operation, "subsystemRef")
@@ -2770,9 +2914,9 @@ validate
             activeEntity(reloaded.workspace(), "NEED-LEGACY");
         EObject reloadedConcern =
             activeEntity(reloaded.workspace(), "CONCERN-LEGACY");
-        assertSame(
-            reloadedConcern,
-            entityReference(reloadedNeed, "concernRef")
+        assertEquals(
+            List.of(reloadedConcern),
+            eobjects(reloadedNeed, "concernRef")
         );
     }
 
@@ -2799,7 +2943,7 @@ validate
         EObject artifact =
             eobjects(store.workspace(), "cppArtifacts").get(0);
 
-        assertSame(concern, entityReference(need, "concernRef"));
+        assertEquals(List.of(concern), eobjects(need, "concernRef"));
         assertSame(behavior, entityReference(machine, "behaviorRef"));
         assertEquals(
             "HOLD",
