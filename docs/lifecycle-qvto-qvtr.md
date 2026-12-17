@@ -78,6 +78,52 @@ State machines are composed through their own typed mappings:
 it to the software-implementation QVT-O operations. Other lifecycle entities
 can be built with the same typed CRUD pattern.
 
+Concerns, stakeholder needs, CONOPS, and requirements store their `statement`
+as text, including line breaks. An update that omits `statement` keeps the
+previous text. Lifecycle CRUD does not interpret Gherkin.
+
+### Behavior requirements
+
+Use the ordered `Behavior` requirement collection on `LifecycleEntity` and
+`LifecycleRequest` (also inherited by `LifecycleOperation`):
+
+```qvto
+behaviorOperation.requirementRefs += firstRequirement.entity;
+behaviorOperation.requirementRefs += secondRequirement.entity;
+```
+
+In the text-script interface, use `requirements = [@REQ-A, @REQ-B]`. On
+update, a supplied collection replaces the existing links; omitting it keeps
+them. To remove all links, use `clearRequirements := true` in QVT-O or
+`requirements = []` in the text script. All targets must be requirements.
+
+Existing single-link Behavior requests using `requirementRef` (or
+`requirement` in the text script) still work. Loading saved workspaces
+promotes a Behavior's old `requirementRef` to `requirementRefs`, and saving
+writes only the native collection for that Behavior. Other entity kinds keep
+their singular `requirementRef`. XMI consumers should read `requirementRefs`
+on Behavior and accept `requirementRef` when reading older files.
+
+### Migrating authored executable scenarios
+
+`LifecycleWorkspace.scenarios` and its `ExecutableScenario`, `ScenarioStep`,
+`ScenarioInput`, and `ScenarioAssertion` types remain loadable and are not
+automatically removed or converted. The [T4X middleware default-branch
+scenario code](https://github.com/michaellrowley/T4X-middleware/blob/HEAD/T4X-DEV/src/scenarios.js)
+still reads and writes this format, so removing these types now would break
+existing projects. This does not affect the separate `VALIDATION_SCENARIO`
+lifecycle entity.
+
+For each authored scenario, create one `REQUIREMENT` with a Gherkin
+`statement`. Identify the machine from the legacy `machineId`, follow its
+`behaviorRef`, and add the requirement to that Behavior's `requirementRefs`
+without dropping its other links. Translate fixture setup, ordered inputs,
+and expected assertions into the corresponding Gherkin steps using T4X Dev's
+supported vocabulary. Preserve any original trace intent in the migrated
+requirements. Confirm T4X Dev derives and runs an equivalent test from the
+requirement alone before removing the old authored scenario. Retire the
+legacy metamodel only once consumers and existing projects have migrated.
+
 State-machine variables are scoped to one machine. Their `type` is the
 `StateMachineValueType` enum (`Real` or `Boolean`), and `initialValue` stores
 the corresponding literal as text (`Real`: numeric text; `Boolean`: `true` or
@@ -154,7 +200,7 @@ are rejected instead of being flattened into generic dependencies.
 
 ## SysML requirement satisfaction
 
-`BEHAVIOR.requirementRef` and `ENTRYPOINT.requirementRef` generate native
+Each `BEHAVIOR.requirementRefs` link and `ENTRYPOINT.requirementRef` generate native
 `satisfy requirement ... by ...` statements. The exporter instantiates the
 referenced action definition as an `action` usage, types the requirement usage
 from the referenced `REQUIREMENT` definition, and imports the target package
