@@ -10,7 +10,7 @@ mapping LifecycleRequest::createBehavior() : LifecycleEntity {
   if self.subsystemRef <> null then {
     subsystemRefs += self.subsystemRef;
   } endif;
-  requirementRef := self.requirementRef;
+  requirementRefs := self.requirementRefs;
   status := 'active';
   revision := 1;
 }
@@ -34,6 +34,7 @@ mapping LifecycleEntity::readDesignEntity() : LifecycleEntity {
   subsystemRefs += self.subsystemRefs;
   behaviorRef := self.behaviorRef;
   requirementRef := self.requirementRef;
+  requirementRefs := self.requirementRefs;
   baseType := self.baseType;
   baseTypeRef := self.baseTypeRef;
   status := self.status;
@@ -60,6 +61,13 @@ mapping LifecycleEntity::updateDesignEntity(
     if txn.requirementRef = null
     then self.requirementRef
     else txn.requirementRef endif;
+  requirementRefs :=
+    if txn.clearRequirements then OrderedSet{}
+    else
+      if txn.requirementRefs->isEmpty()
+      then self.requirementRefs
+      else txn.requirementRefs endif
+    endif;
   baseType :=
     if txn.baseType = null
     then self.baseType
@@ -80,6 +88,7 @@ mapping LifecycleEntity::deleteDesignEntity() : LifecycleEntity {
   subsystemRefs += self.subsystemRefs;
   behaviorRef := self.behaviorRef;
   requirementRef := self.requirementRef;
+  requirementRefs := self.requirementRefs;
   baseType := self.baseType;
   baseTypeRef := self.baseTypeRef;
   status := 'deleted';

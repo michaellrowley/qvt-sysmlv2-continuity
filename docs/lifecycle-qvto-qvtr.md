@@ -78,6 +78,32 @@ State machines are composed through their own typed mappings:
 it to the software-implementation QVT-O operations. Other lifecycle entities
 can be built with the same typed CRUD pattern.
 
+Concerns, stakeholder needs, CONOPS, and requirements store their `statement`
+as text, including line breaks. An update that omits `statement` keeps the
+previous text. Lifecycle CRUD does not interpret Gherkin.
+
+### Behavior requirements
+
+Use the ordered `Behavior` requirement collection on `LifecycleEntity` and
+`LifecycleRequest` (also inherited by `LifecycleOperation`):
+
+```qvto
+behaviorOperation.requirementRefs += firstRequirement.entity;
+behaviorOperation.requirementRefs += secondRequirement.entity;
+```
+
+In the text-script interface, use `requirements = [@REQ-A, @REQ-B]`. On
+update, a supplied collection replaces the existing links; omitting it keeps
+them. To remove all links, use `clearRequirements := true` in QVT-O or
+`requirements = []` in the text script. All targets must be requirements.
+
+Existing single-link Behavior requests using `requirementRef` (or
+`requirement` in the text script) still work. Loading saved workspaces
+promotes a Behavior's old `requirementRef` to `requirementRefs`, and saving
+writes only the native collection for that Behavior. Other entity kinds keep
+their singular `requirementRef`. XMI consumers should read `requirementRefs`
+on Behavior and accept `requirementRef` when reading older files.
+
 State-machine variables are scoped to one machine. Their `type` is the
 `StateMachineValueType` enum (`Real` or `Boolean`), and `initialValue` stores
 the corresponding literal as text (`Real`: numeric text; `Boolean`: `true` or
@@ -154,7 +180,7 @@ are rejected instead of being flattened into generic dependencies.
 
 ## SysML requirement satisfaction
 
-`BEHAVIOR.requirementRef` and `ENTRYPOINT.requirementRef` generate native
+Each `BEHAVIOR.requirementRefs` link and `ENTRYPOINT.requirementRef` generate native
 `satisfy requirement ... by ...` statements. The exporter instantiates the
 referenced action definition as an `action` usage, types the requirement usage
 from the referenced `REQUIREMENT` definition, and imports the target package
@@ -233,20 +259,35 @@ to remove all links.
 
 ## Workspace payloads
 
-Native QVTo programs can populate three workspace containment lists before
+Native QVTo programs can populate two workspace containment lists before
 CRUD operations materialize lifecycle entities:
 
 | Workspace feature | Contained payload |
 | --- | --- |
-| `scenarios` | `ExecutableScenario` (`id`, `name`, `machineId`) contains `ScenarioStep` objects (`id`, `fixture`). Each step contains `ScenarioInput` (`input`, `value`) and `ScenarioAssertion` (`id`, `check`, `value`, `requirementId`). |
 | `requestEndpoints` | `RequestEndpoint` (`id`, `name`, `subsystemId`, `requestType`, `replyType`). |
 | `domainConopsLinks` | `DomainConopsLink` (`domainId`, `conopsId`) records additional links without replacing the Domain's primary `conopsRef`. |
 
 These payloads preserve the T4X Dev schema and round-trip through
 `lifecycle.xmi`. Payload IDs are strings so they can refer to entities that
 have not been materialized yet. The runner persists the payloads; consumers
-still interpret and validate them. T4X Dev must stop applying its runtime
-`scenarioMetamodel` extension when it adopts this native schema.
+still interpret and validate them.
+
+### Migrating authored executable scenarios
+
+`LifecycleWorkspace.scenarios` and the `ExecutableScenario`, `ScenarioStep`,
+`ScenarioInput`, and `ScenarioAssertion` types have been removed. QVT-O
+programs that use them no longer compile, and workspaces containing
+`<scenarios>` fail to load rather than silently dropping the data. There is
+no automatic migration. The separate `VALIDATION_SCENARIO` lifecycle entity
+is unchanged.
+
+For each old scenario, create one `REQUIREMENT` with a Gherkin `statement`.
+Find the machine by its old `machineId`, follow its `behaviorRef`, and add the
+requirement to that Behavior's `requirementRefs` without replacing its other
+links. Translate fixture setup, ordered inputs, and expected assertions into
+T4X Dev's supported Gherkin steps and preserve the original trace intent.
+Re-materialize the migrated QVT-O in a fresh workspace and verify that T4X Dev
+derives an equivalent test. QVTo only stores the text and links.
 
 ## SysML verification objectives
 

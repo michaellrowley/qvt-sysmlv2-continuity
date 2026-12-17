@@ -7,6 +7,7 @@ mapping LifecycleRequest::createConops() : LifecycleEntity {
   kind := 'CONOPS';
   activityId := 'concept-of-operations';
   name := self.name;
+  statement := self.statement;
   stakeholderNeedRefs := self.stakeholderNeedRefs;
   status := 'active';
   revision := 1;
@@ -30,6 +31,7 @@ mapping LifecycleEntity::readConopsEntity() : LifecycleEntity {
   kind := self.kind;
   activityId := self.activityId;
   name := self.name;
+  statement := self.statement;
   stakeholderNeedRefs := self.stakeholderNeedRefs;
   conopsRef := self.conopsRef;
   requirementRef :=
@@ -49,6 +51,7 @@ mapping LifecycleEntity::updateConopsEntity(
   kind := self.kind;
   activityId := self.activityId;
   name := if txn.name = null then self.name else txn.name endif;
+  statement := if txn.statement = null then self.statement else txn.statement endif;
   stakeholderNeedRefs :=
     if txn.stakeholderNeedRefs->isEmpty()
     then self.stakeholderNeedRefs
@@ -80,6 +83,7 @@ mapping LifecycleEntity::deleteConopsEntity() : LifecycleEntity {
   kind := self.kind;
   activityId := self.activityId;
   name := self.name;
+  statement := self.statement;
   stakeholderNeedRefs := self.stakeholderNeedRefs;
   conopsRef := self.conopsRef;
   requirementRef :=

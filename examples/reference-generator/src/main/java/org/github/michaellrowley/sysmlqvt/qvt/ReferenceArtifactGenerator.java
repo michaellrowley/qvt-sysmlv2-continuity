@@ -3239,9 +3239,10 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
             EObject target
         ) {
             String sourceKind = string(source, "kind");
-            if (!"requirementRef".equals(reference.getName())
-                || !("BEHAVIOR".equals(sourceKind)
-                    || "ENTRYPOINT".equals(sourceKind))) {
+            String feature = reference.getName();
+            if (!("BEHAVIOR".equals(sourceKind)
+                    && ("requirementRefs".equals(feature) || "requirementRef".equals(feature)))
+                && !("ENTRYPOINT".equals(sourceKind) && "requirementRef".equals(feature))) {
                 return null;
             }
             if (!"REQUIREMENT".equals(string(target, "kind"))) {

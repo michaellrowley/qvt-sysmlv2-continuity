@@ -37,6 +37,7 @@ public final class LifecycleQvtEngine {
             Map.entry("domainRef", "domain"),
             Map.entry("subsystemRef", "subsystem"),
             Map.entry("requirementRef", "requirement"),
+            Map.entry("requirementRefs", "requirements"),
             Map.entry("subjectRef", "subject"),
             Map.entry("baseTypeRef", "base_type_ref"),
             Map.entry("outputTypeRef", "output_type_ref"),
@@ -315,6 +316,10 @@ public final class LifecycleQvtEngine {
         boolean clearConcerns = "STAKEHOLDER_NEED".equals(operation.kind())
             && concern != null && concern.trim().matches("\\[\\s*\\]");
         set(request, "clearConcerns", clearConcerns);
+        String requirements = operation.property("requirements");
+        boolean clearRequirements = requirements != null
+            && requirements.trim().matches("\\[\\s*\\]");
+        set(request, "clearRequirements", clearRequirements);
         for (EReference feature : request.eClass().getEAllReferences()) {
             if (feature.isContainment()) {
                 continue;
@@ -360,6 +365,35 @@ public final class LifecycleQvtEngine {
                         referenceAliases
                     )
                 );
+            }
+        }
+        List<EObject> behaviorRequirements = list(request, "requirementRefs");
+        if (clearRequirements || !behaviorRequirements.isEmpty()) {
+            if (!"BEHAVIOR".equals(operation.kind())) {
+                throw new IllegalArgumentException(
+                    "Only behaviors can use requirementRefs"
+                );
+            }
+            if (reference(request, "requirementRef") != null
+                || (clearRequirements && !behaviorRequirements.isEmpty())) {
+                throw new IllegalArgumentException(
+                    "Specify either requirementRef, requirementRefs, or clearRequirements"
+                );
+            }
+        }
+        if ("BEHAVIOR".equals(operation.kind())) {
+            EObject legacyRequirement = reference(request, "requirementRef");
+            if (legacyRequirement != null) {
+                behaviorRequirements.add(legacyRequirement);
+                set(request, "requirementRef", null);
+            }
+            for (EObject target : behaviorRequirements) {
+                if (!"REQUIREMENT".equals(string(target, "kind"))) {
+                    throw new IllegalArgumentException(
+                        "Behavior requirementRefs target must be a requirement: "
+                            + string(target, "id")
+                    );
+                }
             }
         }
         set(request, "statement",

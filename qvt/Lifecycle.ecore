@@ -16,7 +16,6 @@
     <eStructuralFeatures xsi:type="ecore:EReference" name="operations" upperBound="-1" eType="#//LifecycleRequest" containment="true"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="cppArtifacts" upperBound="-1" eType="#//CppArtifact" containment="true"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="result" lowerBound="1" upperBound="1" eType="#//LifecycleResult" containment="true"/>
-    <eStructuralFeatures xsi:type="ecore:EReference" name="scenarios" upperBound="-1" eType="#//ExecutableScenario" containment="true"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="requestEndpoints" upperBound="-1" eType="#//RequestEndpoint" containment="true"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="domainConopsLinks" upperBound="-1" eType="#//DomainConopsLink" containment="true"/>
   </eClassifiers>
@@ -39,6 +38,7 @@
     <eStructuralFeatures xsi:type="ecore:EReference" name="domainRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="subsystemRefs" upperBound="-1" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="requirementRef" eType="#//LifecycleEntity"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="requirementRefs" upperBound="-1" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="subjectRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="baseTypeRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="outputTypeRef" eType="#//LifecycleEntity"/>
@@ -82,6 +82,7 @@
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="concernRef" upperBound="-1" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="clearConcerns" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="clearRequirements" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="conopsRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="sourcePortRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="targetPortRef" eType="#//LifecycleEntity"/>
@@ -90,6 +91,7 @@
     <eStructuralFeatures xsi:type="ecore:EReference" name="domainRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="subsystemRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="requirementRef" eType="#//LifecycleEntity"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="requirementRefs" upperBound="-1" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="subjectRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="baseTypeRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="outputTypeRef" eType="#//LifecycleEntity"/>
@@ -161,28 +163,6 @@
   <eClassifiers xsi:type="ecore:EClass" name="StateMachineAssignment">
     <eStructuralFeatures xsi:type="ecore:EReference" name="variableRef" lowerBound="1" eType="#//StateMachineVariable"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="value" lowerBound="1" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-  </eClassifiers>
-  <eClassifiers xsi:type="ecore:EClass" name="ExecutableScenario">
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="id" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="machineId" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EReference" name="steps" upperBound="-1" eType="#//ScenarioStep" containment="true"/>
-  </eClassifiers>
-  <eClassifiers xsi:type="ecore:EClass" name="ScenarioStep">
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="id" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="fixture" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EReference" name="inputs" upperBound="-1" eType="#//ScenarioInput" containment="true"/>
-    <eStructuralFeatures xsi:type="ecore:EReference" name="assertions" upperBound="-1" eType="#//ScenarioAssertion" containment="true"/>
-  </eClassifiers>
-  <eClassifiers xsi:type="ecore:EClass" name="ScenarioInput">
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="input" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="value" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-  </eClassifiers>
-  <eClassifiers xsi:type="ecore:EClass" name="ScenarioAssertion">
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="id" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="check" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="value" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="requirementId" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="RequestEndpoint">
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="id" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>

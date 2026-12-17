@@ -106,7 +106,20 @@ public final class LifecycleStore {
             if (resource.getContents().isEmpty()) {
                 return null;
             }
-            return resource.getContents().get(0);
+            EObject loaded = resource.getContents().get(0);
+            for (String feature : List.of("entities", "operations")) {
+                for (EObject owner : list(loaded, feature)) {
+                    if ("BEHAVIOR".equals(owner.eGet(
+                        owner.eClass().getEStructuralFeature("kind")))) {
+                        var legacy = owner.eClass().getEStructuralFeature("requirementRef");
+                        if (owner.eGet(legacy) instanceof EObject requirement) {
+                            list(owner, "requirementRefs").add(requirement);
+                            owner.eUnset(legacy);
+                        }
+                    }
+                }
+            }
+            return loaded;
         } catch (IOException | RuntimeException exception) {
             throw new IllegalStateException(
                 "Unable to load lifecycle model " + index,

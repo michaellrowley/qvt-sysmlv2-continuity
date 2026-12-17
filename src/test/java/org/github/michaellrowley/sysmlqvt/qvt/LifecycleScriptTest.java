@@ -35,6 +35,152 @@ class LifecycleScriptTest {
     Path tempDir;
 
     @Test
+    void preservesOperationalStatementsThroughCrudAndXmi() throws Exception {
+        LifecycleStore store = new LifecycleStore(tempDir);
+        LifecycleQvtEngine engine = new LifecycleQvtEngine();
+        String original = "Scenario: Original\n  Given an operator\n  Then keep working";
+        String revised = "Scenario: Revised\n  Given a change\n  Then preserve <text> & spacing";
+        for (String kind : List.of("CONCERN", "STAKEHOLDER_NEED", "CONOPS")) {
+            for (LifecycleOperation op : List.of(
+                new LifecycleOperation("CREATE", kind, kind, null, kind,
+                    Map.of("statement", original), 1),
+                new LifecycleOperation("UPDATE", kind, kind, null, "Renamed",
+                    Map.of(), 2),
+                new LifecycleOperation("UPDATE", kind, kind, null, null,
+                    Map.of("statement", revised), 3)
+            )) {
+                var result = engine.execute(store, List.of(op));
+                assertTrue(result.successful(), result.diagnostic());
+                var read = engine.execute(store, List.of(new LifecycleOperation(
+                    "REQUEST", kind, kind, null, null, Map.of(), 4)));
+                assertTrue(read.successful(), read.diagnostic());
+                assertEquals(List.of(kind), read.resultEntityRefs());
+                assertEquals(op.line() == 3 ? revised : original,
+                    entityString(activeEntity(store.workspace(), kind), "statement"));
+            }
+        }
+
+        var index = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder().parse(tempDir.resolve("lifecycle.xmi").toFile());
+        var entities = index.getElementsByTagName("entities");
+        int activeStatements = 0;
+        for (int i = 0; i < entities.getLength(); i++) {
+            var entity = (org.w3c.dom.Element) entities.item(i);
+            if ("active".equals(entity.getAttribute("status"))) {
+                assertEquals(revised, entity.getAttribute("statement"));
+                activeStatements++;
+            }
+        }
+        assertEquals(3, activeStatements);
+        var reloaded = new LifecycleStore(tempDir);
+        for (String kind : List.of("CONCERN", "STAKEHOLDER_NEED", "CONOPS")) {
+            assertEquals(revised,
+                entityString(activeEntity(reloaded.workspace(), kind), "statement"));
+        }
+    }
+
+    @Test
+    void materializesAndRebindsMultipleBehaviorRequirements() throws Exception {
+        Path source = tempDir.resolve("behavior.qvto");
+        Files.writeString(source, """
+            modeltype LIFECYCLE uses lifecycle('urn:qvt:lifecycle');
+            transformation BehaviorRequirements(inout lifecycle : LIFECYCLE);
+
+            main() {
+              var workspace := lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
+              var first := object LifecycleEntity { id := 'REQ-A'; };
+              var second := object LifecycleEntity { id := 'REQ-B'; };
+              workspace.operations += object LifecycleOperation {
+                operator := 'CREATE'; kind := 'REQUIREMENT'; id := first.id;
+                name := 'First requirement'; entity := first;
+              };
+              workspace.operations += object LifecycleOperation {
+                operator := 'CREATE'; kind := 'REQUIREMENT'; id := second.id;
+                name := 'Second requirement'; entity := second;
+              };
+              workspace.operations += object LifecycleOperation {
+                operator := 'CREATE'; kind := 'BEHAVIOR'; id := 'BEHAVIOR-A';
+                name := 'Shared behavior'; requirementRefs += first;
+                requirementRefs += second;
+              };
+            }
+            """);
+        LifecycleStore store = new LifecycleStore(tempDir);
+        var result = new LifecycleQvtProgram().execute(store, source, false);
+        assertTrue(result.successful(), result.diagnostic());
+
+        var raw = store.resourceSet().createResource(URI.createURI("memory:/raw.xmi"));
+        try (var input = Files.newInputStream(tempDir.resolve("lifecycle.xmi"))) {
+            raw.load(input, Map.of());
+        }
+        EObject rawWorkspace = raw.getContents().get(0);
+        assertEquals(
+            List.of(activeEntity(rawWorkspace, "REQ-A"), activeEntity(rawWorkspace, "REQ-B")),
+            eobjects(activeEntity(rawWorkspace, "BEHAVIOR-A"), "requirementRefs")
+        );
+        String sysml = Files.readString(tempDir.resolve(
+            "subsystem-detailed-design/definitions.sysml"));
+        assertTrue(sysml.contains("satisfy requirement BEHAVIOR_A_satisfies_REQ_A"));
+        assertTrue(sysml.contains("satisfy requirement BEHAVIOR_A_satisfies_REQ_B"));
+
+        LifecycleStore reloaded = new LifecycleStore(tempDir);
+        LifecycleQvtEngine engine = new LifecycleQvtEngine();
+        EObject first = activeEntity(reloaded.workspace(), "REQ-A");
+        EObject behavior = activeEntity(reloaded.workspace(), "BEHAVIOR-A");
+        var updated = engine.execute(reloaded, List.of(
+            operation("UPDATE", "REQUIREMENT", "REQ-B"),
+            operation("REQUEST", "BEHAVIOR", "BEHAVIOR-A")
+        ));
+        assertTrue(updated.successful(), updated.diagnostic());
+        assertEquals(List.of("REQ-B", "BEHAVIOR-A"), updated.resultEntityRefs());
+        assertEquals(List.of(first, activeEntity(reloaded.workspace(), "REQ-B")),
+            eobjects(behavior, "requirementRefs"));
+
+        var replaced = engine.execute(reloaded, List.of(new LifecycleOperation(
+            "UPDATE", "BEHAVIOR", "BEHAVIOR-A", null, null,
+            Map.of("requirements", "[@REQ-B]"), 1)));
+        assertTrue(replaced.successful(), replaced.diagnostic());
+        assertEquals(List.of(activeEntity(reloaded.workspace(), "REQ-B")),
+            eobjects(activeEntity(reloaded.workspace(), "BEHAVIOR-A"), "requirementRefs"));
+
+        var cleared = engine.execute(reloaded, List.of(new LifecycleOperation(
+            "UPDATE", "BEHAVIOR", "BEHAVIOR-A", null, null,
+            Map.of("requirements", "[]"), 1)));
+        assertTrue(cleared.successful(), cleared.diagnostic());
+        assertTrue(eobjects(activeEntity(reloaded.workspace(), "BEHAVIOR-A"),
+            "requirementRefs").isEmpty());
+    }
+
+    @Test
+    void migratesLegacySingleBehaviorRequirement() throws Exception {
+        Files.writeString(tempDir.resolve("lifecycle.xmi"), """
+            <lifecycle:LifecycleWorkspace xmlns:lifecycle="urn:qvt:lifecycle">
+              <entities id="REQ-A" kind="REQUIREMENT" name="Requirement" status="active"/>
+              <entities id="BEHAVIOR-A" kind="BEHAVIOR" name="Behavior" status="active"
+                  requirementRef="//@entities.0"/>
+              <entities id="REQ-B" kind="REQUIREMENT" name="Derived requirement" status="active"
+                  requirementRef="//@entities.0"/>
+              <result success="true"/>
+            </lifecycle:LifecycleWorkspace>
+            """);
+        LifecycleStore store = new LifecycleStore(tempDir);
+        EObject requirement = activeEntity(store.workspace(), "REQ-A");
+        EObject behavior = activeEntity(store.workspace(), "BEHAVIOR-A");
+        assertEquals(List.of(requirement), eobjects(behavior, "requirementRefs"));
+        assertNull(entityReference(behavior, "requirementRef"));
+        assertSame(requirement,
+            entityReference(activeEntity(store.workspace(), "REQ-B"), "requirementRef"));
+
+        var result = new LifecycleQvtEngine().execute(store, List.of(new LifecycleOperation(
+            "UPDATE", "BEHAVIOR", "BEHAVIOR-A", null, null,
+            Map.of("requirement", "@REQ-B"), 1)));
+        assertTrue(result.successful(), result.diagnostic());
+        LifecycleStore reloaded = new LifecycleStore(tempDir);
+        assertEquals(List.of(activeEntity(reloaded.workspace(), "REQ-B")),
+            eobjects(activeEntity(reloaded.workspace(), "BEHAVIOR-A"), "requirementRefs"));
+    }
+
+    @Test
     void qvtOperationsModelLinksAsEObjectReferences() {
         var lifecyclePackage = LifecycleEcoreMetamodel.packageModel();
         EClass operation = LifecycleEcoreMetamodel.classFor(
@@ -2254,7 +2400,7 @@ validate
         );
         assertSame(
             temperatureRequirement,
-            entityReference(behavior, "requirementRef")
+            eobjects(behavior, "requirementRefs").get(0)
         );
         assertSame(behavior, entityReference(machine, "behaviorRef"));
         assertSame(
@@ -2532,20 +2678,6 @@ validate
                 lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
               var first := object LifecycleEntity { id := 'CONCERN-A'; };
               var second := object LifecycleEntity { id := 'CONCERN-B'; };
-              workspace.scenarios += object ExecutableScenario {
-                id := 'SCENARIO-1';
-                name := 'Warmup';
-                machineId := 'SM-LATER';
-                steps += object ScenarioStep {
-                  id := 'STEP-1';
-                  fixture := 'reset';
-                  inputs += object ScenarioInput { input := 'temperature'; value := '18'; };
-                  assertions += object ScenarioAssertion {
-                    id := 'ASSERT-1'; check := 'heater'; value := 'on';
-                    requirementId := 'REQ-LATER';
-                  };
-                };
-              };
               workspace.requestEndpoints += object RequestEndpoint {
                 id := 'ENDPOINT-1'; name := 'Read'; subsystemId := 'SUB-LATER';
                 requestType := 'ReadTemperature'; replyType := 'Temperature';
@@ -2589,15 +2721,6 @@ validate
         assertTrue(sysml.contains("NEED-1_concernRef_CONCERN-A"));
         assertTrue(sysml.contains("NEED-1_concernRef_CONCERN-B"));
 
-        EObject scenario = eobjects(workspace, "scenarios").get(0);
-        assertEquals("SM-LATER", entityString(scenario, "machineId"));
-        EObject step = eobjects(scenario, "steps").get(0);
-        assertEquals("reset", entityString(step, "fixture"));
-        EObject input = eobjects(step, "inputs").get(0);
-        assertEquals("temperature", entityString(input, "input"));
-        assertEquals("18", entityString(input, "value"));
-        EObject assertion = eobjects(step, "assertions").get(0);
-        assertEquals("REQ-LATER", entityString(assertion, "requirementId"));
         EObject endpoint = eobjects(workspace, "requestEndpoints").get(0);
         assertEquals("SUB-LATER", entityString(endpoint, "subsystemId"));
         assertEquals("ReadTemperature", entityString(endpoint, "requestType"));
@@ -2605,6 +2728,23 @@ validate
         EObject link = eobjects(workspace, "domainConopsLinks").get(0);
         assertEquals("DOMAIN-LATER", entityString(link, "domainId"));
         assertEquals("CONOPS-LATER", entityString(link, "conopsId"));
+    }
+
+    @Test
+    void rejectsLegacyAuthoredScenarioXmiWithoutChangingIt() throws Exception {
+        Path index = tempDir.resolve("lifecycle.xmi");
+        String oldXmi = """
+            <lifecycle:LifecycleWorkspace xmlns:lifecycle="urn:qvt:lifecycle">
+              <scenarios id="SCENARIO-1" machineId="SM-1"/>
+            </lifecycle:LifecycleWorkspace>
+            """;
+        Files.writeString(index, oldXmi);
+
+        var failure = assertThrows(IllegalStateException.class,
+            () -> new LifecycleStore(tempDir));
+        assertTrue(failure.getCause().getMessage().contains("Feature 'scenarios' not found"),
+            failure.toString());
+        assertEquals(oldXmi, Files.readString(index));
     }
 
     @Test
