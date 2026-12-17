@@ -259,7 +259,7 @@ main() {
       'BEH-HEATER-CONTROL',
       'Heater state behavior');
   behavior.subsystemRef := subsystem.entity;
-  behavior.requirementRef := temperatureRequirement.entity;
+  behavior.requirementRefs += temperatureRequirement.entity;
   workspace.operations += behavior;
 
   var safeOffState : StateMachineState :=

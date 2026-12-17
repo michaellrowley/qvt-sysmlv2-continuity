@@ -129,6 +129,7 @@ public final class LifecycleEcoreMetamodel {
         reference(entity, "domainRef", entity, false, 1);
         reference(entity, "subsystemRefs", entity, false);
         reference(entity, "requirementRef", entity, false, 1);
+        reference(entity, "requirementRefs", entity, false);
         reference(entity, "subjectRef", entity, false, 1);
         reference(entity, "baseTypeRef", entity, false, 1);
         reference(entity, "outputTypeRef", entity, false, 1);
@@ -167,6 +168,7 @@ public final class LifecycleEcoreMetamodel {
         string(request, "name");
         reference(request, "concernRef", entity, false);
         bool(request, "clearConcerns");
+        bool(request, "clearRequirements");
         reference(request, "conopsRef", entity, false, 1);
         reference(request, "sourcePortRef", entity, false, 1);
         reference(request, "targetPortRef", entity, false, 1);
@@ -175,6 +177,7 @@ public final class LifecycleEcoreMetamodel {
         reference(request, "domainRef", entity, false, 1);
         reference(request, "subsystemRef", entity, false, 1);
         reference(request, "requirementRef", entity, false, 1);
+        reference(request, "requirementRefs", entity, false);
         reference(request, "subjectRef", entity, false, 1);
         reference(request, "baseTypeRef", entity, false, 1);
         reference(request, "outputTypeRef", entity, false, 1);

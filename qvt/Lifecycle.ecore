@@ -39,6 +39,7 @@
     <eStructuralFeatures xsi:type="ecore:EReference" name="domainRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="subsystemRefs" upperBound="-1" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="requirementRef" eType="#//LifecycleEntity"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="requirementRefs" upperBound="-1" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="subjectRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="baseTypeRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="outputTypeRef" eType="#//LifecycleEntity"/>
@@ -82,6 +83,7 @@
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="concernRef" upperBound="-1" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="clearConcerns" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="clearRequirements" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="conopsRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="sourcePortRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="targetPortRef" eType="#//LifecycleEntity"/>
@@ -90,6 +92,7 @@
     <eStructuralFeatures xsi:type="ecore:EReference" name="domainRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="subsystemRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="requirementRef" eType="#//LifecycleEntity"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="requirementRefs" upperBound="-1" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="subjectRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="baseTypeRef" eType="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="outputTypeRef" eType="#//LifecycleEntity"/>

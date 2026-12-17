@@ -80,6 +80,107 @@ class LifecycleScriptTest {
     }
 
     @Test
+    void materializesAndRebindsMultipleBehaviorRequirements() throws Exception {
+        Path source = tempDir.resolve("behavior.qvto");
+        Files.writeString(source, """
+            modeltype LIFECYCLE uses lifecycle('urn:qvt:lifecycle');
+            transformation BehaviorRequirements(inout lifecycle : LIFECYCLE);
+
+            main() {
+              var workspace := lifecycle.objects()[LifecycleWorkspace]->asSequence()->first();
+              var first := object LifecycleEntity { id := 'REQ-A'; };
+              var second := object LifecycleEntity { id := 'REQ-B'; };
+              workspace.operations += object LifecycleOperation {
+                operator := 'CREATE'; kind := 'REQUIREMENT'; id := first.id;
+                name := 'First requirement'; entity := first;
+              };
+              workspace.operations += object LifecycleOperation {
+                operator := 'CREATE'; kind := 'REQUIREMENT'; id := second.id;
+                name := 'Second requirement'; entity := second;
+              };
+              workspace.operations += object LifecycleOperation {
+                operator := 'CREATE'; kind := 'BEHAVIOR'; id := 'BEHAVIOR-A';
+                name := 'Shared behavior'; requirementRefs += first;
+                requirementRefs += second;
+              };
+            }
+            """);
+        LifecycleStore store = new LifecycleStore(tempDir);
+        var result = new LifecycleQvtProgram().execute(store, source, false);
+        assertTrue(result.successful(), result.diagnostic());
+
+        var raw = store.resourceSet().createResource(URI.createURI("memory:/raw.xmi"));
+        try (var input = Files.newInputStream(tempDir.resolve("lifecycle.xmi"))) {
+            raw.load(input, Map.of());
+        }
+        EObject rawWorkspace = raw.getContents().get(0);
+        assertEquals(
+            List.of(activeEntity(rawWorkspace, "REQ-A"), activeEntity(rawWorkspace, "REQ-B")),
+            eobjects(activeEntity(rawWorkspace, "BEHAVIOR-A"), "requirementRefs")
+        );
+        String sysml = Files.readString(tempDir.resolve(
+            "subsystem-detailed-design/definitions.sysml"));
+        assertTrue(sysml.contains("satisfy requirement BEHAVIOR_A_satisfies_REQ_A"));
+        assertTrue(sysml.contains("satisfy requirement BEHAVIOR_A_satisfies_REQ_B"));
+
+        LifecycleStore reloaded = new LifecycleStore(tempDir);
+        LifecycleQvtEngine engine = new LifecycleQvtEngine();
+        EObject first = activeEntity(reloaded.workspace(), "REQ-A");
+        EObject behavior = activeEntity(reloaded.workspace(), "BEHAVIOR-A");
+        var updated = engine.execute(reloaded, List.of(
+            operation("UPDATE", "REQUIREMENT", "REQ-B"),
+            operation("REQUEST", "BEHAVIOR", "BEHAVIOR-A")
+        ));
+        assertTrue(updated.successful(), updated.diagnostic());
+        assertEquals(List.of("REQ-B", "BEHAVIOR-A"), updated.resultEntityRefs());
+        assertEquals(List.of(first, activeEntity(reloaded.workspace(), "REQ-B")),
+            eobjects(behavior, "requirementRefs"));
+
+        var replaced = engine.execute(reloaded, List.of(new LifecycleOperation(
+            "UPDATE", "BEHAVIOR", "BEHAVIOR-A", null, null,
+            Map.of("requirements", "[@REQ-B]"), 1)));
+        assertTrue(replaced.successful(), replaced.diagnostic());
+        assertEquals(List.of(activeEntity(reloaded.workspace(), "REQ-B")),
+            eobjects(activeEntity(reloaded.workspace(), "BEHAVIOR-A"), "requirementRefs"));
+
+        var cleared = engine.execute(reloaded, List.of(new LifecycleOperation(
+            "UPDATE", "BEHAVIOR", "BEHAVIOR-A", null, null,
+            Map.of("requirements", "[]"), 1)));
+        assertTrue(cleared.successful(), cleared.diagnostic());
+        assertTrue(eobjects(activeEntity(reloaded.workspace(), "BEHAVIOR-A"),
+            "requirementRefs").isEmpty());
+    }
+
+    @Test
+    void migratesLegacySingleBehaviorRequirement() throws Exception {
+        Files.writeString(tempDir.resolve("lifecycle.xmi"), """
+            <lifecycle:LifecycleWorkspace xmlns:lifecycle="urn:qvt:lifecycle">
+              <entities id="REQ-A" kind="REQUIREMENT" name="Requirement" status="active"/>
+              <entities id="BEHAVIOR-A" kind="BEHAVIOR" name="Behavior" status="active"
+                  requirementRef="//@entities.0"/>
+              <entities id="REQ-B" kind="REQUIREMENT" name="Derived requirement" status="active"
+                  requirementRef="//@entities.0"/>
+              <result success="true"/>
+            </lifecycle:LifecycleWorkspace>
+            """);
+        LifecycleStore store = new LifecycleStore(tempDir);
+        EObject requirement = activeEntity(store.workspace(), "REQ-A");
+        EObject behavior = activeEntity(store.workspace(), "BEHAVIOR-A");
+        assertEquals(List.of(requirement), eobjects(behavior, "requirementRefs"));
+        assertNull(entityReference(behavior, "requirementRef"));
+        assertSame(requirement,
+            entityReference(activeEntity(store.workspace(), "REQ-B"), "requirementRef"));
+
+        var result = new LifecycleQvtEngine().execute(store, List.of(new LifecycleOperation(
+            "UPDATE", "BEHAVIOR", "BEHAVIOR-A", null, null,
+            Map.of("requirement", "@REQ-B"), 1)));
+        assertTrue(result.successful(), result.diagnostic());
+        LifecycleStore reloaded = new LifecycleStore(tempDir);
+        assertEquals(List.of(activeEntity(reloaded.workspace(), "REQ-B")),
+            eobjects(activeEntity(reloaded.workspace(), "BEHAVIOR-A"), "requirementRefs"));
+    }
+
+    @Test
     void qvtOperationsModelLinksAsEObjectReferences() {
         var lifecyclePackage = LifecycleEcoreMetamodel.packageModel();
         EClass operation = LifecycleEcoreMetamodel.classFor(
@@ -2299,7 +2400,7 @@ validate
         );
         assertSame(
             temperatureRequirement,
-            entityReference(behavior, "requirementRef")
+            eobjects(behavior, "requirementRefs").get(0)
         );
         assertSame(behavior, entityReference(machine, "behaviorRef"));
         assertSame(

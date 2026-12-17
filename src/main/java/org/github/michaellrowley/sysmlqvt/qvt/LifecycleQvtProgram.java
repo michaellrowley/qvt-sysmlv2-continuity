@@ -87,6 +87,9 @@ public final class LifecycleQvtProgram {
         if (Boolean.TRUE.equals(value(request, "clearConcerns"))) {
             properties.put("concern", "[]");
         }
+        if (Boolean.TRUE.equals(value(request, "clearRequirements"))) {
+            properties.put("requirements", "[]");
+        }
 
         EObject entity = reference(request, "entity");
         if (entity != null) {

@@ -12,7 +12,7 @@ transformation DetailedDesignTraceability(
     {
       id = behaviorId,
       kind = 'BEHAVIOR',
-      requirementRef = requirement
+      requirementRefs = requirement
     };
     domain lifecycle requirement : LifecycleEntity
     {
