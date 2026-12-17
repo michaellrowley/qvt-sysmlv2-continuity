@@ -7,6 +7,7 @@ mapping LifecycleRequest::createConcern() : LifecycleEntity {
   kind := 'CONCERN';
   activityId := 'stakeholder-needs';
   name := self.name;
+  statement := self.statement;
   status := 'active';
   revision := 1;
 }
@@ -16,6 +17,7 @@ mapping LifecycleRequest::createStakeholderNeed() : LifecycleEntity {
   kind := 'STAKEHOLDER_NEED';
   activityId := 'stakeholder-needs';
   name := self.name;
+  statement := self.statement;
   concernRef := self.concernRef;
   status := 'active';
   revision := 1;
@@ -37,6 +39,7 @@ mapping LifecycleEntity::readStakeholderEntity() : LifecycleEntity {
   kind := self.kind;
   activityId := self.activityId;
   name := self.name;
+  statement := self.statement;
   concernRef := self.concernRef;
   changeRequestRef := self.changeRequestRef;
   status := self.status;
@@ -50,6 +53,7 @@ mapping LifecycleEntity::updateStakeholderEntity(
   kind := self.kind;
   activityId := self.activityId;
   name := if txn.name = null then self.name else txn.name endif;
+  statement := if txn.statement = null then self.statement else txn.statement endif;
   concernRef :=
     if self.kind = 'STAKEHOLDER_NEED' and txn.clearConcerns
     then OrderedSet{}
@@ -71,6 +75,7 @@ mapping LifecycleEntity::deleteStakeholderEntity() : LifecycleEntity {
   kind := self.kind;
   activityId := self.activityId;
   name := self.name;
+  statement := self.statement;
   concernRef := self.concernRef;
   changeRequestRef := self.changeRequestRef;
   status := 'deleted';

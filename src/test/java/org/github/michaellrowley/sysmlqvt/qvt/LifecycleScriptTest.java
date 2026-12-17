@@ -35,6 +35,51 @@ class LifecycleScriptTest {
     Path tempDir;
 
     @Test
+    void preservesOperationalStatementsThroughCrudAndXmi() throws Exception {
+        LifecycleStore store = new LifecycleStore(tempDir);
+        LifecycleQvtEngine engine = new LifecycleQvtEngine();
+        String original = "Scenario: Original\n  Given an operator\n  Then keep working";
+        String revised = "Scenario: Revised\n  Given a change\n  Then preserve <text> & spacing";
+        for (String kind : List.of("CONCERN", "STAKEHOLDER_NEED", "CONOPS")) {
+            for (LifecycleOperation op : List.of(
+                new LifecycleOperation("CREATE", kind, kind, null, kind,
+                    Map.of("statement", original), 1),
+                new LifecycleOperation("UPDATE", kind, kind, null, "Renamed",
+                    Map.of(), 2),
+                new LifecycleOperation("UPDATE", kind, kind, null, null,
+                    Map.of("statement", revised), 3)
+            )) {
+                var result = engine.execute(store, List.of(op));
+                assertTrue(result.successful(), result.diagnostic());
+                var read = engine.execute(store, List.of(new LifecycleOperation(
+                    "REQUEST", kind, kind, null, null, Map.of(), 4)));
+                assertTrue(read.successful(), read.diagnostic());
+                assertEquals(List.of(kind), read.resultEntityRefs());
+                assertEquals(op.line() == 3 ? revised : original,
+                    entityString(activeEntity(store.workspace(), kind), "statement"));
+            }
+        }
+
+        var index = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder().parse(tempDir.resolve("lifecycle.xmi").toFile());
+        var entities = index.getElementsByTagName("entities");
+        int activeStatements = 0;
+        for (int i = 0; i < entities.getLength(); i++) {
+            var entity = (org.w3c.dom.Element) entities.item(i);
+            if ("active".equals(entity.getAttribute("status"))) {
+                assertEquals(revised, entity.getAttribute("statement"));
+                activeStatements++;
+            }
+        }
+        assertEquals(3, activeStatements);
+        var reloaded = new LifecycleStore(tempDir);
+        for (String kind : List.of("CONCERN", "STAKEHOLDER_NEED", "CONOPS")) {
+            assertEquals(revised,
+                entityString(activeEntity(reloaded.workspace(), kind), "statement"));
+        }
+    }
+
+    @Test
     void qvtOperationsModelLinksAsEObjectReferences() {
         var lifecyclePackage = LifecycleEcoreMetamodel.packageModel();
         EClass operation = LifecycleEcoreMetamodel.classFor(
