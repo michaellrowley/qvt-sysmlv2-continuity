@@ -28,6 +28,17 @@ Consumers can use a different SysML v2 metamodel, target language, or
 toolchain by supplying their own generator provider; lifecycle transformations
 do not need to change for those choices.
 
+## One backbone, many artefact types
+
+The QVT lifecycle definitions act as a common backbone. Project-specific
+harnesses (`LifecycleArtifactGenerator` providers) plug into it to generate
+whichever artefact types a project needs, without changing the backbone.
+
+![QVTo as a common lifecycle backbone: shared QVT-O transformations, lifecycle model, and QVT-R checks feed an extension point where project-specific harnesses generate different artefact types](docs/images/qvto-lifecycle-backbone.svg)
+
+Only the reference harness ships in this repository; the other harnesses and
+artefact types shown are illustrative examples of what a project could supply.
+
 ## Lifecycle operator flow
 
 This example shows typical lifecycle activities and their division between
